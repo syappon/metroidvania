@@ -23,7 +23,17 @@ export const TILE_GATES: Record<string, { type: string; req: string }> = {
 };
 
 export interface GateRT { id: string; type: string; req: string; x: number; y: number; w: number; h: number; char?: string; explicit: boolean; passed: boolean; cells?: Set<number> }
-export interface RtEnt { def: EntityDef; kind: string; x: number; y: number; w: number; h: number; id: string; open?: boolean; taken?: boolean }
+export interface RtEnt { def: EntityDef; kind: string; x: number; y: number; w: number; h: number; id: string; open?: boolean; taken?: boolean; ext?: number }
+
+/** 圧搾機（A3 H05 の罠）の周期。t は位相込みの経過時間。戻り値 0..1 = 下りている割合 */
+export const CRUSHER = { period: 1.6, rise: 0.15, open: 0.3, slam: 0.08 };
+export function crusherExt(t: number): number {
+  const c = CRUSHER, u = ((t % c.period) + c.period) % c.period;
+  if (u < c.rise) return 1 - u / c.rise;                 // 持ち上がる（予兆）
+  if (u < c.rise + c.open) return 0;                     // 開いている
+  if (u < c.rise + c.open + c.slam) return (u - c.rise - c.open) / c.slam; // 落ちる
+  return 1;                                              // 下りている
+}
 interface Grain { x: number; y: number; vx: number; vy: number; rest: boolean; t: number }
 interface Particle { x: number; y: number; vx: number; vy: number; t: number; life: number; color: string }
 interface ExitRT extends ExitDef { from: number; to2: number }
@@ -142,6 +152,9 @@ export class Game {
       case 'item':
         if (this.st.has(p.id)) return;
         base.id = p.id; this.ents.push(base); return;
+      case 'crusher':
+        base.w = (p.w ?? 3) * TILE; base.h = (p.h ?? 4) * TILE; base.ext = 1;
+        this.ents.push(base); return;
       case 'save': case 'warp': case 'lore': case 'gate':
         if (e.kind === 'gate') { base.w = (p.w ?? 1) * TILE; base.h = (p.h ?? 1) * TILE; }
         this.ents.push(base); return;
@@ -267,6 +280,8 @@ export class Game {
     this.projs = this.projs.filter((x) => !x.dead);
     this.updateGrains(dt);
     this.updateParticles(dt);
+    this.updateCrushers();
+    if (this.mode !== 'play') return;
     this.updateEntities();
     this.updateBoss();
     this.updateSeen();
@@ -334,6 +349,23 @@ export class Game {
     if (side === 'U') p.b.vy = Math.min(vy, -PHYS.upExitBoost);
   }
   private checkShortcutOnExit(_ex: ExitRT) { /* 落下穴ショートカットは shortcut エンティティとの重なりで判定 */ }
+
+  crushT = 0;
+  private updateCrushers() {
+    this.crushT += 1 / 60;
+    const p = this.player;
+    for (const e of this.ents) {
+      if (e.kind !== 'crusher') continue;
+      e.ext = crusherExt(this.crushT + (e.def.props?.phase ?? 0));
+      const hh = e.h * (e.ext ?? 0);
+      if (hh > 2 && overlap(e.x + 1, e.y, e.w - 2, hh, p.b.x, p.b.y, p.b.w, p.b.h)) { this.hazardHit('crusher'); return; }
+    }
+  }
+  /** 立っても安全地点にしない場所（圧搾機の真下） */
+  unsafeAt(b: Body): boolean {
+    for (const e of this.ents) if (e.kind === 'crusher' && b.x < e.x + e.w && b.x + b.w > e.x) return true;
+    return false;
+  }
 
   private updateEntities() {
     const p = this.player, st = this.st, inp = this.input;
@@ -595,7 +627,7 @@ export class Game {
   damagePlayer(dmg: number, src: string, fromX?: number) {
     const p = this.player, st = this.st;
     if (this.mode !== 'play' || p.dead) return;
-    if (src !== 'water' && src !== 'spike' && p.inv > 0) return;
+    if (src !== 'water' && src !== 'spike' && src !== 'crusher' && p.inv > 0) return;
     st.hp -= dmg;
     this.tele.emit('hurt', { src, dmg, room: this.room.def.id, hp: st.hp });
     if (src !== 'water') {
@@ -606,11 +638,14 @@ export class Game {
     sfx('hurt'); this.shake(0.15);
     if (st.hp <= 0) this.die(src);
   }
-  spikeHit() {
+  spikeHit() { this.hazardHit('spike'); }
+  /** 棘・圧搾機: 1ダメージ＋その部屋で最後に立った地面へ戻す */
+  hazardHit(src: string) {
     const p = this.player, st = this.st;
     // 無敵時間中はダメージなし（安全地点へ戻すだけ）。無敵時間は延長しない（プレイテスト R1 バグ2）
-    if (!st.has('P04') && p.inv <= 0) this.damagePlayer(1, 'spike');
-    else this.tele.emit('spikeReturn', { room: this.room.def.id, hp: st.hp });
+    const blunt = src === 'spike' && st.has('P04');
+    if (!blunt && p.inv <= 0) this.damagePlayer(1, src);
+    else this.tele.emit('spikeReturn', { room: this.room.def.id, hp: st.hp, src });
     if (this.mode !== 'play') return;
     p.place(p.lastSafe.x, p.lastSafe.y);
     this.fadeT = 0.2;

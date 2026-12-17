@@ -60,6 +60,11 @@ class Explorer {
       cell[k] = CODE[this.cellRaw(m, x, y)]; sup[k] = this.supportRaw(m, x, y) ? 1 : 0;
       const c = m.c(x, y); cling[k] = c === '#' || c === 'h' || c === 'x' ? 1 : 0;
     }
+    // 圧搾機（H05 の罠）: 疾走ボビン A02 で抜ける。未所持なら通れない壁として扱う
+    if (!this.h('A02')) for (const e of m.def.entities) if (e.kind === 'crusher') {
+      const w = e.props?.w ?? 3, hh = e.props?.h ?? 4;
+      for (let y = e.y; y < e.y + hh; y++) for (let x = e.x; x < e.x + w; x++) if (x >= 0 && y >= 0 && x < m.tw && y < m.th) cell[y * m.tw + x] = CODE.block;
+    }
     const hits = new Map<number, { kind: string; id: string }[]>(); const bossCells = new Map<number, string>();
     for (const e of m.def.entities) {
       if (e.kind === 'item' || e.kind === 'save' || e.kind === 'warp') {
@@ -312,6 +317,7 @@ function progress() {
       grew = false;
       for (const l of ABSTRACT_LINKS) {
         if (!reachedAreas.has(l.from) || reachedAreas.has(l.to)) continue;
+        if (AREAS[l.from as keyof typeof AREAS].implemented) continue; // 実装済みエリアからの接続は部屋データの出口（スタブ）で判定する
         if (!l.req.every((q) => have.has(q))) continue;
         if (l.bosses && !l.bosses.every((b) => { const rw = BOSSES[b].reward; return rw && have.has(rw); })) continue;
         reachedAreas.add(l.to); grew = true;

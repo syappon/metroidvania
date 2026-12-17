@@ -262,7 +262,7 @@ export class Player {
       const bad = (c: string) => c === '^' || c === '~' || c === 'x' || c === 'r' || c === 'b';
       let ok = true;
       for (let tx = lx - 1; tx <= rx + 1; tx++) { if (bad(room.raw(tx, ty)) || bad(room.raw(tx, ty - 1))) ok = false; }
-      if (ok && room.solidAt(lx, ty) && room.solidAt(rx, ty)) this.lastSafe = { x: b.x, y: b.y };
+      if (ok && room.solidAt(lx, ty) && room.solidAt(rx, ty) && !g.unsafeAt(b)) this.lastSafe = { x: b.x, y: b.y };
     }
 
     // 空中コンボ記録

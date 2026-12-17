@@ -93,6 +93,14 @@ export function drawWorld(ctx: CanvasRenderingContext2D, g: Game, time: number) 
     if (e.kind === 'item' && !e.taken) drawItem(ctx, e.id, e.x + 8, e.y + 8 + Math.sin(time * 3) * 2, time);
     else if (e.kind === 'save') drawWheel(ctx, e.x + 8, e.y + 2, time, g.saveSpinT > 0, g.st.checkRoom === r.def.id ? g.checkFlashT : 0);
     else if (e.kind === 'warp') drawWarp(ctx, e.x + 8, e.y + 4, time, g.st.warps.has(r.def.area));
+    else if (e.kind === 'crusher') {
+      const hh = Math.max(4, e.h * (e.ext ?? 1));
+      ctx.fillStyle = '#6a3a2a'; ctx.fillRect(e.x + 6, e.y - 4, e.w - 12, 4);
+      ctx.fillStyle = (e.ext ?? 1) < 1 && (e.ext ?? 1) > 0 ? '#c8704a' : '#8a4a32';
+      ctx.fillRect(e.x + 1, e.y, e.w - 2, hh);
+      ctx.fillStyle = '#d8b080'; ctx.fillRect(e.x + 1, e.y + hh - 3, e.w - 2, 3);
+      ctx.strokeStyle = '#3a1a10'; for (let k = 6; k < hh - 3; k += 8) { ctx.beginPath(); ctx.moveTo(e.x + 3, e.y + k); ctx.lineTo(e.x + e.w - 3, e.y + k); ctx.stroke(); }
+    }
     else if (e.kind === 'lore') { ctx.fillStyle = '#8a7a60'; ctx.fillRect(e.x + 3, e.y + 2, 10, 14); ctx.strokeStyle = area.acc; ctx.strokeRect(e.x + 5.5, e.y + 4.5, 5, 8); }
     else if (e.kind === 'door' && !e.open) {
       const key = e.def.props?.key;

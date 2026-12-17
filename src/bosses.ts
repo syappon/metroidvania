@@ -227,8 +227,84 @@ export class OriNamazu extends Boss {
   }
 }
 
+// B3 杼の番人: 巨大な杼が3レーン（高さ別）を横に往復。端で0.8秒停止＝攻撃機会。両壁の張り爪で避ける前提。
+// 第2段階: 縦の経糸レーザー（予告線0.6秒→1秒照射）を2〜3本、往復が加速
+export class ShuttleWarden extends Boss {
+  lanes: number[]; lane = 1; nextLane = 1; dir = -1; inited = false;
+  beams: { x: number; t: number }[] = []; stops = 0;
+  constructor(x: number, y: number, area: AreaId, props: Record<string, any>) {
+    super('B3', x, y, area, props, 56, 30);
+    this.lanes = (props.lanes as number[] | undefined) ?? [14, 10, 6]; // 杼の下端の行（床レーン・中・上）
+    this.st = 'stop';
+  }
+  /** 開幕位置: 右の壁際・中レーン（開始前から描画されるので描画側からも呼ぶ） */
+  init(g: Game) { if (this.inited) return; this.inited = true; this.b.x = g.room.pw - TILE - this.b.w; this.b.y = this.laneY(1); this.dir = -1; }
+  laneY(i: number) { return (this.lanes[i] + 1) * TILE - this.b.h - 1; }
+  vulnerable() { return this.st === 'stop' || this.st === 'warn'; }
+  get speed() { return this.phase === 2 ? 340 : 250; }
+  onPhase2(g: Game) { g.shake(0.4); }
+  update(g: Game, dt: number) {
+    const r = g.room, p = g.player;
+    const minX = TILE, maxX = r.pw - TILE - this.b.w;
+    this.init(g);
+    switch (this.st) {
+      case 'stop': // 端で停止（攻撃機会）
+        if (this.stT >= (this.phase === 2 ? 0.65 : 0.8)) {
+          // 次のレーン: 6割はプレイヤーの高さのレーン、残りはランダム
+          let best = 0, bd = 1e9;
+          this.lanes.forEach((_, i) => { const d = Math.abs(this.laneY(i) + this.b.h / 2 - p.cy); if (d < bd) { bd = d; best = i; } });
+          this.nextLane = Math.random() < 0.6 ? best : Math.floor(Math.random() * this.lanes.length);
+          this.setState('warn');
+          this.stops++;
+          if (this.phase === 2 && this.stops % 2 === 0) {
+            const n = 2 + (Math.random() < 0.5 ? 1 : 0);
+            for (let k = 0; k < n; k++) this.beams.push({ x: (4 + Math.floor(Math.random() * (r.tw - 8))) * TILE + 8, t: 0 });
+          }
+        }
+        break;
+      case 'warn': // レーン移動＋予告線（0.55秒）
+        this.b.y += (this.laneY(this.nextLane) - this.b.y) * Math.min(1, dt * 10);
+        if (this.stT >= 0.55) { this.b.y = this.laneY(this.nextLane); this.lane = this.nextLane; this.setState('charge'); }
+        break;
+      case 'charge':
+        this.b.x += this.dir * this.speed * dt;
+        if (this.b.x <= minX || this.b.x >= maxX) {
+          this.b.x = Math.max(minX, Math.min(maxX, this.b.x)); this.dir = -this.dir; g.shake(0.15); this.setState('stop');
+        }
+        break;
+    }
+    // 経糸レーザー
+    for (const bm of this.beams) {
+      bm.t += dt;
+      if (bm.t >= 0.6 && bm.t < 1.6 && overlap(bm.x - 5, 0, 10, r.ph, p.b.x, p.b.y, p.b.w, p.b.h)) g.damagePlayer(1, 'B3', bm.x);
+    }
+    this.beams = this.beams.filter((bm) => bm.t < 1.6);
+  }
+  drawBody(ctx: CanvasRenderingContext2D, g: Game) {
+    this.init(g);
+    const { x, y, w, h } = this.b; const r = g.room;
+    if (this.st === 'warn' && Math.floor(this.stT * 12) % 2) {
+      const ly = this.laneY(this.nextLane);
+      ctx.fillStyle = 'rgba(255,90,60,0.28)'; ctx.fillRect(0, ly, r.pw, h);
+    }
+    for (const bm of this.beams) {
+      if (bm.t < 0.6) { ctx.fillStyle = Math.floor(bm.t * 14) % 2 ? 'rgba(255,220,120,0.7)' : 'rgba(255,220,120,0.3)'; ctx.fillRect(bm.x - 1, 0, 2, r.ph); }
+      else { ctx.fillStyle = 'rgba(255,240,180,0.9)'; ctx.fillRect(bm.x - 5, 0, 10, r.ph); ctx.fillStyle = '#ffffff'; ctx.fillRect(bm.x - 2, 0, 4, r.ph); }
+    }
+    // 杼（両端の尖った舟形）
+    const open = this.vulnerable();
+    ctx.fillStyle = open ? '#e0a050' : '#8a5a30';
+    ctx.beginPath(); ctx.moveTo(x, y + h / 2); ctx.quadraticCurveTo(x + w / 2, y - 6, x + w, y + h / 2); ctx.quadraticCurveTo(x + w / 2, y + h + 6, x, y + h / 2); ctx.fill();
+    ctx.fillStyle = '#3a2010'; ctx.fillRect(x + w / 2 - 10, y + h / 2 - 5, 20, 10);
+    ctx.fillStyle = '#ffcc66'; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffcc66'; ctx.beginPath(); ctx.moveTo(x + w / 2, y + h / 2); ctx.lineTo(x + w / 2 - this.dir * 40, y + h / 2 + Math.sin(this.t * 6) * 3); ctx.stroke();
+    if (open) { ctx.fillStyle = '#ffff80'; ctx.font = '10px sans-serif'; ctx.fillText('!', x + w / 2 - 2, y - 4); }
+  }
+}
+
 export function makeBoss(id: string, x: number, y: number, area: AreaId, props: Record<string, any>): Boss | null {
   if (id === 'B1') return new Hamikajiri(x, y, area, props);
   if (id === 'B2') return new OriNamazu(x, y, area, props);
+  if (id === 'B3') return new ShuttleWarden(x, y, area, props);
   return null;
 }
