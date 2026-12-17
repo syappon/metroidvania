@@ -1991,6 +1991,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       this.seenItems = /* @__PURE__ */ new Set();
       this.seenGates = /* @__PURE__ */ new Set();
       this.saveRoom = START_ROOM;
+      /** 死亡時の復活地点（最後に触れた糸車の部屋。DESIGN §8.1 Round 1 変更）。セーブには入れない（つづきからは saveRoom） */
+      this.checkRoom = START_ROOM;
       this.spawn = "save";
       this.hp = START_STATS.hp;
       this.energy = START_STATS.energy;
@@ -2343,6 +2345,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         break;
       case "grain":
         tone("sine", 1500, 1800, 0.05, 0.15);
+        break;
+      case "check":
+        tone("triangle", 880, 1175, 0.1, 0.2);
         break;
     }
   }
@@ -3679,6 +3684,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       if (d.version !== 1) return null;
       const st = new GameState();
       st.saveRoom = d.room;
+      st.checkRoom = d.room;
       st.spawn = d.spawn || "save";
       d.items.forEach((i) => st.items.add(i));
       d.bosses.forEach((i) => st.bosses.add(i));
@@ -3743,6 +3749,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       this.dyingT = 0;
       this.idleT = 0;
       this.blockedToastRoom = "";
+      this.checkFlashT = 0;
       this.saveSpinT = 0;
       this.input = input2;
       this.tele = new Telemetry(() => this.st.playTimeSec);
@@ -4127,6 +4134,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
           }
         }
       }
+      if (p.b.onGround) {
+        for (const e of this.ents) {
+          if (e.kind !== "save") continue;
+          if (Math.abs(p.cx - (e.x + 8)) <= 2 * TILE && Math.abs(p.feet - (e.y + TILE)) < 1) this.registerCheckpoint(e);
+        }
+      }
       for (const g2 of this.gates) {
         if (g2.explicit && !g2.passed && overlap(g2.x, g2.y, g2.w, g2.h, p.b.x, p.b.y, p.b.w, p.b.h)) this.passGate(g2);
       }
@@ -4172,9 +4185,19 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       this.tele.emit("shortcutOpen", { id: e.id, room: this.room.def.id, kind: pr.key ? "lock" : "oneWay" });
       writeSave(this.st);
     }
+    /** 復活地点の登録。同じ糸車の連続登録ではイベント・演出を出さない */
+    registerCheckpoint(e) {
+      const st = this.st, room = this.room.def.id;
+      if (st.checkRoom === room) return;
+      st.checkRoom = room;
+      this.checkFlashT = 0.35;
+      sfx("check");
+      this.tele.emit("checkpoint", { room });
+    }
     interact(e) {
       const st = this.st;
       if (e.kind === "save") {
+        this.registerCheckpoint(e);
         st.hp = st.maxHp;
         st.energy = st.maxEnergy;
         st.saveRoom = this.room.def.id;
@@ -4447,7 +4470,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       const p = this.player;
       p.dead = false;
       p.inv = 0;
-      this.spawnAtSave(this.st.saveRoom);
+      this.spawnAtSave(this.st.checkRoom);
       this.mode = "play";
       this.tele.emit("respawn", { room: this.room.def.id });
     }
@@ -4497,6 +4520,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       }
       this.particles = this.particles.filter((p) => p.t < p.life);
       if (this.saveSpinT > 0) this.saveSpinT -= dt;
+      if (this.checkFlashT > 0) this.checkFlashT -= dt;
     }
     snapCamera() {
       this.updateCamera(1);
@@ -4738,7 +4762,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     for (const e of g2.ents) {
       if (e.kind === "item" && !e.taken) drawItem(ctx3, e.id, e.x + 8, e.y + 8 + Math.sin(time2 * 3) * 2, time2);
-      else if (e.kind === "save") drawWheel(ctx3, e.x + 8, e.y + 2, time2, g2.saveSpinT > 0);
+      else if (e.kind === "save") drawWheel(ctx3, e.x + 8, e.y + 2, time2, g2.saveSpinT > 0, g2.st.checkRoom === r.def.id ? g2.checkFlashT : 0);
       else if (e.kind === "warp") drawWarp(ctx3, e.x + 8, e.y + 4, time2, g2.st.warps.has(r.def.area));
       else if (e.kind === "lore") {
         ctx3.fillStyle = "#8a7a60";
@@ -4881,8 +4905,17 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     ctx3.restore();
   }
-  function drawWheel(ctx3, x, y, time2, spin) {
+  function drawWheel(ctx3, x, y, time2, spin, flash = 0) {
     const a = spin ? time2 * 20 : time2 * 0.5;
+    if (flash > 0) {
+      ctx3.save();
+      ctx3.globalAlpha = Math.min(1, flash / 0.35) * 0.8;
+      ctx3.fillStyle = "#fff4c0";
+      ctx3.beginPath();
+      ctx3.arc(x, y, 12, 0, Math.PI * 2);
+      ctx3.fill();
+      ctx3.restore();
+    }
     ctx3.strokeStyle = "#d8b080";
     ctx3.lineWidth = 1.5;
     ctx3.beginPath();
@@ -5321,6 +5354,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         onGround: p.b.onGround,
         area: g.room ? g.room.def.area : null,
         saveRoom: st.saveRoom,
+        checkRoom: st.checkRoom,
         visited: st.visited.size,
         collected: st.collected,
         shortcuts: [...st.shortcuts],

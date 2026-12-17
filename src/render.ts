@@ -91,7 +91,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, g: Game, time: number) 
   // エンティティ
   for (const e of g.ents) {
     if (e.kind === 'item' && !e.taken) drawItem(ctx, e.id, e.x + 8, e.y + 8 + Math.sin(time * 3) * 2, time);
-    else if (e.kind === 'save') drawWheel(ctx, e.x + 8, e.y + 2, time, g.saveSpinT > 0);
+    else if (e.kind === 'save') drawWheel(ctx, e.x + 8, e.y + 2, time, g.saveSpinT > 0, g.st.checkRoom === r.def.id ? g.checkFlashT : 0);
     else if (e.kind === 'warp') drawWarp(ctx, e.x + 8, e.y + 4, time, g.st.warps.has(r.def.area));
     else if (e.kind === 'lore') { ctx.fillStyle = '#8a7a60'; ctx.fillRect(e.x + 3, e.y + 2, 10, 14); ctx.strokeStyle = area.acc; ctx.strokeRect(e.x + 5.5, e.y + 4.5, 5, 8); }
     else if (e.kind === 'door' && !e.open) {
@@ -139,8 +139,12 @@ export function drawItem(ctx: CanvasRenderingContext2D, id: string, x: number, y
   }
   ctx.restore();
 }
-function drawWheel(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, spin: boolean) {
+function drawWheel(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, spin: boolean, flash = 0) {
   const a = spin ? time * 20 : time * 0.5;
+  if (flash > 0) { // 復活地点の登録: 一瞬光る
+    ctx.save(); ctx.globalAlpha = Math.min(1, flash / 0.35) * 0.8; ctx.fillStyle = '#fff4c0';
+    ctx.beginPath(); ctx.arc(x, y, 12, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+  }
   ctx.strokeStyle = '#d8b080'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.stroke();
   for (let i = 0; i < 6; i++) { const b = a + i / 6 * Math.PI * 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(b) * 8, y + Math.sin(b) * 8); ctx.stroke(); }

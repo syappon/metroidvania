@@ -358,6 +358,13 @@ export class Game {
         }
       }
     }
+    // 糸車に触れたら復活地点として登録（DESIGN §8.1 Round 1 変更: 横±2タイル・同じ床面。回復・セーブは ↑ のみ）
+    if (p.b.onGround) {
+      for (const e of this.ents) {
+        if (e.kind !== 'save') continue;
+        if (Math.abs(p.cx - (e.x + 8)) <= 2 * TILE && Math.abs(p.feet - (e.y + TILE)) < 1) this.registerCheckpoint(e);
+      }
+    }
     // 明示ゲート通過
     for (const g of this.gates) {
       if (g.explicit && !g.passed && overlap(g.x, g.y, g.w, g.h, p.b.x, p.b.y, p.b.w, p.b.h)) this.passGate(g);
@@ -394,9 +401,20 @@ export class Game {
     writeSave(this.st);
   }
 
+  /** 復活地点の登録。同じ糸車の連続登録ではイベント・演出を出さない */
+  registerCheckpoint(e: RtEnt) {
+    const st = this.st, room = this.room.def.id;
+    if (st.checkRoom === room) return;
+    st.checkRoom = room;
+    this.checkFlashT = 0.35; sfx('check');
+    this.tele.emit('checkpoint', { room });
+  }
+  checkFlashT = 0;
+
   interact(e: RtEnt) {
     const st = this.st;
     if (e.kind === 'save') {
+      this.registerCheckpoint(e);
       st.hp = st.maxHp; st.energy = st.maxEnergy; st.saveRoom = this.room.def.id; st.spawn = 'save';
       writeSave(st); sfx('save');
       this.tele.emit('save', { room: this.room.def.id });
@@ -608,7 +626,7 @@ export class Game {
   }
   respawn() {
     const p = this.player; p.dead = false; p.inv = 0;
-    this.spawnAtSave(this.st.saveRoom);
+    this.spawnAtSave(this.st.checkRoom);
     this.mode = 'play';
     this.tele.emit('respawn', { room: this.room.def.id });
   }
@@ -643,6 +661,7 @@ export class Game {
     for (const p of this.particles) { p.t += dt; p.vy += 300 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
     this.particles = this.particles.filter((p) => p.t < p.life);
     if (this.saveSpinT > 0) this.saveSpinT -= dt;
+    if (this.checkFlashT > 0) this.checkFlashT -= dt;
   }
   snapCamera() { this.updateCamera(1); }
   private updateCamera(dt: number) {

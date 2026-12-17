@@ -36,7 +36,7 @@ function noise(dur: number, vol = 0.4, hp = 800) {
   s.connect(f); f.connect(g); g.connect(master); s.start();
 }
 
-export type Sfx = 'jump' | 'attack' | 'hurt' | 'major' | 'hp' | 'item' | 'save' | 'dash' | 'hit' | 'break' | 'slam' | 'death' | 'select' | 'deny' | 'boss' | 'heal' | 'door' | 'hook' | 'dye' | 'grain';
+export type Sfx = 'jump' | 'attack' | 'hurt' | 'major' | 'hp' | 'item' | 'save' | 'dash' | 'hit' | 'break' | 'slam' | 'death' | 'select' | 'deny' | 'boss' | 'heal' | 'door' | 'hook' | 'dye' | 'grain' | 'check';
 export function sfx(name: Sfx) {
   if (!ctx || !soundOn) return;
   switch (name) {
@@ -60,5 +60,6 @@ export function sfx(name: Sfx) {
     case 'hook': tone('square', 900, 300, 0.1, 0.2); break;
     case 'dye': tone('triangle', 300, 600, 0.12, 0.3); break;
     case 'grain': tone('sine', 1500, 1800, 0.05, 0.15); break;
+    case 'check': tone('triangle', 880, 1175, 0.1, 0.2); break;
   }
 }

@@ -33,7 +33,7 @@ export function loadSave(): GameState | null {
     const d = JSON.parse(raw) as SaveData;
     if (d.version !== 1) return null;
     const st = new GameState();
-    st.saveRoom = d.room; st.spawn = d.spawn || 'save';
+    st.saveRoom = d.room; st.checkRoom = d.room; st.spawn = d.spawn || 'save';
     d.items.forEach((i) => st.items.add(i)); d.bosses.forEach((i) => st.bosses.add(i));
     d.shortcuts.forEach((i) => st.shortcuts.add(i)); d.brokenWalls.forEach((i) => st.brokenWalls.add(i));
     d.visited.forEach((i) => st.visited.add(i)); d.warps.forEach((i) => st.warps.add(i));

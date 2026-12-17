@@ -13,6 +13,8 @@ export class GameState {
   seenItems = new Set<string>();
   seenGates = new Set<string>();
   saveRoom = START_ROOM;
+  /** 死亡時の復活地点（最後に触れた糸車の部屋。DESIGN §8.1 Round 1 変更）。セーブには入れない（つづきからは saveRoom） */
+  checkRoom = START_ROOM;
   spawn = 'save';
   hp = S.hp;
   energy = S.energy;

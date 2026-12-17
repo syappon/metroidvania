@@ -128,7 +128,7 @@ const mv = {
       // 追加情報
       mode: g.mode, maxEnergy: st.maxEnergy, atk: st.atk, color: st.color,
       tx: Math.floor(p.cx / 16), ty: Math.floor((p.feet - 1) / 16), vx: p.b.vx, vy: p.b.vy, onGround: p.b.onGround,
-      area: g.room ? g.room.def.area : null, saveRoom: st.saveRoom, visited: st.visited.size, collected: st.collected,
+      area: g.room ? g.room.def.area : null, saveRoom: st.saveRoom, checkRoom: st.checkRoom, visited: st.visited.size, collected: st.collected,
       shortcuts: [...st.shortcuts], boss: g.boss && g.bossActive ? { id: g.boss.bossId, hp: g.boss.hp, phase: g.boss.phase } : null,
     };
   },
