@@ -19,7 +19,7 @@ export class Player {
   dashT = 0; dashCd = 0; dashDir = 1;
   cling = 0; wallLock = 0;
   slam = false;
-  hook: { x: number; y: number; t: number } | null = null;
+  hook: { x: number; y: number; t: number; dyn?: boolean } | null = null;
   /** 直前に掛けた杭（着地するまで再選択しない） */
   lastPeg: { tx: number; ty: number } | null = null;
   glide = false;
@@ -140,8 +140,9 @@ export class Player {
     if (inp.pressed('hook') && st.has('A06') && !this.hook && !this.slam) {
       const peg = g.findPeg(this.cx, this.cy, this.facing, this.lastPeg);
       if (peg) {
-        this.hook = { x: peg.x, y: peg.y, t: 0 }; this.lastPeg = { tx: peg.tx, ty: peg.ty }; this.dashT = 0; this.cling = 0; this.glide = false;
-        this.use(g, 'A06'); sfx('hook'); g.tilePass('o', peg.tx, peg.ty);
+        this.hook = { x: peg.x, y: peg.y, t: 0, dyn: peg.dyn }; this.lastPeg = { tx: peg.tx, ty: peg.ty }; this.dashT = 0; this.cling = 0; this.glide = false;
+        this.use(g, 'A06'); sfx('hook');
+        if (peg.dyn) g.hookBossPeg(); else g.tilePass('o', peg.tx, peg.ty);
       } else sfx('deny');
     }
     // --- 染め替え
@@ -151,6 +152,7 @@ export class Player {
 
     if (this.hook) {
       const h = this.hook; h.t += dt;
+      if (h.dyn) { const pp = g.bossPegPos(); if (pp) { h.x = pp.x; h.y = pp.y; } else this.hook = null; }
       const tx = h.x - this.cx, ty = (h.y + 4) - b.y;
       const d = Math.hypot(tx, ty);
       if (inp.pressed('jump')) {
@@ -230,10 +232,12 @@ export class Player {
 
       // 重力・滑空・張り付き
       const wasGlide = this.glide;
-      this.glide = st.has('A08') && !grounded && inp.held('jump') && b.vy >= 0 && !inWater && this.cling === 0;
+      // 上昇気流の中で滑空中は上向きでも滑空を続ける（気流で持ち上がる間に解けて上下に揺れないように）
+      const inWind = room.overlapsChar(b.x, b.y, b.w, b.h, 'w');
+      this.glide = g.canGlide() && !grounded && inp.held('jump') && (b.vy >= 0 || (wasGlide && inWind)) && !inWater && this.cling === 0;
       if (this.glide && !wasGlide) this.use(g, 'A08');
       if (this.glide) {
-        if (room.overlapsChar(b.x, b.y, b.w, b.h, 'w')) { b.vy = -PHYS.updraft; g.tilePassRect('w', b.x, b.y, b.w, b.h); }
+        if (inWind) { b.vy = -PHYS.updraft; g.tilePassRect('w', b.x, b.y, b.w, b.h); }
         else b.vy = Math.min(b.vy + PHYS.gravity * dt, PHYS.glideFall);
       } else if (this.cling !== 0) {
         b.vy = Math.min(b.vy + PHYS.gravity * dt, PHYS.wallSlide);

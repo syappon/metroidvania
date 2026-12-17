@@ -493,11 +493,115 @@ export class TwoColorTailor extends Boss {
   }
 }
 
+// B6 風切り凧: 縦長（2画面高）の部屋。上昇気流 3 本。凧は上空を 8 の字に飛び、羽根ダーツを扇状に 5 発（0.5 秒の予告）。
+// 尾の付け根の杭（動く杭）に鉤糸を掛けると 0.8 秒、凧が引き寄せられて止まる＝攻撃の機会。
+// 第 2 段階: 気流が 1 本ずつ交互に止まる（止まる 0.6 秒前から点滅）。
+// 部屋は「風切りの塔」: 戦闘中だけ A08 未所持でも滑空・気流に乗れる（IMPL_NOTES 参照）
+export class WindKite extends Boss {
+  inited = false; ox = 0; oy = 0; ax = 0; ay = 0; ph = 0;
+  dartT = 0; pullT = 0;
+  winds: { x0: number; x1: number; cells: [number, number][] }[] = [];
+  windIdx = -1; windT = 0; windOff = -1;
+  constructor(x: number, y: number, area: AreaId, props: Record<string, any>) {
+    super('B6', x, y, area, props, 40, 26);
+    this.st = 'fly';
+  }
+  init(g: Game) {
+    if (this.inited) return; this.inited = true;
+    const r = g.room;
+    this.ox = r.pw / 2; this.oy = ((this.props.flyY as number | undefined) ?? 8) * TILE; this.ax = r.pw / 2 - 4 * TILE; this.ay = 3 * TILE;
+    // 気流の列（連結した w のかたまり）を左から順に
+    const seen = new Set<number>();
+    for (let tx = 0; tx < r.tw; tx++) for (let ty = 0; ty < r.th; ty++) {
+      if (r.raw(tx, ty) !== 'w' || seen.has(ty * r.tw + tx)) continue;
+      const cells = r.component(tx, ty, 'w'); for (const [x, y] of cells) seen.add(y * r.tw + x);
+      this.winds.push({ x0: Math.min(...cells.map((c) => c[0])), x1: Math.max(...cells.map((c) => c[0])), cells });
+    }
+  }
+  pathPos(): { x: number; y: number } {
+    return { x: this.ox + Math.sin(this.ph) * this.ax, y: this.oy + Math.sin(this.ph * 2) * this.ay };
+  }
+  /** 尾の付け根の杭（凧の下端のすぐ下） */
+  pegPos() { if (this.dead) return null; return { x: this.cx + Math.sin(this.t * 3) * 3, y: this.b.y + this.b.h + 7 }; }
+  onHooked(g: Game) { this.setState('pulled'); this.pullT = 0.8; g.burst(this.cx, this.b.y + this.b.h + 30, '#fff2b0', 8); }
+  onPhase2(g: Game) { g.shake(0.4); this.windT = 0; }
+  setWind(g: Game, idx: number, on: boolean) {
+    const w = this.winds[idx]; if (!w) return;
+    for (const [x, y] of w.cells) g.room.set(x, y, on ? 'w' : '.');
+  }
+  die(g: Game) { if (this.windOff >= 0) this.setWind(g, this.windOff, true); this.windOff = -1; super.die(g); }
+  update(g: Game, dt: number) {
+    this.init(g);
+    const p = g.player;
+    const spd = this.phase === 2 ? 0.75 : 0.55;
+    switch (this.st) {
+      case 'fly': case 'dartWarn': {
+        this.ph += spd * dt;
+        const q = this.pathPos();
+        const nx = q.x - this.b.w / 2, ny = q.y - this.b.h / 2;
+        // 引き寄せ後は経路へなめらかに戻る
+        const k = Math.min(1, dt * 3);
+        this.facing = nx > this.b.x ? 1 : -1;
+        this.b.x += (nx - this.b.x) * k; this.b.y += (ny - this.b.y) * k;
+        if (this.st === 'fly') {
+          this.dartT += dt;
+          if (this.dartT >= (this.phase === 2 ? 2.0 : 2.8)) { this.dartT = 0; this.setState('dartWarn'); }
+        } else if (this.stT >= 0.5) {
+          const a = Math.atan2(p.cy - this.cy, p.cx - this.cx);
+          for (let i = -2; i <= 2; i++) g.projs.push(new Proj(this.cx, this.cy, Math.cos(a + i * 0.26) * 150, Math.sin(a + i * 0.26) * 150, 4, 1, true, 4, 0, '#fff2b0'));
+          this.setState('fly');
+        }
+        break;
+      }
+      case 'pulled': {
+        // 鉤糸に引かれて失速し、少し沈んで止まる（この間は体当たりの判定なし＝跳んで斬る・上から下突き）
+        this.pullT -= dt;
+        this.b.y += 30 * dt;
+        if (this.pullT <= 0) this.setState('fly');
+        break;
+      }
+    }
+    // 第 2 段階: 気流を 1 本ずつ止める（3 秒ごとに次の 1 本へ。0.6 秒前から点滅で予告）
+    if (this.phase === 2 && this.winds.length) {
+      this.windT += dt;
+      if (this.windT >= 3) {
+        this.windT = 0;
+        if (this.windOff >= 0) this.setWind(g, this.windOff, true);
+        this.windIdx = (this.windIdx + 1) % this.winds.length; this.windOff = this.windIdx; this.setWind(g, this.windOff, false);
+      }
+    }
+    this.contact = this.st === 'pulled' ? 0 : 1;
+    const r = g.room;
+    this.b.x = Math.max(TILE, Math.min(r.pw - TILE - this.b.w, this.b.x)); this.b.y = Math.max(2 * TILE, Math.min(r.ph - 4 * TILE, this.b.y));
+  }
+  drawBody(ctx: CanvasRenderingContext2D, g: Game) {
+    const { x, y, w, h } = this.b; const cx = x + w / 2, cy = y + h / 2;
+    // 次に止まる気流の予告
+    if (this.phase === 2 && this.winds.length && this.windT > 2.4 && Math.floor(this.t * 12) % 2) {
+      const nw = this.winds[(this.windIdx + 1) % this.winds.length];
+      ctx.fillStyle = 'rgba(255,140,90,0.25)'; ctx.fillRect(nw.x0 * TILE, 2 * TILE, (nw.x1 - nw.x0 + 1) * TILE, g.room.ph - 4 * TILE);
+    }
+    // 尾と杭
+    const pg = this.pegPos();
+    ctx.strokeStyle = '#ffe0a0'; ctx.beginPath(); ctx.moveTo(cx, y + h);
+    ctx.quadraticCurveTo(cx - 14 * this.facing, y + h + 20, cx - 6 * this.facing + Math.sin(this.t * 4) * 6, y + h + 40); ctx.stroke();
+    for (let k = 1; k <= 3; k++) { ctx.fillStyle = '#c8a040'; ctx.fillRect(cx - 4 - 12 * this.facing * k / 4, y + h + k * 10, 8, 3); }
+    if (pg) { ctx.fillStyle = '#e8d8a0'; ctx.beginPath(); ctx.arc(pg.x, pg.y, 4, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#5a4010'; ctx.stroke(); }
+    // 凧（菱形の帆と骨）
+    const warn = this.st === 'dartWarn' && Math.floor(this.stT * 12) % 2 === 0;
+    ctx.fillStyle = this.st === 'pulled' ? '#e8c870' : warn ? '#fff2b0' : (this.phase === 2 ? '#d07030' : '#c8a040');
+    ctx.beginPath(); ctx.moveTo(cx, y - 4); ctx.lineTo(x + w + 4, cy); ctx.lineTo(cx, y + h + 2); ctx.lineTo(x - 4, cy); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#5a4010'; ctx.beginPath(); ctx.moveTo(cx, y - 4); ctx.lineTo(cx, y + h + 2); ctx.moveTo(x - 4, cy); ctx.lineTo(x + w + 4, cy); ctx.stroke();
+    ctx.fillStyle = '#1e1608'; ctx.fillRect(cx - 8, cy - 6, 4, 4); ctx.fillRect(cx + 4, cy - 6, 4, 4);
+  }
+}
+
 export function makeBoss(id: string, x: number, y: number, area: AreaId, props: Record<string, any>): Boss | null {
   if (id === 'B1') return new Hamikajiri(x, y, area, props);
   if (id === 'B2') return new OriNamazu(x, y, area, props);
   if (id === 'B3') return new ShuttleWarden(x, y, area, props);
   if (id === 'B4') return new CocoonMother(x, y, area, props);
   if (id === 'B5') return new TwoColorTailor(x, y, area, props);
+  if (id === 'B6') return new WindKite(x, y, area, props);
   return null;
 }

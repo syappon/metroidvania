@@ -261,7 +261,7 @@ export class Game {
     // 敵
     for (const e of this.enemies) if (!e.dead && !(e.isBoss && !this.bossActive)) e.tick(this, dt);
     for (const e of this.enemies) {
-      if (e.dead || !e.tangible(this)) continue;
+      if (e.dead || !e.tangible(this) || e.contact <= 0) continue;
       if (e.isBoss && (!this.bossActive || (e as Boss).introT > 0)) continue;
       if (overlap(e.b.x + 1, e.b.y + 1, e.b.w - 2, e.b.h - 2, p.b.x, p.b.y, p.b.w, p.b.h)) this.damagePlayer(e.contact, e.kind, e.cx);
     }
@@ -511,17 +511,25 @@ export class Game {
     if (!this.bossActive && !b.dead) {
       if (p.cx > 4 * TILE && p.cx < r.pw - 4 * TILE && p.b.onGround) {
         this.bossActive = true; b.introT = 0.8; this.bossBannerT = 1.6;
-        for (let ty = 0; ty < r.th; ty++) { r.override.add(ty * r.tw); r.override.add(ty * r.tw + r.tw - 1); }
+        for (const k of this.arenaSeal()) r.override.add(k);
         this.tele.emit('bossStart', { boss: b.bossId, room: r.def.id }); sfx('boss');
         if (this.dyeFieldActive() && !this.st.has('A07')) this.showToast('仕立て場の染め台: F で朱⇔藍を切り替えられる（この部屋の戦いの間だけ）', 4);
+        if (this.windFieldActive() && !this.st.has('A08')) this.showToast('風切りの塔: 落下中に Z 長押しで風に乗れる（この部屋の戦いの間だけ）', 4);
       }
     }
+  }
+  /** ボス戦中に塞ぐセル: 左右の縁の列と、上下の縁の行（上下の出口から抜けられないように） */
+  private arenaSeal(): number[] {
+    const r = this.room, out: number[] = [];
+    for (let ty = 0; ty < r.th; ty++) out.push(ty * r.tw, ty * r.tw + r.tw - 1);
+    for (let tx = 1; tx < r.tw - 1; tx++) out.push(tx, (r.th - 1) * r.tw + tx);
+    return out;
   }
   bossDefeated(b: Boss) {
     const st = this.st, r = this.room;
     st.bosses.add(b.bossId);
     this.bossActive = false;
-    for (let ty = 0; ty < r.th; ty++) { r.override.delete(ty * r.tw); r.override.delete(ty * r.tw + r.tw - 1); }
+    for (const k of this.arenaSeal()) r.override.delete(k);
     // 扉セルを戻す
     for (const e of this.ents) if (e.kind === 'door' && !e.open) this.setDoorCells(e, true);
     this.tele.emit('bossKill', { boss: b.bossId, room: r.def.id });
@@ -577,10 +585,16 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- 能力ヘルパー
-  findPeg(cx: number, cy: number, facing: number, exclude?: { tx: number; ty: number } | null): { x: number; y: number; tx: number; ty: number } | null {
+  findPeg(cx: number, cy: number, facing: number, exclude?: { tx: number; ty: number } | null): { x: number; y: number; tx: number; ty: number; dyn?: boolean } | null {
     const r = this.room; const R = PHYS.hookRange;
     const dirx = facing * Math.SQRT1_2, diry = -Math.SQRT1_2; const cosMax = Math.cos(PHYS.hookFanHalf * Math.PI / 180);
-    let best: { x: number; y: number; tx: number; ty: number } | null = null; let bd = 1e9;
+    let best: { x: number; y: number; tx: number; ty: number; dyn?: boolean } | null = null; let bd = 1e9;
+    // ボスの動く杭（B6 の尾の付け根）。タイルの杭と同じ射程・扇で選ぶ
+    const bp = this.bossPegPos();
+    if (bp) {
+      const dx = bp.x - cx, dy = bp.y - cy, d = Math.hypot(dx, dy);
+      if (d <= R && d >= 1 && (dx * dirx + dy * diry) / d >= cosMax) { bd = d; best = { x: bp.x, y: bp.y, tx: -1, ty: -1, dyn: true }; }
+    }
     const tx0 = Math.floor((cx - R) / TILE), tx1 = Math.floor((cx + R) / TILE), ty0 = Math.floor((cy - R) / TILE), ty1 = Math.floor((cy + R) / TILE);
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       if (r.raw(tx, ty) !== 'o') continue;
@@ -597,6 +611,18 @@ export class Game {
     return this.bossActive && !!this.boss && !this.boss.dead && !!this.room.def.entities.find((e) => e.kind === 'boss')?.props?.dyeField;
   }
   canDye(): boolean { return this.st.has('A07') || this.dyeFieldActive(); }
+  /** B6 の部屋（風切りの塔, boss props.windField）では、戦闘中だけ A08 未所持でも滑空・上昇気流に乗れる */
+  windFieldActive(): boolean {
+    return this.bossActive && !!this.boss && !this.boss.dead && !!this.room.def.entities.find((e) => e.kind === 'boss')?.props?.windField;
+  }
+  canGlide(): boolean { return this.st.has('A08') || this.windFieldActive(); }
+  /** 戦闘中のボスが持つ動く杭（鉤糸を掛けられる点, px） */
+  bossPegPos(): { x: number; y: number } | null {
+    const b = this.boss as (Boss & { pegPos?: () => { x: number; y: number } | null }) | null;
+    if (!b || b.dead || !this.bossActive || b.introT > 0 || !b.pegPos) return null;
+    return b.pegPos();
+  }
+  hookBossPeg() { const b = this.boss as (Boss & { onHooked?: (g: Game) => void }) | null; b?.onHooked?.(this); }
   /** 仕立て場の戦闘が終わったのに A07 未所持で藍のままなら、埋まらない時に朱へ戻す */
   private settleDyeField() {
     const st = this.st, r = this.room, b = this.player.b;
