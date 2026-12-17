@@ -302,9 +302,118 @@ export class ShuttleWarden extends Boss {
   }
 }
 
+// B4 繭母: 天井の巨大な繭。綿毛蝿を4秒ごとに2体放出。糸を垂らし、それが3秒間の足場になる。
+// 弱点は繭の上部（足場＋二段ジャンプ＋下突き）。第2段階: 降下して床を這い、糸の薙ぎ払い（低・高を予兆色で区別）
+export class CocoonMother extends Boss {
+  homeY = 0; inited = false; spawnT = 0; threadT = 0; sweepT = 0;
+  threads: { tx: number; ty: number; w: number; t: number; set: boolean }[] = [];
+  sweep: { high: boolean; t: number } | null = null;
+  constructor(x: number, y: number, area: AreaId, props: Record<string, any>) {
+    super('B4', x, y, area, props, 64, 48);
+    this.st = 'hang';
+  }
+  init() { if (this.inited) return; this.inited = true; this.homeY = 5 * TILE; this.b.y = this.homeY; }
+  /** 第1段階は上からの下突きだけが効く（横からは弾かれる）。第2段階は全方向 */
+  vulnerable(g: Game, fromX: number, down: boolean): boolean {
+    if (this.phase === 2 || down) return true;
+    g.clank(this.cx + (fromX < this.cx ? -24 : 24), this.cy);
+    return false;
+  }
+  onPhase2(g: Game) { this.clearThreads(g); this.setState('descend'); g.shake(0.4); }
+  clearThreads(g: Game) { for (const th of this.threads) if (th.set) for (let i = 0; i < th.w; i++) g.room.set(th.tx + i, th.ty, '.'); this.threads = []; }
+  die(g: Game) { this.clearThreads(g); super.die(g); }
+  update(g: Game, dt: number) {
+    this.init();
+    const r = g.room, p = g.player;
+    // 綿毛蝿の放出（4秒ごとに2体、同時に最大4体）
+    this.spawnT += dt;
+    if (this.spawnT >= (this.phase === 2 ? 5 : 4)) {
+      this.spawnT = 0;
+      const alive = g.enemies.filter((e) => e.kind === 'E2' && !e.dead).length;
+      for (let k = 0; k < Math.min(2, 4 - alive); k++) {
+        const e = makeEnemy('E2', Math.floor(this.cx / TILE) + (k ? 3 : -3), Math.floor(this.cy / TILE), r.def.area);
+        g.enemies.push(e);
+      }
+    }
+    if (this.phase === 1) {
+      this.b.x = r.pw / 2 - this.b.w / 2 + Math.sin(this.t * 0.7) * 24;
+      this.b.y = this.homeY + Math.sin(this.t * 1.3) * 3;
+      // 糸の足場: 垂れ始め（0.6秒の予兆）→ 3秒間 片道足場 → 消える
+      this.threadT += dt;
+      if (this.threadT >= 2.2) {
+        this.threadT = 0;
+        const cols = (this.props.threadCols as number[] | undefined) ?? [5, 23];
+        const free = cols.filter((c) => !this.threads.some((t) => t.tx === c));
+        if (free.length) this.threads.push({ tx: free[Math.floor(Math.random() * free.length)], ty: (this.props.threadRow as number | undefined) ?? 10, w: 3, t: 0, set: false });
+      }
+      for (const th of this.threads) {
+        th.t += dt;
+        if (!th.set && th.t >= 0.6) { th.set = true; for (let i = 0; i < th.w; i++) if (r.raw(th.tx + i, th.ty) === '.') r.set(th.tx + i, th.ty, '='); }
+        if (th.set && th.t >= 3.6) { for (let i = 0; i < th.w; i++) if (r.raw(th.tx + i, th.ty) === '=') r.set(th.tx + i, th.ty, '.'); th.set = false; }
+      }
+      this.threads = this.threads.filter((th) => th.t < 3.6);
+      return;
+    }
+    // 第2段階
+    const floorY = r.ph - 2 * TILE - this.b.h;
+    switch (this.st) {
+      case 'descend':
+        this.b.y = Math.min(floorY, this.b.y + 240 * dt);
+        if (this.b.y >= floorY) this.setState('crawl');
+        break;
+      case 'crawl': {
+        const dir = p.cx > this.cx ? 1 : -1; this.facing = dir;
+        this.b.x = Math.max(TILE, Math.min(r.pw - TILE - this.b.w, this.b.x + dir * 45 * dt));
+        this.sweepT += dt;
+        if (this.sweepT >= 2.6) { this.sweepT = 0; this.sweep = { high: Math.random() < 0.5, t: 0 }; this.setState('sweepWarn'); }
+        break;
+      }
+      case 'sweepWarn': // 予兆 0.6秒（低=赤: 跳んで避ける / 高=青: 地面にいれば当たらない）
+        if (this.stT >= 0.6) this.setState('sweep');
+        break;
+      case 'sweep': {
+        const sw = this.sweep!;
+        const y = sw.high ? r.ph - 2 * TILE - 64 : r.ph - 2 * TILE - 20;
+        if (overlap(0, y, r.pw, 16, p.b.x, p.b.y, p.b.w, p.b.h)) g.damagePlayer(1, 'B4', this.cx);
+        if (this.stT >= 0.25) { this.sweep = null; this.setState('crawl'); }
+        break;
+      }
+    }
+  }
+  sweepY(g: Game) { const r = g.room; return this.sweep?.high ? r.ph - 2 * TILE - 64 : r.ph - 2 * TILE - 20; }
+  drawBody(ctx: CanvasRenderingContext2D, g: Game) {
+    this.init();
+    const { x, y, w, h } = this.b; const r = g.room;
+    // 吊り糸
+    if (this.phase === 1 || this.st === 'descend') { ctx.strokeStyle = '#e8f0c8'; ctx.beginPath(); ctx.moveTo(x + w / 2, 2 * TILE); ctx.lineTo(x + w / 2, y); ctx.stroke(); }
+    // 糸の足場の予兆と本体
+    for (const th of this.threads) {
+      const X = th.tx * TILE, Y = th.ty * TILE;
+      ctx.strokeStyle = th.set ? '#f0f8d0' : 'rgba(240,248,208,0.5)';
+      for (let i = 0; i <= th.w; i += th.w) { ctx.beginPath(); ctx.moveTo(X + i * TILE, 2 * TILE); ctx.lineTo(X + i * TILE, Y + (th.set ? 0 : (th.t / 0.6) * 0)); ctx.stroke(); }
+      if (!th.set) { ctx.fillStyle = Math.floor(th.t * 12) % 2 ? 'rgba(240,248,208,0.6)' : 'rgba(240,248,208,0.25)'; ctx.fillRect(X, Y, th.w * TILE, 3); }
+      else if (th.t > 3.0 && Math.floor(th.t * 12) % 2) { ctx.fillStyle = 'rgba(255,120,80,0.6)'; ctx.fillRect(X, Y, th.w * TILE, 3); }
+    }
+    if (this.st === 'sweepWarn' || this.st === 'sweep') {
+      const sy = this.sweepY(g); const hi = this.sweep?.high;
+      ctx.fillStyle = this.st === 'sweep' ? (hi ? 'rgba(120,160,255,0.85)' : 'rgba(255,110,80,0.85)') : (Math.floor(this.stT * 12) % 2 ? (hi ? 'rgba(120,160,255,0.45)' : 'rgba(255,110,80,0.45)') : 'rgba(0,0,0,0)');
+      ctx.fillRect(0, sy, r.pw, this.st === 'sweep' ? 16 : 4);
+    }
+    // 繭
+    ctx.fillStyle = this.phase === 1 ? '#c8d0a0' : '#a8b080';
+    ctx.beginPath(); ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#8a9a60';
+    for (let i = 1; i < 5; i++) { ctx.beginPath(); ctx.ellipse(x + w / 2, y + h / 2, w / 2 - 2, h / 2 * i / 5, 0, 0, Math.PI * 2); ctx.stroke(); }
+    // 弱点（上部）
+    ctx.fillStyle = '#d6f070'; ctx.beginPath(); ctx.ellipse(x + w / 2, y + 5, 10, 4, 0, 0, Math.PI * 2); ctx.fill();
+    if (this.phase === 2) { ctx.fillStyle = '#3a4020'; ctx.fillRect(x + w / 2 + this.facing * 18 - 2, y + h / 2 - 4, 4, 4); }
+  }
+}
+
 export function makeBoss(id: string, x: number, y: number, area: AreaId, props: Record<string, any>): Boss | null {
   if (id === 'B1') return new Hamikajiri(x, y, area, props);
   if (id === 'B2') return new OriNamazu(x, y, area, props);
   if (id === 'B3') return new ShuttleWarden(x, y, area, props);
+  if (id === 'B4') return new CocoonMother(x, y, area, props);
   return null;
 }

@@ -569,13 +569,14 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- 能力ヘルパー
-  findPeg(cx: number, cy: number, facing: number): { x: number; y: number; tx: number; ty: number } | null {
+  findPeg(cx: number, cy: number, facing: number, exclude?: { tx: number; ty: number } | null): { x: number; y: number; tx: number; ty: number } | null {
     const r = this.room; const R = PHYS.hookRange;
     const dirx = facing * Math.SQRT1_2, diry = -Math.SQRT1_2; const cosMax = Math.cos(PHYS.hookFanHalf * Math.PI / 180);
     let best: { x: number; y: number; tx: number; ty: number } | null = null; let bd = 1e9;
     const tx0 = Math.floor((cx - R) / TILE), tx1 = Math.floor((cx + R) / TILE), ty0 = Math.floor((cy - R) / TILE), ty1 = Math.floor((cy + R) / TILE);
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       if (r.raw(tx, ty) !== 'o') continue;
+      if (exclude && exclude.tx === tx && exclude.ty === ty) continue; // いま掛かっていた杭は次の候補にしない（連鎖できるように）
       const px = tx * TILE + 8, py = ty * TILE + 8; const dx = px - cx, dy = py - cy; const d = Math.hypot(dx, dy);
       if (d > R || d < 1) continue;
       if ((dx * dirx + dy * diry) / d < cosMax) continue;

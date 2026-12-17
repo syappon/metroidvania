@@ -20,6 +20,8 @@ export class Player {
   cling = 0; wallLock = 0;
   slam = false;
   hook: { x: number; y: number; t: number } | null = null;
+  /** 直前に掛けた杭（着地するまで再選択しない） */
+  lastPeg: { tx: number; ty: number } | null = null;
   glide = false;
   downHold = 0;
   attackT = 0; attackCd = 0; attackDown = false;
@@ -87,6 +89,7 @@ export class Player {
     const headUnder = room.overlapsChar(b.x + 2, b.y, b.w - 4, 4, '~');
     const swim = inWater && st.has('A05');
     const grounded = b.onGround;
+    if (grounded) this.lastPeg = null;
 
     if (inp.pressed('jump')) this.buffer = PHYS.buffer;
     if (dir !== 0 && this.dashT <= 0 && !this.hook && this.wallLock <= 0) this.facing = dir;
@@ -130,9 +133,9 @@ export class Player {
     }
     // --- 鉤糸
     if (inp.pressed('hook') && st.has('A06') && !this.hook && !this.slam) {
-      const peg = g.findPeg(this.cx, this.cy, this.facing);
+      const peg = g.findPeg(this.cx, this.cy, this.facing, this.lastPeg);
       if (peg) {
-        this.hook = { x: peg.x, y: peg.y, t: 0 }; this.dashT = 0; this.cling = 0; this.glide = false;
+        this.hook = { x: peg.x, y: peg.y, t: 0 }; this.lastPeg = { tx: peg.tx, ty: peg.ty }; this.dashT = 0; this.cling = 0; this.glide = false;
         this.use(g, 'A06'); sfx('hook'); g.tilePass('o', peg.tx, peg.ty);
       } else sfx('deny');
     }
