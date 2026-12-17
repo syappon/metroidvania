@@ -86,6 +86,16 @@ for (const r of ROOM_LIST) {
       if (!en.props?.key && !en.props?.oneWay) W(`${r.id}: door に key も oneWay もない`);
     }
     if (en.kind === 'gate' && !en.props?.req) E(`${r.id}: gate に req がない`);
+    // 色影 E8 は朱/藍の色を持つ（色がないと実体化の判定ができない）
+    if (en.kind === 'E8' && en.props?.color !== 'r' && en.props?.color !== 'b') E(`${r.id}: E8 の色(props.color)が r/b でない @${en.x},${en.y}`);
+    // 戦闘中だけ能力を貸す部屋（B5 仕立て場 / B6 風切りの塔）: ボスの部屋で、使うタイルがあること
+    if (en.props?.dyeField && (en.kind !== 'boss' || !r.tiles.some((row) => /[rb]/.test(row)))) E(`${r.id}: dyeField はボスの部屋で朱/藍ブロックがある時だけ`);
+    if (en.props?.windField && (en.kind !== 'boss' || !r.tiles.some((row) => row.includes('w')))) E(`${r.id}: windField はボスの部屋で上昇気流がある時だけ`);
+  }
+  // 上昇気流 w は柱（連結したかたまり）で置く。浮いた 1 マスの気流は置き間違いとして弾く
+  for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) if (r.tiles[y][x] === 'w') {
+    const n = [r.tiles[y - 1]?.[x], r.tiles[y + 1]?.[x], r.tiles[y][x - 1], r.tiles[y][x + 1]].filter((c) => c === 'w').length;
+    if (n === 0) E(`${r.id}: 孤立した上昇気流 @${x},${y}`);
   }
 }
 

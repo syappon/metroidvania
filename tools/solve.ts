@@ -145,10 +145,11 @@ class Explorer {
 
   /** 1部屋内のBFS。seeds から到達できるものを返す */
   newCtx() {
-    return { vis: new Map<number, number[]>(), out: { exits: new Set<number>(), items: new Set<string>(), saves: false, hazard: false, bosses: new Set<string>(), doorOpen: new Set<string>(), grounds: new Set<number>(), warp: false } };
+    return { vis: new Map<number, number[]>(), out: { exits: new Set<number>(), items: new Set<string>(), saves: false, hazard: false, bosses: new Set<string>(), doorOpen: new Set<string>(), grounds: new Set<number>(), warp: false, hitGood: false } };
   }
   /** oneJump=true: 開始シード以外の「錨」状態（接地・壁張り付き・水中）は展開せず記録だけする（地面グラフ構築用） */
-  roomBFS(id: string, seeds: State[], oneJump = false, ctx = this.newCtx()) {
+  /** good / stop: ソフトロック検査用。good の地面に触れたら out.hitGood、stop(out) が真になったら打ち切る */
+  roomBFS(id: string, seeds: State[], oneJump = false, ctx = this.newCtx(), good?: Set<number>, stop?: (o: ReturnType<Explorer['newCtx']>['out']) => boolean) {
     const m = this.model(id); const tw = m.tw, th = m.th;
     const vis = ctx.vis, out = ctx.out, gr = this.grid(id);
     const A07 = this.h('A07') && this.hasColor(id);
@@ -196,13 +197,14 @@ class Explorer {
         for (let i = 0; i < arr.length; i++) { const e = arr[i]; if (!(up >= (e >> 6) && side >= (e & 63))) keep.push(e); }
         vis.set(key, keep);
       } else vis.set(key, [enc]);
-      if (anchor) { out.grounds.add((y * tw + x) * 2 + c); if (oneJump && !seeding) return; }
+      if (anchor) { const gk = (y * tw + x) * 2 + c; out.grounds.add(gk); if (good && !seeding && good.has(gk)) out.hitGood = true; if (oneJump && !seeding) return; }
       q.push((((((x * 64 + y) * 16 + up) * 32 + side) * 2 + dj) * 2 + ad) * 2 + c);
     };
     for (const s of seeds) push(s.x, s.y, s.up, s.side, s.dj, s.ad, s.c);
     seeding = false;
     const exitHit = (side: string, coord: number) => { for (const [a, b, i] of exr[side]) if (coord >= a && coord <= b) return i; return -1; };
     while (q.length) {
+      if (stop && stop(out)) break;
       let v = q.pop()!;
       const c = v & 1; v = (v - c) / 2;
       useColor(c);
@@ -387,11 +389,13 @@ function softlocks(have: Have, doors0: Set<string>) {
   for (const [id, out] of r.roomOut) {
     const m = ex.model(id);
     const good = new Set<number>(); const radj = new Map<number, number[]>();
+    const implExit = (o: { exits: Set<number> }) => { for (const i of o.exits) if (ROOMS[m.def.exits[i >> 1].to]) return true; return false; };
+    const target = (o: ReturnType<Explorer['newCtx']>['out']) => o.hitGood || o.saves || o.hazard || o.warp || implExit(o);
+    // 発見順に調べ、既に「戻れる」と分かった地面か目標に触れたら打ち切る（打ち切らずに終わった地面だけ逆辺を残して後で伝播）
     for (const g of out.grounds) {
       const x = (g >> 1) % m.tw, y = Math.floor((g >> 1) / m.tw);
-      const o = ex.roomBFS(id, [{ x, y, up: 0, side: 0, dj: 0, ad: 0, c: g & 1 }], true);
-      const implExit = [...o.exits].some((i) => !!ROOMS[m.def.exits[i >> 1].to]);
-      if (implExit || o.saves || o.hazard || o.warp) good.add(g);
+      const o = ex.roomBFS(id, [{ x, y, up: 0, side: 0, dj: 0, ad: 0, c: g & 1 }], true, undefined, good, target);
+      if (target(o)) { good.add(g); continue; }
       for (const k of o.grounds) if (k !== g) (radj.get(k) ?? radj.set(k, []).get(k)!).push(g);
     }
     const st = [...good];
