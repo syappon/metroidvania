@@ -115,6 +115,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   var Input = class {
     constructor() {
       this.down = /* @__PURE__ */ new Set();
+      this.codes = /* @__PURE__ */ new Map();
+      // アクションごとの押下中キー（レビュー 軽-6）
       this.pressedQ = /* @__PURE__ */ new Set();
       this.releasedQ = /* @__PURE__ */ new Set();
       this.pressedNow = /* @__PURE__ */ new Set();
@@ -130,25 +132,36 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         if (e.repeat) return;
         if (!this.down.has(a)) this.pressedQ.add(a);
         this.down.add(a);
+        (this.codes.get(a) ?? this.codes.set(a, /* @__PURE__ */ new Set()).get(a)).add(e.code);
       });
       target.addEventListener("keyup", (e) => {
         const a = KEYMAP[e.code];
         if (!a) return;
         e.preventDefault();
+        const cs = this.codes.get(a);
+        cs?.delete(e.code);
+        if (cs && cs.size > 0) return;
+        if (!this.down.has(a)) return;
         this.down.delete(a);
         this.releasedQ.add(a);
       });
       target.addEventListener("blur", () => {
         for (const a of this.down) this.releasedQ.add(a);
         this.down.clear();
+        this.codes.clear();
       });
     }
     /** 1シミュレーションステップの頭で呼ぶ: キューされた押下を今ステップのものにする */
     beginStep() {
       this.pressedNow = this.pressedQ;
       this.pressedQ = /* @__PURE__ */ new Set();
-      this.releasedNow = this.releasedQ;
+      const rel = this.releasedQ;
       this.releasedQ = /* @__PURE__ */ new Set();
+      this.releasedNow = /* @__PURE__ */ new Set();
+      for (const a of rel) {
+        if (this.pressedNow.has(a)) this.releasedQ.add(a);
+        else this.releasedNow.add(a);
+      }
     }
     held(a) {
       return this.down.has(a);
@@ -755,10 +768,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         "#..........................................................#",
         "#........................##############....................#",
         "#........................#............#....................#",
-        "#........................#............#....................#",
+        "#........................#............#.====...............#",
         "#........................#............#....................#",
         ".........................#..................................",
-        ".........................#..................................",
+        ".........................#..................====............",
         ".........................#..................................",
         ".........................#..................................",
         "############################################################",
@@ -800,7 +813,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         "....................................................########",
         "....................................................########",
         "....................................................########",
-        "######################################....##################",
+        "######################################====##################",
         "######################################....##################"
       ],
       exits: [
@@ -2863,18 +2876,40 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     groundAhead(g2, dir) {
       const fx = dir > 0 ? this.b.x + this.b.w + 1 : this.b.x - 1;
+      if (fx < 0 || fx >= g2.room.pw) return false;
       const ty = Math.floor((this.b.y + this.b.h + 1) / TILE);
       const tx = Math.floor(fx / TILE);
       return g2.room.solidAt(tx, ty) || g2.room.platformAt(tx, ty);
     }
     wallAhead(g2, dir) {
       const fx = dir > 0 ? this.b.x + this.b.w + 1 : this.b.x - 1;
+      if (fx < 0 || fx >= g2.room.pw) return true;
       const tx = Math.floor(fx / TILE);
       return g2.room.solidAt(tx, Math.floor((this.b.y + 2) / TILE)) || g2.room.solidAt(tx, Math.floor((this.b.y + this.b.h - 2) / TILE));
     }
     fall(g2, dt) {
       this.b.vy = Math.min(this.b.vy + 1800 * dt, 600);
       moveBody(this.b, dt, g2.room);
+      this.clampToRoom(g2);
+    }
+    /** 敵は部屋の外へ出ない（出口の開口部から歩き去らない。レビュー 軽-1） */
+    clampToRoom(g2) {
+      const b = this.b;
+      if (b.x < 0) {
+        b.x = 0;
+        if (b.vx < 0) b.vx = 0;
+        b.hitL = true;
+      }
+      if (b.x + b.w > g2.room.pw) {
+        b.x = g2.room.pw - b.w;
+        if (b.vx > 0) b.vx = 0;
+        b.hitR = true;
+      }
+      if (b.y + b.h > g2.room.ph) {
+        b.y = g2.room.ph - b.h;
+        b.vy = 0;
+        b.onGround = true;
+      }
     }
   };
   var Crawler = class extends Enemy {
@@ -3324,9 +3359,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       this.st = "idle";
     }
     onPhase2(g2) {
+      const r = g2.room;
+      const ty = Math.max(1, Math.min(r.th - 2, Math.floor((this.b.y + this.b.h) / TILE) - 1));
       for (const dx of [-6, 6]) {
-        const e = makeEnemy("E1", Math.floor(this.cx / TILE) + dx, Math.floor((this.b.y + this.b.h) / TILE) - 1, g2.room.def.area);
-        g2.enemies.push(e);
+        let tx = Math.max(1, Math.min(r.tw - 2, Math.floor(this.cx / TILE) + dx));
+        const inward = tx < r.tw / 2 ? 1 : -1;
+        for (let k = 0; k < r.tw && r.solidAt(tx, ty); k++) tx += inward;
+        if (tx < 1 || tx > r.tw - 2 || r.solidAt(tx, ty)) continue;
+        g2.enemies.push(makeEnemy("E1", tx, ty, r.def.area));
       }
       g2.shake(0.3);
     }
@@ -3493,10 +3533,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         case "surface": {
           const stay = this.phase === 2 ? 1.2 : 2;
           if (this.stT >= 0.3 && this.stT - dt < 0.3) {
+            const G = 600, y0 = this.b.y + 6, ty = p.cy;
             for (let k = 0; k < 3; k++) {
               const tx = p.cx + (k - 1) * 40, dx = tx - this.cx;
               const T = 0.9 + k * 0.1;
-              g2.projs.push(new Proj(this.cx, this.b.y + 6, dx / T, -380, 5, 1, true, 4, 600, "#a0e0ff"));
+              const vy = (ty - y0 - 0.5 * G * T * T) / T;
+              g2.projs.push(new Proj(this.cx, y0, dx / T, vy, 5, 1, true, 4, G, "#a0e0ff"));
             }
           }
           this.facing = p.cx > this.cx ? 1 : -1;
@@ -3577,9 +3619,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     constructor(now) {
       this.now = now;
       this.events = [];
+      /** 周回ID（newGame / continueGame ごとに+1）と、ページ内で単調増加するシミュレーション時刻 rt（秒） */
+      this.run = 0;
+      this.rt = 0;
     }
     emit(type, detail = {}) {
-      this.events.push({ t: Math.round(this.now() * 100) / 100, type, ...detail });
+      this.events.push({ t: Math.round(this.now() * 100) / 100, rt: Math.round(this.rt * 100) / 100, run: this.run, type, ...detail });
       if (this.events.length > 2e5) this.events.splice(0, 5e4);
     }
   };
@@ -3703,7 +3748,20 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       this.tele = new Telemetry(() => this.st.playTimeSec);
     }
     // ---------------------------------------------------------------- 開始・ロード
+    /** 周回ごとの一時状態を初期化（レビュー 重-2 / 軽-4） */
+    resetRun() {
+      this.player = new Player(0, 0);
+      this.dyingT = 0;
+      this.freezeT = 0;
+      this.fadeT = 0;
+      this.banner = null;
+      this.loreText = null;
+      this.toast = null;
+      this.passedSession.clear();
+      this.tele.run++;
+    }
     newGame() {
+      this.resetRun();
       this.st = new GameState();
       this.tele.emit("newGame", {});
       this.spawnAtSave(START_ROOM);
@@ -3713,6 +3771,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     continueGame() {
       const st = loadSave();
       if (!st) return false;
+      this.resetRun();
       this.st = st;
       this.tele.emit("continue", { room: st.saveRoom });
       this.spawnAtSave(st.saveRoom);
@@ -3868,6 +3927,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     // ---------------------------------------------------------------- 更新
     step(dt) {
       const inp = this.input;
+      this.tele.rt += dt;
       if (this.toast) {
         this.toast.t -= dt;
         if (this.toast.t <= 0) this.toast = null;
@@ -3917,10 +3977,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       this.checkTransition();
       if (this.mode !== "play") return;
       this.resolveAttack();
-      for (const e of this.enemies) if (!e.dead) e.tick(this, dt);
+      for (const e of this.enemies) if (!e.dead && !(e.isBoss && !this.bossActive)) e.tick(this, dt);
       for (const e of this.enemies) {
         if (e.dead || !e.tangible(this)) continue;
-        if (e.isBoss && e.introT > 0) continue;
+        if (e.isBoss && (!this.bossActive || e.introT > 0)) continue;
         if (overlap(e.b.x + 1, e.b.y + 1, e.b.w - 2, e.b.h - 2, p.b.x, p.b.y, p.b.w, p.b.h)) this.damagePlayer(e.contact, e.kind, e.cx);
       }
       this.enemies = this.enemies.filter((e) => !e.dead);
@@ -3935,6 +3995,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         } else {
           for (const e of this.enemies) {
             if (e.dead || !e.tangible(this)) continue;
+            if (e.isBoss && (!this.bossActive || e.introT > 0)) continue;
             if (overlap(pr.x - pr.r, pr.y - pr.r, pr.r * 2, pr.r * 2, e.b.x, e.b.y, e.b.w, e.b.h)) {
               pr.dead = true;
               if (e.hit(this, this.st.atk + 1, pr.x, false)) {
@@ -3961,7 +4022,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       const dmg = st.atk * (box.down && st.has("W05") ? 2 : 1);
       for (const e of this.enemies) {
         if (e.dead || p.attackHits.has(e) || !e.tangible(this)) continue;
-        if (e.isBoss && e.introT > 0) continue;
+        if (e.isBoss && (!this.bossActive || e.introT > 0)) continue;
         if (!overlap(box.x, box.y, box.w, box.h, e.b.x, e.b.y, e.b.w, e.b.h)) continue;
         p.attackHits.add(e);
         if (e.hit(this, dmg, p.cx, box.down)) {
@@ -4204,10 +4265,16 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       this.burst(b.cx, b.cy, "#ffffff", 40);
       const reward = BOSSES[b.bossId]?.reward;
       if (reward && !st.has(reward)) {
-        const tx = Math.floor(b.cx / TILE);
-        let ty = Math.floor(b.cy / TILE);
-        while (ty < r.th - 1 && !r.solidAt(tx, ty + 1)) ty++;
-        ty = Math.min(ty, 11);
+        const bp = this.room.def.entities.find((en) => en.kind === "boss")?.props ?? {};
+        let tx = Math.max(1, Math.min(r.tw - 2, Math.floor(b.cx / TILE)));
+        let ty = Math.max(1, Math.min(r.th - 2, Math.floor(b.cy / TILE)));
+        if (typeof bp.rewardX === "number" && typeof bp.rewardY === "number") {
+          tx = bp.rewardX;
+          ty = bp.rewardY;
+        } else {
+          while (ty > 1 && r.solidAt(tx, ty)) ty--;
+          while (ty < r.th - 2 && !r.solidAt(tx, ty + 1) && !r.platformAt(tx, ty + 1)) ty++;
+        }
         this.ents.push({ def: { kind: "item", x: tx, y: ty, props: { id: reward } }, kind: "item", x: tx * TILE, y: ty * TILE, w: TILE, h: TILE, id: reward });
       }
       for (const e of this.enemies) if (!e.isBoss) e.dead = true;
@@ -4319,6 +4386,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       this.burst(x, y, "#e0d0b0", 12);
       for (const e of this.enemies) {
         if (e.dead || !e.tangible(this)) continue;
+        if (e.isBoss && (!this.bossActive || e.introT > 0)) continue;
         const dx = Math.max(0, Math.abs(e.cx - x) - e.b.w / 2), dy = Math.max(0, Math.abs(e.cy - y) - e.b.h / 2);
         if (Math.hypot(dx, dy) <= PHYS.slamRadius) e.hit(this, PHYS.slamDamage, x, true);
       }
@@ -4357,13 +4425,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     spikeHit() {
       const p = this.player, st = this.st;
-      if (!st.has("P04")) {
-        if (p.inv <= 0) this.damagePlayer(1, "spike");
-        else this.tele.emit("hurt", { src: "spike", dmg: 0, room: this.room.def.id, hp: st.hp });
-      }
+      if (!st.has("P04") && p.inv <= 0) this.damagePlayer(1, "spike");
+      else this.tele.emit("spikeReturn", { room: this.room.def.id, hp: st.hp });
       if (this.mode !== "play") return;
       p.place(p.lastSafe.x, p.lastSafe.y);
-      p.inv = Math.max(p.inv, st.iframes);
       this.fadeT = 0.2;
     }
     die(src) {
@@ -4371,6 +4436,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       p.dead = true;
       this.mode = "dying";
       this.dyingT = 0.6;
+      p.combo.clear();
+      p.airborne = false;
       this.st.deaths++;
       this.tele.emit("death", { room: this.room.def.id, src, x: Math.round(p.cx), y: Math.round(p.feet) });
       sfx("death");
@@ -4460,15 +4527,28 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
           y = pos[1];
         }
       }
-      this.enterRoom(roomId, x * TILE + 8 - this.player.b.w / 2, (y + 1) * TILE - this.player.b.h, "debug");
-      if (this.mode === "title" || this.mode === "dying") this.mode = "play";
-      this.player.dead = false;
+      const p = this.player;
+      p.dead = false;
+      p.inv = 0;
+      p.hurtLock = 0;
+      p.combo.clear();
+      p.airborne = false;
+      this.dyingT = 0;
+      this.loreText = null;
+      if (this.st.hp <= 0) {
+        this.st.hp = this.st.maxHp;
+        this.st.energy = this.st.maxEnergy;
+      }
+      this.enterRoom(roomId, x * TILE + 8 - p.b.w / 2, (y + 1) * TILE - p.b.h, "debug");
+      this.mode = "play";
       return true;
     }
   };
   function findStand(def) {
     const tw = def.w * 30, th = def.h * 17;
-    const free = (x, y) => x >= 0 && y >= 0 && x < tw && y < th && !"#Ixhrb|^~".includes(def.tiles[y][x]);
+    const doorCells = /* @__PURE__ */ new Set();
+    for (const e of def.entities) if (e.kind === "door") for (let i = 0; i < (e.props?.h ?? 3); i++) doorCells.add((e.y + i) * tw + e.x);
+    const free = (x, y) => x >= 0 && y >= 0 && x < tw && y < th && !"#Ixhrb|^~".includes(def.tiles[y][x]) && !doorCells.has(y * tw + x);
     const support = (x, y) => y + 1 < th && "#Ix=hr".includes(def.tiles[y + 1][x]);
     const cands = [];
     for (const e of def.exits) {
@@ -4886,9 +4966,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         text(ctx3, b.desc, VIEW_W / 2, 133, "#e8e0d0", "center", 9);
       }
       if (b.tutorial && b.t > 0.8 && b.t < 4) {
+        const py = g2.player.cy - g2.cam.y;
+        const by = py > VIEW_H / 2 ? 64 : VIEW_H - 46;
         ctx3.fillStyle = "rgba(0,0,0,0.6)";
-        ctx3.fillRect(VIEW_W / 2 - 120, VIEW_H - 46, 240, 20);
-        text(ctx3, b.tutorial, VIEW_W / 2, VIEW_H - 32, "#ffffff", "center", 10);
+        ctx3.fillRect(VIEW_W / 2 - 120, by, 240, 20);
+        text(ctx3, b.tutorial, VIEW_W / 2, by + 14, "#ffffff", "center", 10);
       }
     }
     if (g2.toast) {
@@ -4964,8 +5046,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   }
   function drawMap(ctx3, g2, time2) {
     const st = g2.st, cur = g2.room.def;
-    ctx3.fillStyle = "rgba(12,10,8,0.94)";
-    ctx3.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx3.fillStyle = "#0c0a08";
     text(ctx3, "\u5730\u56F3", 14, 18, "#f0e0c0", "left", 12);
     const ox = Math.round(VIEW_W / 2 - (cur.gx + cur.w / 2) * CW), oy = Math.round(VIEW_H / 2 - 10 - (cur.gy + cur.h / 2) * CH);
     const warpSel = g2.mapWarp ? g2.warpList()[g2.mapSel] : void 0;

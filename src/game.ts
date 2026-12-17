@@ -65,7 +65,16 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- 開始・ロード
+  /** 周回ごとの一時状態を初期化（レビュー 重-2 / 軽-4） */
+  private resetRun() {
+    this.player = new Player(0, 0);
+    this.dyingT = 0; this.freezeT = 0; this.fadeT = 0;
+    this.banner = null; this.loreText = null; this.toast = null;
+    this.passedSession.clear();
+    this.tele.run++;
+  }
   newGame() {
+    this.resetRun();
     this.st = new GameState();
     this.tele.emit('newGame', {});
     this.spawnAtSave(START_ROOM);
@@ -75,6 +84,7 @@ export class Game {
   continueGame(): boolean {
     const st = loadSave();
     if (!st) return false;
+    this.resetRun();
     this.st = st;
     this.tele.emit('continue', { room: st.saveRoom });
     this.spawnAtSave(st.saveRoom);
@@ -196,6 +206,7 @@ export class Game {
   // ---------------------------------------------------------------- 更新
   step(dt: number) {
     const inp = this.input;
+    this.tele.rt += dt;
     if (this.toast) { this.toast.t -= dt; if (this.toast.t <= 0) this.toast = null; }
     if (this.mode === 'lore') {
       if (inp.pressed('up') || inp.pressed('jump') || inp.pressed('attack') || inp.pressed('pause')) { this.loreText = null; this.mode = 'play'; inp.clearAll(); }
@@ -230,10 +241,10 @@ export class Game {
     // 攻撃判定
     this.resolveAttack();
     // 敵
-    for (const e of this.enemies) if (!e.dead) e.tick(this, dt);
+    for (const e of this.enemies) if (!e.dead && !(e.isBoss && !this.bossActive)) e.tick(this, dt);
     for (const e of this.enemies) {
       if (e.dead || !e.tangible(this)) continue;
-      if (e.isBoss && (e as Boss).introT > 0) continue;
+      if (e.isBoss && (!this.bossActive || (e as Boss).introT > 0)) continue;
       if (overlap(e.b.x + 1, e.b.y + 1, e.b.w - 2, e.b.h - 2, p.b.x, p.b.y, p.b.w, p.b.h)) this.damagePlayer(e.contact, e.kind, e.cx);
     }
     this.enemies = this.enemies.filter((e) => !e.dead);
@@ -246,6 +257,7 @@ export class Game {
       } else {
         for (const e of this.enemies) {
           if (e.dead || !e.tangible(this)) continue;
+          if (e.isBoss && (!this.bossActive || (e as Boss).introT > 0)) continue;
           if (overlap(pr.x - pr.r, pr.y - pr.r, pr.r * 2, pr.r * 2, e.b.x, e.b.y, e.b.w, e.b.h)) {
             pr.dead = true; if (e.hit(this, this.st.atk + 1, pr.x, false)) { sfx('hit'); this.gainEnergy(this.st.hitEnergy); } break;
           }
@@ -268,7 +280,7 @@ export class Game {
     const dmg = st.atk * (box.down && st.has('W05') ? 2 : 1);
     for (const e of this.enemies) {
       if (e.dead || p.attackHits.has(e) || !e.tangible(this)) continue;
-      if (e.isBoss && (e as Boss).introT > 0) continue;
+      if (e.isBoss && (!this.bossActive || (e as Boss).introT > 0)) continue;
       if (!overlap(box.x, box.y, box.w, box.h, e.b.x, e.b.y, e.b.w, e.b.h)) continue;
       p.attackHits.add(e);
       if (e.hit(this, dmg, p.cx, box.down)) { sfx('hit'); this.gainEnergy(st.hitEnergy); this.burst(e.cx, e.cy, '#fff8e0', 4); }
@@ -458,10 +470,15 @@ export class Game {
     this.shake(0.6); sfx('major'); this.burst(b.cx, b.cy, '#ffffff', 40);
     const reward = BOSSES[b.bossId]?.reward;
     if (reward && !st.has(reward)) {
-      const tx = Math.floor(b.cx / TILE);
-      let ty = Math.floor(b.cy / TILE);
-      while (ty < r.th - 1 && !r.solidAt(tx, ty + 1)) ty++;
-      ty = Math.min(ty, 11);
+      // 報酬: ボス中心の列で、真下の床の1段上（壁の中なら上へずらす）。部屋データに rewardX/rewardY があればそこ
+      const bp = this.room.def.entities.find((en) => en.kind === 'boss')?.props ?? {};
+      let tx = Math.max(1, Math.min(r.tw - 2, Math.floor(b.cx / TILE)));
+      let ty = Math.max(1, Math.min(r.th - 2, Math.floor(b.cy / TILE)));
+      if (typeof bp.rewardX === 'number' && typeof bp.rewardY === 'number') { tx = bp.rewardX; ty = bp.rewardY; }
+      else {
+        while (ty > 1 && r.solidAt(tx, ty)) ty--;
+        while (ty < r.th - 2 && !r.solidAt(tx, ty + 1) && !r.platformAt(tx, ty + 1)) ty++;
+      }
       this.ents.push({ def: { kind: 'item', x: tx, y: ty, props: { id: reward } }, kind: 'item', x: tx * TILE, y: ty * TILE, w: TILE, h: TILE, id: reward });
     }
     for (const e of this.enemies) if (!e.isBoss) e.dead = true;
@@ -545,6 +562,7 @@ export class Game {
     sfx('slam'); this.shake(0.25); this.burst(x, y, '#e0d0b0', 12);
     for (const e of this.enemies) {
       if (e.dead || !e.tangible(this)) continue;
+      if (e.isBoss && (!this.bossActive || (e as Boss).introT > 0)) continue;
       const dx = Math.max(0, Math.abs(e.cx - x) - e.b.w / 2), dy = Math.max(0, Math.abs(e.cy - y) - e.b.h / 2);
       if (Math.hypot(dx, dy) <= PHYS.slamRadius) e.hit(this, PHYS.slamDamage, x, true);
     }
@@ -572,18 +590,17 @@ export class Game {
   }
   spikeHit() {
     const p = this.player, st = this.st;
-    if (!st.has('P04')) {
-      if (p.inv <= 0) this.damagePlayer(1, 'spike');
-      else this.tele.emit('hurt', { src: 'spike', dmg: 0, room: this.room.def.id, hp: st.hp });
-    }
+    // 無敵時間中はダメージなし（安全地点へ戻すだけ）。無敵時間は延長しない（プレイテスト R1 バグ2）
+    if (!st.has('P04') && p.inv <= 0) this.damagePlayer(1, 'spike');
+    else this.tele.emit('spikeReturn', { room: this.room.def.id, hp: st.hp });
     if (this.mode !== 'play') return;
     p.place(p.lastSafe.x, p.lastSafe.y);
-    p.inv = Math.max(p.inv, st.iframes);
     this.fadeT = 0.2;
   }
   die(src: string) {
     const p = this.player;
     p.dead = true; this.mode = 'dying'; this.dyingT = 0.6;
+    p.combo.clear(); p.airborne = false;
     this.st.deaths++;
     this.tele.emit('death', { room: this.room.def.id, src, x: Math.round(p.cx), y: Math.round(p.feet) });
     sfx('death');
@@ -650,9 +667,12 @@ export class Game {
         x = pos[0]; y = pos[1];
       }
     }
-    this.enterRoom(roomId, x * TILE + 8 - this.player.b.w / 2, (y + 1) * TILE - this.player.b.h, 'debug');
-    if (this.mode === 'title' || this.mode === 'dying') this.mode = 'play';
-    this.player.dead = false;
+    const p = this.player;
+    p.dead = false; p.inv = 0; p.hurtLock = 0; p.combo.clear(); p.airborne = false;
+    this.dyingT = 0; this.loreText = null;
+    if (this.st.hp <= 0) { this.st.hp = this.st.maxHp; this.st.energy = this.st.maxEnergy; }
+    this.enterRoom(roomId, x * TILE + 8 - p.b.w / 2, (y + 1) * TILE - p.b.h, 'debug');
+    this.mode = 'play';
     return true;
   }
 }
@@ -660,7 +680,9 @@ export class Game {
 /** 立てる場所を探す（デバッグワープ用）: 出口の内側優先 */
 export function findStand(def: RoomDef): [number, number] {
   const tw = def.w * 30, th = def.h * 17;
-  const free = (x: number, y: number) => x >= 0 && y >= 0 && x < tw && y < th && !'#Ixhrb|^~'.includes(def.tiles[y][x]);
+  const doorCells = new Set<number>();
+  for (const e of def.entities) if (e.kind === 'door') for (let i = 0; i < (e.props?.h ?? 3); i++) doorCells.add((e.y + i) * tw + e.x);
+  const free = (x: number, y: number) => x >= 0 && y >= 0 && x < tw && y < th && !'#Ixhrb|^~'.includes(def.tiles[y][x]) && !doorCells.has(y * tw + x);
   const support = (x: number, y: number) => y + 1 < th && '#Ix=hr'.includes(def.tiles[y + 1][x]);
   const cands: [number, number][] = [];
   for (const e of def.exits) {

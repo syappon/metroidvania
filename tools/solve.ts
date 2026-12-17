@@ -329,9 +329,15 @@ function progress() {
 }
 
 // ------------------------------------------------------------------ ソフトロック検査
-function softlocks(have: Have, doors: Set<string>) {
-  const ex = new Explorer(have, doors);
-  const r = ex.explore([START]);
+function softlocks(have: Have, doors0: Set<string>) {
+  // その能力セットで開けられる一方通行扉は開けた前提にする（扉の前まで来られる＝開けて出られる）
+  const doors = new Set(doors0);
+  let ex: Explorer, r: ReturnType<Explorer['explore']>;
+  for (;;) {
+    ex = new Explorer(have, doors); r = ex.explore([START]);
+    let nd = false; for (const d of r.doorOpen) if (!doors.has(d)) { doors.add(d); nd = true; }
+    if (!nd) break;
+  }
   const problems: string[] = [];
   // (1) 部屋内: 到達できる各地面セルから「出口・糸車・危険地帯（死→復活）」のどれかに行けるか（地面→地面グラフの逆伝播）
   for (const [id, out] of r.roomOut) {

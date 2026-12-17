@@ -42,9 +42,15 @@ export class Hamikajiri extends Boss {
     this.st = 'idle';
   }
   onPhase2(g: Game) {
+    const r = g.room;
+    const ty = Math.max(1, Math.min(r.th - 2, Math.floor((this.b.y + this.b.h) / TILE) - 1));
     for (const dx of [-6, 6]) {
-      const e = makeEnemy('E1', Math.floor(this.cx / TILE) + dx, Math.floor((this.b.y + this.b.h) / TILE) - 1, g.room.def.area);
-      g.enemies.push(e);
+      // 召喚列は部屋の内側に収め、壁の中なら部屋の中央側へずらす（レビュー 軽-2）
+      let tx = Math.max(1, Math.min(r.tw - 2, Math.floor(this.cx / TILE) + dx));
+      const inward = tx < r.tw / 2 ? 1 : -1;
+      for (let k = 0; k < r.tw && r.solidAt(tx, ty); k++) tx += inward;
+      if (tx < 1 || tx > r.tw - 2 || r.solidAt(tx, ty)) continue;
+      g.enemies.push(makeEnemy('E1', tx, ty, r.def.area));
     }
     g.shake(0.3);
   }
@@ -163,10 +169,13 @@ export class OriNamazu extends Boss {
       case 'surface': {
         const stay = this.phase === 2 ? 1.2 : 2.0;
         if (this.stT >= 0.3 && this.stT - dt < 0.3) {
+          // 狙った地点（プレイヤーの中心の高さ、横に -40/0/+40px）に T 秒後ちょうど届く放物線（プレイテスト R1 バグ4）
+          const G = 600, y0 = this.b.y + 6, ty = p.cy;
           for (let k = 0; k < 3; k++) {
             const tx = p.cx + (k - 1) * 40, dx = tx - this.cx;
             const T = 0.9 + k * 0.1;
-            g.projs.push(new Proj(this.cx, this.b.y + 6, dx / T, -380, 5, 1, true, 4, 600, '#a0e0ff'));
+            const vy = (ty - y0 - 0.5 * G * T * T) / T;
+            g.projs.push(new Proj(this.cx, y0, dx / T, vy, 5, 1, true, 4, G, '#a0e0ff'));
           }
         }
         this.facing = p.cx > this.cx ? 1 : -1;

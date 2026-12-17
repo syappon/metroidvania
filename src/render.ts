@@ -185,8 +185,11 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, time: number) {
       text(ctx, b.desc, VIEW_W / 2, 133, '#e8e0d0', 'center', 9);
     }
     if (b.tutorial && b.t > 0.8 && b.t < 4.0) {
-      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(VIEW_W / 2 - 120, VIEW_H - 46, 240, 20);
-      text(ctx, b.tutorial, VIEW_W / 2, VIEW_H - 32, '#ffffff', 'center', 10);
+      // 字幕帯はプレイヤーと重ならない側（画面の上か下）に出す（プレイテスト R1 UI）
+      const py = g.player.cy - g.cam.y;
+      const by = py > VIEW_H / 2 ? 64 : VIEW_H - 46;
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(VIEW_W / 2 - 120, by, 240, 20);
+      text(ctx, b.tutorial, VIEW_W / 2, by + 14, '#ffffff', 'center', 10);
     }
   }
   if (g.toast) {

@@ -25,7 +25,7 @@ export function mapStep(g: Game) {
 
 export function drawMap(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   const st = g.st, cur = g.room.def;
-  ctx.fillStyle = 'rgba(12,10,8,0.94)'; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  ctx.fillStyle = '#0c0a08'; // 不透明（背景のゲーム画面を透かさない） ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   text(ctx, '地図', 14, 18, '#f0e0c0', 'left', 12);
   const ox = Math.round(VIEW_W / 2 - (cur.gx + cur.w / 2) * CW), oy = Math.round(VIEW_H / 2 - 10 - (cur.gy + cur.h / 2) * CH);
   const warpSel = g.mapWarp ? g.warpList()[g.mapSel] : undefined;

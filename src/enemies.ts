@@ -84,18 +84,28 @@ export abstract class Enemy {
   tick(g: Game, dt: number) { this.t += dt; this.stT += dt; this.flash -= dt; this.update(g, dt); }
   groundAhead(g: Game, dir: number): boolean {
     const fx = dir > 0 ? this.b.x + this.b.w + 1 : this.b.x - 1;
+    if (fx < 0 || fx >= g.room.pw) return false; // 部屋の外（出口の開口部）は床なし扱い
     const ty = Math.floor((this.b.y + this.b.h + 1) / TILE);
     const tx = Math.floor(fx / TILE);
     return g.room.solidAt(tx, ty) || g.room.platformAt(tx, ty);
   }
   wallAhead(g: Game, dir: number): boolean {
     const fx = dir > 0 ? this.b.x + this.b.w + 1 : this.b.x - 1;
+    if (fx < 0 || fx >= g.room.pw) return true; // 部屋の外は壁扱い（レビュー 軽-1）
     const tx = Math.floor(fx / TILE);
     return g.room.solidAt(tx, Math.floor((this.b.y + 2) / TILE)) || g.room.solidAt(tx, Math.floor((this.b.y + this.b.h - 2) / TILE));
   }
   fall(g: Game, dt: number) {
     this.b.vy = Math.min(this.b.vy + 1800 * dt, 600);
     moveBody(this.b, dt, g.room);
+    this.clampToRoom(g);
+  }
+  /** 敵は部屋の外へ出ない（出口の開口部から歩き去らない。レビュー 軽-1） */
+  clampToRoom(g: Game) {
+    const b = this.b;
+    if (b.x < 0) { b.x = 0; if (b.vx < 0) b.vx = 0; b.hitL = true; }
+    if (b.x + b.w > g.room.pw) { b.x = g.room.pw - b.w; if (b.vx > 0) b.vx = 0; b.hitR = true; }
+    if (b.y + b.h > g.room.ph) { b.y = g.room.ph - b.h; b.vy = 0; b.onGround = true; }
   }
 }
 
