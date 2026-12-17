@@ -18,6 +18,9 @@ import { PLAYER_W, PLAYER_H, TILE } from '../src/constants';
 
 /** プレイヤーの当たり判定（タイル単位）: 幅 0.75・高さ 1.5 */
 const BODY_W = PLAYER_W / TILE, BODY_H = PLAYER_H / TILE;
+/** 足元を行の下端に揃えたときに体が触れる行数（1.5 → 2）。幅 0.75 は 1 列に収まる */
+const BODY_ROWS = Math.ceil(BODY_H - 1e-9);
+if (Math.ceil(BODY_W - 1e-9) !== 1) throw new Error('solve: 幅 1 タイルを超える当たり判定は未対応');
 
 declare const process: { exit(code: number): never; env: Record<string, string | undefined> };
 
@@ -169,9 +172,12 @@ class Explorer {
     };
     const isCling = (x: number, y: number) => x >= 0 && y >= 0 && x < tw && y < th && cling[y * tw + x] === 1;
     const push = (x: number, y: number, up: number, side: number, dj: number, ad: number) => {
-      const st = C(x, y), hd = C(x, y - 1);
-      if (st === 1 || hd === 1) return;
-      if (st === 2 || hd === 2) { out.hazard = true; return; }
+      // 体のセル: 足セル (x,y) から上へ BODY_ROWS 行（当たり判定 0.75×1.5 タイルを、足元を行の下端に揃えて置いたときに触れる行）
+      const st = C(x, y); let hd = 0;
+      if (st === 1) return;
+      let hz = st === 2;
+      for (let k = 1; k < BODY_ROWS; k++) { const c = C(x, y - k); if (c === 1) return; if (c === 2) hz = true; else if (c === 3) hd = 3; }
+      if (hz) { out.hazard = true; return; }
       let anchor = false;
       if (y + 1 < th && sup[(y + 1) * tw + x]) { up = U; side = S; dj = A01; ad = A02; anchor = true; }
       else if (st === 3 || hd === 3) { up = 3; side = S; dj = A01; ad = A02; anchor = true; }
@@ -207,8 +213,10 @@ class Explorer {
       }
       const mv = (nx: number, ny: number, nup: number, nside: number, ndj: number, nad: number) => {
         if (nx < 0 || nx >= tw) {
-          const sd = nx < 0 ? 'L' : 'R'; const i1 = exitHit(sd, ny), i2 = exitHit(sd, ny - 1);
-          if (i1 >= 0 && i1 === i2) out.exits.add(i1);
+          // 体の全行が同じ開口部に収まっているときだけ出られる
+          const sd = nx < 0 ? 'L' : 'R'; const i1 = exitHit(sd, ny);
+          let okAll = i1 >= 0; for (let k = 1; k < BODY_ROWS && okAll; k++) if (exitHit(sd, ny - k) !== i1) okAll = false;
+          if (okAll) out.exits.add(i1);
           return;
         }
         if (ny - 1 < 0) { const i = exitHit('U', nx); if (i >= 0 && C(nx, 0) !== 1) out.exits.add(i); return; }
@@ -411,6 +419,51 @@ for (const it of ITEMS) {
     const qs = P.sphereOf.get(q);
     if (qs === undefined || qs >= s) { console.log(`  WARN ゲート漏れ: ${it.id}(${it.place}) が ${q} より前(sphere ${s})に取れる`); }
   }
+}
+// 使えない出口: 全アイテム所持・開けられる扉は開けた状態で、どちらの側からも抜けられない接続（データ上の接続が実際には通れない: review R2 重-2）
+{
+  const ex = new Explorer(P.have, P.doors); const r = ex.explore([START]);
+  // a→b が使える = a の内側から a の出口に出られ、かつ b に入ったシードだけから b の「別の出口・アイテム・糸車・ボス」に届く
+  // （入ってすぐの溝に落ちて元の出口へ戻るしかない接続を弾く）
+  const used = new Set<string>();
+  const sk = (st: State) => `${st.x},${st.y}`;
+  /** seeds から届く接地点のうち、どのシードからもマンハッタン距離 4 以上離れたもの（「部屋の奥まで入れた」の判定） */
+  const deepGrounds = (id: string, seeds: State[]): State[] => {
+    if (!seeds.length) return [];
+    const tw = ROOMS[id].w * 30; const o = ex.roomBFS(id, seeds);
+    const res: State[] = [];
+    for (const g of o.grounds) { const x = g % tw, y = Math.floor(g / tw); if (seeds.every((s0) => Math.abs(s0.x - x) + Math.abs(s0.y - y) >= 4)) res.push({ x, y, up: 0, side: 0, dj: 0, ad: 0 }); }
+    return res;
+  };
+  for (const [id, out] of r.roomOut) for (const i of out.exits) {
+    const e = ROOMS[id].exits[i]; if (!ROOMS[e.to]) continue;
+    // a の側: この接続から a に入ってきたシードを除いても a の出口に出られるか
+    const back0 = ROOMS[e.to].exits.findIndex((b) => b.to === id && b.at === e.toAt);
+    const fromB = new Set(back0 >= 0 ? ex.entrySeeds(e.to, back0).map((sd) => sk(sd.s)) : []);
+    // 他の入口からのシード ＋ この接続から入って 4 タイル以上奥まで行けた地面（袋になった区画・行き止まりの部屋の往復を認める）
+    const all = r.seeds.get(id) ?? [];
+    const ownSeeds = all.filter((st) => !fromB.has(sk(st))).concat(deepGrounds(id, all.filter((st) => fromB.has(sk(st)))));
+    if (!ownSeeds.length || !ex.roomBFS(id, ownSeeds).exits.has(i)) continue;
+    const seeds = ex.entrySeeds(id, i).map((sd) => sd.s);
+    const o = ex.roomBFS(e.to, seeds);
+    const back = ROOMS[e.to].exits.findIndex((b) => b.to === id && b.at === e.toAt);
+    const deadEnd = ROOMS[e.to].exits.filter((b) => ROOMS[b.to]).length === 1;
+    const onward = [...o.exits].some((j) => j !== back) || o.items.size > 0 || o.saves || o.warp || o.bosses.size > 0
+      || (deadEnd && deepGrounds(e.to, seeds).length > 0);
+    if (onward) used.add(`${id}>${e.to}:${e.side}${e.at}`);
+  }
+  const seenPair = new Set<string>(); let nUnused = 0, nOneWay = 0;
+  for (const rm of ROOM_LIST) for (const e of rm.exits) {
+    if (!ROOMS[e.to]) continue;
+    const opp = { L: 'R', R: 'L', U: 'D', D: 'U' }[e.side];
+    const a = `${rm.id}>${e.to}:${e.side}${e.at}`, b = `${e.to}>${rm.id}:${opp}${e.toAt}`;
+    const pair = [a, b].sort().join('|'); if (seenPair.has(pair)) continue; seenPair.add(pair);
+    if (!used.has(a) && !used.has(b)) { console.log(`  ERROR 使えない出口: ${rm.id} ${e.side}${e.at} ↔ ${e.to}（どちらの側からも抜けられない）`); bad++; nUnused++; }
+    else if ((e.side === 'L' || e.side === 'R') && (!used.has(a) || !used.has(b))) {
+      nOneWay++; console.log(`  WARN 片方向だけの横出口: ${used.has(a) ? rm.id + '→' + e.to : e.to + '→' + rm.id} のみ`);
+    }
+  }
+  if (!nUnused) console.log(`  全接続が少なくとも片方向に通れる（全アイテム所持時。片方向のみの横出口 ${nOneWay}）`);
 }
 // 実装エリアの部屋到達
 const unreached = ROOM_LIST.filter((r) => !P.last.rooms.has(r.id)).map((r) => r.id);

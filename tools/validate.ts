@@ -3,6 +3,7 @@ import { ROOM_LIST, ROOMS, AREAS } from '../src/rooms';
 import { ITEMS, ITEM_BY_ID, BOSSES } from '../src/items';
 import type { RoomDef, ExitDef } from '../src/rooms/types';
 import { isEnemyKind } from '../src/enemies';
+import { PLAYER_W, PLAYER_H, TILE } from '../src/constants';
 
 declare const process: { exit(code: number): never; exitCode?: number };
 
@@ -116,6 +117,118 @@ for (const r of ROOM_LIST) {
   }
 }
 
+// --- 出口の通り抜け窓: プレイヤーの当たり判定（幅 0.75・高さ 1.5 タイル → 縦 2 セル）が境界をまたげるか（review R2 重-2）
+// 横出口: 自室の内側の列・縁の列・相手の縁の列・相手の内側の列の 4 列すべてで、開口部の中の連続 2 行が空いている行があること
+// 縦出口: 開口部の中の同じ列で、自室の境界側 2 行・相手の境界側 2 行がすべて空いている列があること
+const BODY_ROWS = Math.ceil(PLAYER_H / TILE), BODY_COLS = Math.ceil(PLAYER_W / TILE);
+// ゲートのタイル（脆床 x・隠し壁 h・色ブロック・裂け幕）は能力で通れるので窓に数える。常に通れないのは # と I だけ
+const passable = (c: string | undefined) => c !== undefined && c !== '#' && c !== 'I';
+for (const r of ROOM_LIST) {
+  for (const e of r.exits) {
+    const t = ROOMS[e.to]; if (!t) continue;
+    const op = opening(r, e); if (!op) continue;
+    const tw = r.w * 30, th = r.h * 17, ttw = t.w * 30, tth = t.h * 17;
+    let ok = false;
+    if (e.side === 'L' || e.side === 'R') {
+      const off = (r.gy - t.gy) * 17;
+      const cols: [RoomDef, number, number][] = e.side === 'R'
+        ? [[r, tw - 2, 0], [r, tw - 1, 0], [t, 0, off], [t, 1, off]]
+        : [[r, 1, 0], [r, 0, 0], [t, ttw - 1, off], [t, ttw - 2, off]];
+      for (let y = op[0] + BODY_ROWS - 1; y <= op[1] && !ok; y++) {
+        ok = cols.every(([rr, x, o]) => { for (let k = 0; k < BODY_ROWS; k++) if (!passable(rr.tiles[y - k + o]?.[x])) return false; return true; });
+      }
+    } else {
+      const off = (r.gx - t.gx) * 30;
+      for (let x = op[0]; x + BODY_COLS - 1 <= op[1] && !ok; x++) {
+        const rowsA = e.side === 'U' ? [0, 1] : [th - 1, th - 2], rowsB = e.side === 'U' ? [tth - 1, tth - 2] : [0, 1];
+        ok = true;
+        for (let dx = 0; dx < BODY_COLS; dx++) {
+          for (const y of rowsA) if (!passable(r.tiles[y]?.[x + dx]) && r.tiles[y]?.[x + dx] !== '=') ok = false;
+          for (const y of rowsB) if (!passable(t.tiles[y]?.[x + dx + off]) && t.tiles[y]?.[x + dx + off] !== '=') ok = false;
+        }
+      }
+    }
+    if (!ok) E(`${r.id} ${e.side}${e.at} → ${t.id}: 出口の境界にプレイヤー（${PLAYER_W}×${PLAYER_H}px）が通れる窓がない`);
+  }
+}
+
+// --- §3.4 Round 2 垂直シャフト規格: 幅 3 固定・上端の開口に張り出し/狭まりなし・抜けた先 3 タイル以内に足場・部屋またぎも全区間 幅 3
+// 全部屋をグローバル座標の 1 枚のタイル図にして、「両側を壁に挟まれた幅 ≤ 5（旧規格の上限）の縦の通路」が 6 行以上続くものをシャフトとみなす。
+// 除外: 水・上昇気流・つるつる壁 I の通路（別ゲート）、片道足場 = を含む通路（落下口・足場で登る通路で A03 ゲートではない）、
+//       上端が脆床 x の通路（重錘で割って降りる落下路）
+export const shaftReport: string[] = [];
+{
+  const G = new Map<number, string>();
+  const key = (x: number, y: number) => y * 100000 + x;
+  let minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+  for (const r of ROOM_LIST) {
+    const ox = r.gx * 30, oy = r.gy * 17;
+    r.tiles.forEach((row, y) => { for (let x = 0; x < row.length; x++) G.set(key(ox + x, oy + y), row[x]); });
+    minX = Math.min(minX, ox); minY = Math.min(minY, oy); maxX = Math.max(maxX, ox + r.w * 30 - 1); maxY = Math.max(maxY, oy + r.h * 17 - 1);
+  }
+  const at = (x: number, y: number) => G.get(key(x, y)) ?? '#';
+  const roomAt = (x: number, y: number) => ROOM_LIST.find((r) => x >= r.gx * 30 && x < (r.gx + r.w) * 30 && y >= r.gy * 17 && y < (r.gy + r.h) * 17);
+  const free = (c: string) => !SOLID.has(c);
+  // 行ごとの「両側が壁の幅 ≤ 6 の区間」
+  type Seg = { y: number; x0: number; x1: number };
+  const segs = new Map<number, Seg[]>();
+  for (let y = minY; y <= maxY; y++) {
+    const list: Seg[] = [];
+    let x = minX;
+    while (x <= maxX) {
+      if (!free(at(x, y))) { x++; continue; }
+      let x1 = x; while (x1 + 1 <= maxX && free(at(x1 + 1, y))) x1++;
+      if (x1 - x + 1 <= 5 && !free(at(x - 1, y)) && !free(at(x1 + 1, y))) list.push({ y, x0: x, x1 });
+      x = x1 + 1;
+    }
+    segs.set(y, list);
+  }
+  // 縦につながる区間の鎖
+  const used = new Set<Seg>();
+  const chains: Seg[][] = [];
+  for (let y = minY; y <= maxY; y++) for (const s0 of segs.get(y)!) {
+    if (used.has(s0)) continue;
+    const ch = [s0]; used.add(s0);
+    let cur = s0;
+    for (;;) {
+      const nx = (segs.get(cur.y + 1) ?? []).filter((s) => s.x0 <= cur.x1 && s.x1 >= cur.x0);
+      if (nx.length !== 1 || used.has(nx[0])) break;
+      cur = nx[0]; ch.push(cur); used.add(cur);
+    }
+    if (ch.length >= 6) chains.push(ch);
+  }
+  for (const ch of chains) {
+    const cells: string[] = [];
+    for (const s of ch) for (let x = s.x0; x <= s.x1; x++) cells.push(at(x, s.y));
+    const walls: string[] = []; for (const s of ch) { walls.push(at(s.x0 - 1, s.y), at(s.x1 + 1, s.y)); }
+    const top = ch[0], bot = ch[ch.length - 1];
+    const r0 = roomAt(top.x0, top.y), r1 = roomAt(bot.x0, bot.y);
+    const name = `${r1?.id ?? '?'}(${bot.x0 - (r1?.gx ?? 0) * 30},${bot.y - (r1?.gy ?? 0) * 17})〜${r0?.id ?? '?'}(${top.x0 - (r0?.gx ?? 0) * 30},${top.y - (r0?.gy ?? 0) * 17})`;
+    const capAbove = [...Array(top.x1 - top.x0 + 1)].map((_, i) => at(top.x0 + i, top.y - 1));
+    if (capAbove.every((c) => c === '#' || c === 'I')) { shaftReport.push(`除外(上が閉じた袋) ${name} 高さ${ch.length}`); continue; }
+    if (cells.some((c) => c === '~' || c === 'w' || c === '=') || walls.includes('I') || capAbove.includes('x') || capAbove.includes('=')) {
+      shaftReport.push(`除外 ${name} 高さ${ch.length}`); continue;
+    }
+    const probs: string[] = [];
+    const widths = new Set(ch.map((s) => s.x1 - s.x0 + 1));
+    const cols = new Set(ch.map((s) => s.x0));
+    if (widths.size !== 1 || !widths.has(3) || cols.size !== 1) probs.push(`幅が 3 で一定でない（幅 ${[...widths].join('/')}・左端の列 ${cols.size} 種）`);
+    // 上端: 真上の行で、シャフトの列がすべて空いている（張り出し・狭まりなし）
+    if (capAbove.some((c) => !free(c))) probs.push('上端が塞がっている／開口が狭まる');
+    else {
+      // 抜けた先 3 タイル以内に立てる足場（足元が壁か片道足場、体の 2 セルが空き）
+      let foot = false;
+      for (let fy = top.y - 4; fy <= top.y - 1 && !foot; fy++) for (let fx = top.x0 - 3; fx <= top.x1 + 3 && !foot; fx++) {
+        const below = at(fx, fy + 1);
+        if ((below === '#' || below === '=' || below === 'h' || below === 'x') && free(at(fx, fy)) && free(at(fx, fy - 1)) && at(fx, fy) !== '^' && !(fx >= top.x0 && fx <= top.x1 && fy + 1 >= top.y)) foot = true;
+      }
+      if (!foot) probs.push('上端を抜けた先 3 タイル以内に立てる足場がない');
+    }
+    shaftReport.push(`${probs.length ? 'NG' : 'OK'} ${name} 高さ${ch.length} 幅${[...widths].join('/')}${probs.length ? ' — ' + probs.join('、') : ''}`);
+    if (probs.length) E(`§3.4 竪穴規格: ${name}: ${probs.join('、')}`);
+  }
+}
+
 // --- エリア集計
 const byArea: Record<string, { rooms: number; saves: number; warps: number; shortcuts: number; items: number }> = {};
 for (const r of ROOM_LIST) {
@@ -141,6 +254,7 @@ for (const [id, s] of Object.entries(byArea)) {
 if (ITEMS.length !== 50) E(`アイテム定義が ${ITEMS.length} 個（設計 50）`);
 const ids = new Set(ITEMS.map((i) => i.id)); if (ids.size !== ITEMS.length) E('アイテムIDが重複');
 
+for (const l of shaftReport) console.log('  shaft ' + l);
 console.log(`validate: 部屋 ${ROOM_LIST.length} / アイテム定義 ${ITEMS.length} / 配置済み ${placed.size}`);
 for (const w of warns) console.log('  WARN ' + w);
 for (const e of errors) console.log('  ERROR ' + e);
