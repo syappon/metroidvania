@@ -190,7 +190,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   }
   if (g.banner) {
     const b = g.banner;
-    if (b.t > 0 || g.freezeT > 0) {
+    if ((b.t > 0 || g.freezeT > 0) && b.t < 3.2) {
       ctx.fillStyle = 'rgba(10,8,6,0.75)'; ctx.fillRect(VIEW_W / 2 - 130, 92, 260, 52);
       ctx.strokeStyle = '#f0d090'; ctx.strokeRect(VIEW_W / 2 - 129.5, 92.5, 259, 51);
       text(ctx, b.title, VIEW_W / 2, 113, '#ffe8a0', 'center', 14);

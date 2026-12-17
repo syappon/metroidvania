@@ -110,8 +110,9 @@ function render() {
   ctx.imageSmoothingEnabled = false;
   if (g.mode === 'title') { drawTitle(time); return; }
   drawWorld(ctx, g, time);
-  drawHud(ctx, g, time);
+  // 地図は HUD の代わりに描く（「地図」の文字と体力のハートが重なる: PT R2 バグ3）
   if (g.mode === 'map') drawMap(ctx, g, time);
+  else drawHud(ctx, g, time);
   if (g.mode === 'pause') drawPause();
 }
 requestAnimationFrame(frame);

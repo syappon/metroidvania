@@ -5,7 +5,8 @@ import { TOTAL_ITEMS } from './items';
 import type { Game } from './game';
 import { text } from './render';
 
-const CW = 12, CH = 7; // 1画面あたりのセル寸法（px）
+// 1画面あたりのセル寸法（px）は表示する部屋の範囲から決める（30:17 の比を保つ。最小 12×7）
+let CW = 12, CH = 7;
 
 export function mapStep(g: Game) {
   const inp = g.input;
@@ -25,9 +26,23 @@ export function mapStep(g: Game) {
 
 export function drawMap(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   const st = g.st, cur = g.room.def;
-  ctx.fillStyle = '#0c0a08'; // 不透明（背景のゲーム画面を透かさない） ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  // 不透明（背景のゲーム画面を透かさない）。review R2 重-1: fillRect が行コメントに入っていた
+  ctx.fillStyle = '#0c0a08';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   text(ctx, '地図', 14, 18, '#f0e0c0', 'left', 12);
-  const ox = Math.round(VIEW_W / 2 - (cur.gx + cur.w / 2) * CW), oy = Math.round(VIEW_H / 2 - 10 - (cur.gy + cur.h / 2) * CH);
+  // 表示する部屋の範囲に合わせて拡大（地図が上の細い帯にしか描かれない: PT R2）
+  let gx0 = 1e9, gy0 = 1e9, gx1 = -1e9, gy1 = -1e9;
+  for (const r of ROOM_LIST) {
+    if (!st.visited.has(r.id) && !st.hasMap(r.area) && r.id !== cur.id) continue;
+    gx0 = Math.min(gx0, r.gx); gy0 = Math.min(gy0, r.gy); gx1 = Math.max(gx1, r.gx + r.w); gy1 = Math.max(gy1, r.gy + r.h);
+  }
+  const top = 28, bottom = VIEW_H - 34, availW = VIEW_W - 24, availH = bottom - top;
+  const fitW = availW / Math.max(1, gx1 - gx0), fitH = availH / Math.max(1, gy1 - gy0) * 30 / 17;
+  CW = Math.max(12, Math.min(30, Math.floor(Math.min(fitW, fitH))));
+  CH = CW * 17 / 30;
+  const fits = (gx1 - gx0) * CW <= availW && (gy1 - gy0) * CH <= availH;
+  const ccx = fits ? (gx0 + gx1) / 2 : cur.gx + cur.w / 2, ccy = fits ? (gy0 + gy1) / 2 : cur.gy + cur.h / 2;
+  const ox = Math.round(VIEW_W / 2 - ccx * CW), oy = Math.round(top + availH / 2 - ccy * CH);
   const warpSel = g.mapWarp ? g.warpList()[g.mapSel] : undefined;
   for (const r of ROOM_LIST) {
     const visited = st.visited.has(r.id); const mapped = st.hasMap(r.area);

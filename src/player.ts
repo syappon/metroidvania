@@ -35,6 +35,8 @@ export class Player {
   combo = new Set<string>();
   airborne = false;
   lastSafe = { x: 0, y: 0 };
+  /** 罠から戻された直後、罠の方向（-1/1）の横入力を一度離すまで無効にする */
+  holdBlock = 0;
   dead = false;
   anim = 0;
   wasGround = false;
@@ -51,6 +53,7 @@ export class Player {
     this.b.x = x; this.b.y = y; this.b.vx = 0; this.b.vy = 0;
     this.hook = null; this.dashT = 0; this.slam = false; this.cling = 0; this.glide = false;
     this.lastSafe = { x, y };
+    this.lastPeg = null; // 部屋をまたいで前の部屋の杭座標が残らないように（review R2 軽-2）
   }
 
   use(g: Game, id: string) {
@@ -83,7 +86,9 @@ export class Player {
     this.attackT -= dt; this.attackCd -= dt; this.inv -= dt; this.hurtLock -= dt; this.dropT -= dt;
 
     const L = inp.held('left'), R = inp.held('right'), U = inp.held('up'), D = inp.held('down');
-    let dir = (R ? 1 : 0) - (L ? 1 : 0);
+    if (this.holdBlock < 0 && !L) this.holdBlock = 0;
+    if (this.holdBlock > 0 && !R) this.holdBlock = 0;
+    let dir = (R && this.holdBlock <= 0 ? 1 : 0) - (L && this.holdBlock >= 0 ? 1 : 0);
     if (this.hurtLock > 0) dir = 0;
     const inWater = room.overlapsChar(b.x, b.y + 6, b.w, b.h - 6, '~');
     const headUnder = room.overlapsChar(b.x + 2, b.y, b.w - 4, 4, '~');

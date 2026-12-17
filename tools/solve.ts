@@ -14,6 +14,10 @@
 import { ROOM_LIST, ROOMS, AREAS } from '../src/rooms';
 import { ITEMS, ITEM_BY_ID, BOSSES } from '../src/items';
 import type { RoomDef } from '../src/rooms/types';
+import { PLAYER_W, PLAYER_H, TILE } from '../src/constants';
+
+/** プレイヤーの当たり判定（タイル単位）: 幅 0.75・高さ 1.5 */
+const BODY_W = PLAYER_W / TILE, BODY_H = PLAYER_H / TILE;
 
 declare const process: { exit(code: number): never; env: Record<string, string | undefined> };
 
@@ -153,6 +157,16 @@ class Explorer {
     const q: number[] = [];
     let seeding = true;
     const C = (x: number, y: number) => (x < 0 || y < 0 || x >= tw || y >= th ? 1 : cell[y * tw + x]);
+    /** 体の中心（足セル y の下端から 0.75 タイル上）から杭の中心まで、体の左右端の線も含めて固体セルを通らないか */
+    const hookClear = (x: number, y: number, px: number, py: number) => {
+      const x0 = x + 0.5, y0 = y + 1 - BODY_H / 2, x1 = px + 0.5, y1 = py + 0.5;
+      const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 4);
+      for (const off of [-BODY_W / 2 + 0.05, 0, BODY_W / 2 - 0.05]) for (let i = 1; i < n; i++) {
+        const t = i / n; const cx = Math.floor(x0 + off + (x1 - x0) * t), cy = Math.floor(y0 + (y1 - y0) * t);
+        if (C(cx, cy) === 1) return false;
+      }
+      return true;
+    };
     const isCling = (x: number, y: number) => x >= 0 && y >= 0 && x < tw && y < th && cling[y * tw + x] === 1;
     const push = (x: number, y: number, up: number, side: number, dj: number, ad: number) => {
       const st = C(x, y), hd = C(x, y - 1);
@@ -212,6 +226,8 @@ class Explorer {
       for (let i = 0; i < pegs.length; i += 2) {
         const px = pegs[i], py = pegs[i + 1];
         if (py >= y || Math.hypot(px - x, py - (y - 1)) > 7) continue;
+        // 引き寄せの経路に壁・天井があれば外れる（ゲーム側は hitL/hitR/hitU で鉤糸が切れる。review R2 軽-3）
+        if (!hookClear(x, y, px, py)) continue;
         push(px, py + 2, 2, S, A01, A02);
       }
     }

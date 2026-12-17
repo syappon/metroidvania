@@ -121,6 +121,9 @@ export class Game {
     for (const e of def.entities) this.spawnEntity(def, e);
     this.buildGates(def);
     this.player.place(px, py);
+    this.player.holdBlock = 0;
+    // 取得の帯は部屋をまたいで残さない（字幕帯の残り時間だけ残す。PT R2 バグ8）
+    if (this.banner) this.banner.t = Math.max(this.banner.t, 3.2);
     this.st.visited.add(id);
     this.tele.emit('roomEnter', { room: id, area: def.area, first, how });
     if (first) writeSave(this.st);
@@ -459,6 +462,7 @@ export class Game {
     } else if (e.kind === 'lore') {
       this.loreText = e.def.props?.text ?? '';
       this.mode = 'lore';
+      this.banner = null; // 取得の帯と刺繍文の枠を重ねない（PT R2 バグ8）
       this.tele.emit('loreRead', { room: this.room.def.id, id: e.id });
     }
   }
@@ -648,8 +652,35 @@ export class Game {
     if (!blunt && p.inv <= 0) this.damagePlayer(1, src);
     else this.tele.emit('spikeReturn', { room: this.room.def.id, hp: st.hp, src });
     if (this.mode !== 'play') return;
-    p.place(p.lastSafe.x, p.lastSafe.y);
+    const hitCx = p.cx;
+    const pos = this.safeReturnPos(p.lastSafe.x, p.lastSafe.y, p.b.w, p.b.h);
+    p.place(pos.x, pos.y);
+    // 戻した直後に罠の方向へキーを押しっぱなしでも再被弾しないよう、その方向の入力は一度離すまで無効（PT R2 §1-4 / バグ6）。
+    // 横入力のロック（hurtLock）も解除する（PT R2 バグ7: フェード中に横入力が効かない）
+    const toward = hitCx > p.cx + 1 ? 1 : hitCx < p.cx - 1 ? -1 : 0;
+    p.holdBlock = toward; if (toward) p.facing = -toward;
+    p.hurtLock = 0;
     this.fadeT = 0.2;
+  }
+  /** 罠からの戻し位置: 記録した安全地点を、同じ床の「罠・穴の縁」から 1.5 タイル以上内側へ寄せる（床が狭ければ中央） */
+  safeReturnPos(x: number, y: number, w: number, h: number): { x: number; y: number } {
+    const r = this.room;
+    const ty = Math.round((y + h) / TILE); // 足元の床の行
+    const bad = (c: string) => c === '^' || c === '~';
+    const body = (tx: number) => { for (let k = 1; k <= Math.ceil(h / TILE); k++) if (r.solidAt(tx, ty - k) || bad(r.raw(tx, ty - k))) return false; return true; };
+    const good = (tx: number) => tx >= 0 && tx < r.tw && r.solidAt(tx, ty) && !bad(r.raw(tx, ty)) && body(tx)
+      && !this.unsafeAt({ x: tx * TILE, y: 0, w: TILE, h: 1 } as Body);
+    const c0 = Math.floor((x + w / 2) / TILE);
+    if (!good(c0)) return { x, y };
+    let a = c0, b = c0;
+    while (good(a - 1)) a--;
+    while (good(b + 1)) b++;
+    const wallL = a - 1 < 0 || r.solidAt(a - 1, ty - 1), wallR = b + 1 >= r.tw || r.solidAt(b + 1, ty - 1);
+    const runW = (b - a + 1) * TILE;
+    const margin = Math.max(0, Math.min(24, (runW - w) / 2));
+    let lo = a * TILE + (wallL ? 0 : margin), hi = (b + 1) * TILE - w - (wallR ? 0 : margin);
+    if (lo > hi) lo = hi = a * TILE + (runW - w) / 2;
+    return { x: Math.max(lo, Math.min(hi, x)), y: ty * TILE - h };
   }
   die(src: string) {
     const p = this.player;
@@ -745,5 +776,8 @@ export function findStand(def: RoomDef): [number, number] {
   }
   for (const [x, y] of cands) if (free(x, y) && free(x, y - 1) && support(x, y)) return [x, y];
   for (let y = th - 2; y > 0; y--) for (let x = 1; x < tw - 1; x++) if (free(x, y) && free(x, y - 1) && support(x, y)) return [x, y];
+  // 全面が水の部屋など: 水も可として縦2マス空いている最初のセル（review R2 軽-1）
+  const open = (x: number, y: number) => x >= 0 && y >= 0 && x < tw && y < th && !'#Ixhrb|^'.includes(def.tiles[y][x]) && !doorCells.has(y * tw + x);
+  for (let y = th - 2; y > 0; y--) for (let x = 1; x < tw - 1; x++) if (open(x, y) && open(x, y - 1)) return [x, y];
   return [2, 2];
 }
