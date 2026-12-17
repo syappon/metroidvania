@@ -1,0 +1,72 @@
+// DESIGN §3.2 / §3.3 — 物理パラメータはすべてここに定数として持つ
+export const TILE = 16;
+export const SCREEN_TW = 30;
+export const SCREEN_TH = 17;
+export const VIEW_W = 480;
+export const VIEW_H = 272;
+export const SCALE = 2;
+export const DT = 1 / 60;
+
+export const PLAYER_W = 12;
+export const PLAYER_H = 24;
+
+export const PHYS = {
+  gravity: 1800,
+  maxFall: 600,
+  run: 150,
+  accelTime: 0.06,
+  jump: 430,
+  jumpCut: 0.4,
+  doubleJump: 356,
+  coyote: 0.10,
+  buffer: 0.10,
+  dashSpeed: 360,
+  dashTime: 0.18,
+  dashCooldown: 0.35,
+  wallSlide: 60,
+  wallJumpVx: 150,
+  wallJumpVy: 390,
+  wallJumpLock: 0.15,
+  pogo: 360,
+  pogo2: 420,
+  slam: 720,
+  slamRadius: 24,
+  slamDamage: 3,
+  glideFall: 50,
+  glideVx: 130,
+  updraft: 120,
+  hookRange: 7 * 16,
+  hookSpeed: 420,
+  hookFanHalf: 60, // 度
+  skyJump: 831,
+  skyCharge: 0.6,
+  attackW: 24,
+  attackW2: 36,
+  attackH: 16,
+  attackTime: 0.10,
+  attackCd: 0.30,
+  attackCd2: 0.22,
+  baseAtk: 2,
+  iframes: 1.0,
+  iframes2: 1.5,
+  knockVx: 180,
+  knockVy: 200,
+  swim: 100,
+  waterSink: 80,
+  waterDps: 1,
+  healTime: 1.0,
+  healTime2: 0.6,
+  healCost: 30,
+  throwHold: 0.5,
+  throwRange: 10 * 16,
+  throwCost: 5,
+  throwSpeed: 420,
+  hitEnergy: 3,
+  hitEnergy2: 5,
+  grainEnergy: 3,
+  magnetRadius: 3 * 16,
+  upExitBoost: 430,
+} as const;
+
+export const START_STATS = { hp: 5, energy: 30, atk: 2 };
+export const SAVE_KEY = 'tsumugi_save_v1';

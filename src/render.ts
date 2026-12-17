@@ -1,0 +1,230 @@
+// DESIGN §10.1 描画（アセットなし）
+import { TILE, VIEW_H, VIEW_W } from './constants';
+import { AREAS } from './rooms';
+import { ITEM_BY_ID } from './items';
+import type { Game } from './game';
+import { roundRect } from './player';
+
+function shade(hex: string, k: number): string {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (v: number) => Math.max(0, Math.min(255, Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k))));
+  return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
+}
+
+export function drawWorld(ctx: CanvasRenderingContext2D, g: Game, time: number) {
+  const r = g.room, area = AREAS[r.def.area];
+  const sx = g.shakeT > 0 ? (Math.random() - 0.5) * 4 : 0, sy = g.shakeT > 0 ? (Math.random() - 0.5) * 4 : 0;
+  const cx = Math.round(g.cam.x + sx), cy = Math.round(g.cam.y + sy);
+  // 背景 + 2層視差
+  ctx.fillStyle = area.bg; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  ctx.strokeStyle = shade(area.bg, 0.12); ctx.lineWidth = 2;
+  for (let i = -1; i < 6; i++) {
+    const ox = -((cx * 0.2) % 160) + i * 160;
+    ctx.beginPath(); ctx.moveTo(ox, 60 - cy * 0.1 % 40); ctx.bezierCurveTo(ox + 50, 10, ox + 110, 130, ox + 160, 60 - cy * 0.1 % 40); ctx.stroke();
+    for (let k = 0; k < 6; k++) { ctx.beginPath(); ctx.moveTo(ox + k * 26, 180); ctx.lineTo(ox + k * 26 + 6, 186); ctx.stroke(); }
+  }
+  ctx.lineWidth = 1; ctx.strokeStyle = shade(area.bg, 0.2);
+  for (let i = 0; i < 20; i++) {
+    const x = ((i * 53 - cx * 0.5) % (VIEW_W + 40) + VIEW_W + 40) % (VIEW_W + 40) - 20;
+    const len = 20 + (i * 37) % 60;
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + Math.sin(time + i) * 2, len); ctx.stroke();
+  }
+  ctx.save();
+  ctx.translate(-cx, -cy);
+  // タイル
+  const x0 = Math.max(0, Math.floor(cx / TILE)), x1 = Math.min(r.tw - 1, Math.floor((cx + VIEW_W) / TILE));
+  const y0 = Math.max(0, Math.floor(cy / TILE)), y1 = Math.min(r.th - 1, Math.floor((cy + VIEW_H) / TILE));
+  const fg = area.fg, top = area.acc, dark = shade(fg, -0.35), weave = shade(fg, -0.15);
+  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+    const c = r.tiles[ty][tx]; const X = tx * TILE, Y = ty * TILE;
+    if (r.override.has(ty * r.tw + tx)) { ctx.fillStyle = '#504030'; ctx.fillRect(X, Y, TILE, TILE); }
+    switch (c) {
+      case '#': case 'h': case 'x': {
+        ctx.fillStyle = fg; ctx.fillRect(X, Y, TILE, TILE);
+        const above = ty > 0 ? r.tiles[ty - 1][tx] : '#';
+        if (!'#hxI'.includes(above)) { ctx.fillStyle = top; ctx.fillRect(X, Y, TILE, 1); }
+        const below = ty < r.th - 1 ? r.tiles[ty + 1][tx] : '#';
+        if (!'#hxI'.includes(below)) { ctx.fillStyle = dark; ctx.fillRect(X, Y + TILE - 2, TILE, 2); }
+        if ((tx + ty) % 2 === 0) { ctx.strokeStyle = weave; ctx.beginPath(); ctx.moveTo(X, Y + TILE); ctx.lineTo(X + TILE, Y); ctx.stroke(); }
+        if (c === 'h') { ctx.strokeStyle = shade(fg, -0.25); ctx.beginPath(); ctx.moveTo(X + 4, Y + 3); ctx.lineTo(X + 7, Y + 8); ctx.lineTo(X + 5, Y + 13); ctx.stroke(); }
+        if (c === 'x') {
+          ctx.strokeStyle = '#2a2018'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(X + 2, Y + 3); ctx.lineTo(X + 8, Y + 8); ctx.lineTo(X + 6, Y + 14); ctx.moveTo(X + 8, Y + 8); ctx.lineTo(X + 14, Y + 6); ctx.stroke(); ctx.lineWidth = 1;
+        }
+        break;
+      }
+      case 'I':
+        ctx.fillStyle = '#e8f0f4'; ctx.fillRect(X, Y, TILE, TILE);
+        ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.fillRect(X + 3, Y, 2, TILE); ctx.fillRect(X + 10, Y, 1, TILE); break;
+      case '=':
+        ctx.fillStyle = shade(fg, 0.1); ctx.fillRect(X, Y, TILE, 5);
+        ctx.fillStyle = top; ctx.fillRect(X, Y, TILE, 1);
+        ctx.strokeStyle = dark; ctx.beginPath(); ctx.moveTo(X + 3, Y + 5); ctx.lineTo(X + 3, Y + 8); ctx.moveTo(X + 12, Y + 5); ctx.lineTo(X + 12, Y + 8); ctx.stroke(); break;
+      case '^':
+        ctx.fillStyle = '#d0d0d8';
+        for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(X + k * 5 + 1, Y + TILE); ctx.lineTo(X + k * 5 + 3.5, Y + 6); ctx.lineTo(X + k * 5 + 6, Y + TILE); ctx.fill(); }
+        break;
+      case '|':
+        ctx.fillStyle = 'rgba(230,200,220,0.45)'; ctx.fillRect(X + 2, Y, TILE - 4, TILE);
+        ctx.fillStyle = 'rgba(255,240,250,0.6)'; for (let k = 0; k < 3; k++) ctx.fillRect(X + 3 + k * 4, Y, 1, TILE); break;
+      case '~': {
+        ctx.fillStyle = 'rgba(110,80,200,0.5)'; ctx.fillRect(X, Y, TILE, TILE);
+        const surf = ty > 0 && r.tiles[ty - 1][tx] !== '~';
+        if (surf) { ctx.strokeStyle = 'rgba(200,180,255,0.9)'; ctx.beginPath(); for (let k = 0; k <= 16; k += 4) ctx.lineTo(X + k, Y + 1 + Math.sin(time * 4 + (tx * 16 + k) * 0.3)); ctx.stroke(); }
+        break;
+      }
+      case 'o':
+        ctx.fillStyle = '#b0b8c8'; ctx.beginPath(); ctx.arc(X + 8, Y + 8, 4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(X + 6, Y + 6, 2, 2); break;
+      case 'r': case 'b': {
+        const solid = r.color === c; const col = c === 'r' ? '#e04a3a' : '#3a5ae0';
+        if (solid) { ctx.fillStyle = col; ctx.fillRect(X, Y, TILE, TILE); ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(X, Y, TILE, 1); }
+        else { ctx.globalAlpha = 0.25; ctx.strokeStyle = col; ctx.strokeRect(X + 0.5, Y + 0.5, TILE - 1, TILE - 1); ctx.globalAlpha = 1; }
+        break;
+      }
+      case 'w':
+        ctx.fillStyle = 'rgba(255,255,230,0.5)';
+        for (let k = 0; k < 3; k++) { const yy = (Y + 16 - ((time * 60 + k * 6 + tx * 5) % 16)); ctx.fillRect(X + 3 + k * 5, yy, 1, 2); }
+        break;
+    }
+  }
+  // エンティティ
+  for (const e of g.ents) {
+    if (e.kind === 'item' && !e.taken) drawItem(ctx, e.id, e.x + 8, e.y + 8 + Math.sin(time * 3) * 2, time);
+    else if (e.kind === 'save') drawWheel(ctx, e.x + 8, e.y + 2, time, g.saveSpinT > 0);
+    else if (e.kind === 'warp') drawWarp(ctx, e.x + 8, e.y + 4, time, g.st.warps.has(r.def.area));
+    else if (e.kind === 'lore') { ctx.fillStyle = '#8a7a60'; ctx.fillRect(e.x + 3, e.y + 2, 10, 14); ctx.strokeStyle = area.acc; ctx.strokeRect(e.x + 5.5, e.y + 4.5, 5, 8); }
+    else if (e.kind === 'door' && !e.open) {
+      const key = e.def.props?.key;
+      ctx.fillStyle = key ? '#806040' : '#5a4a3a'; ctx.fillRect(e.x + 2, e.y, 12, e.h);
+      ctx.strokeStyle = '#2a2018'; for (let i = 0; i < e.h / 8; i++) { ctx.beginPath(); ctx.moveTo(e.x + 2, e.y + i * 8); ctx.lineTo(e.x + 14, e.y + i * 8); ctx.stroke(); }
+      if (key) { ctx.fillStyle = '#ffd060'; ctx.beginPath(); ctx.arc(e.x + 8, e.y + e.h / 2, 3, 0, Math.PI * 2); ctx.fill(); }
+      else { ctx.fillStyle = '#c0b0a0'; const dir = e.def.props?.oneWay === 'R' ? 1 : -1; ctx.beginPath(); ctx.moveTo(e.x + 8 + dir * 4, e.y + e.h / 2); ctx.lineTo(e.x + 8 - dir * 3, e.y + e.h / 2 - 4); ctx.lineTo(e.x + 8 - dir * 3, e.y + e.h / 2 + 4); ctx.fill(); }
+    }
+  }
+  for (const gr of g.grains) { ctx.fillStyle = '#f0e0b0'; ctx.beginPath(); ctx.arc(gr.x, gr.y, 2, 0, Math.PI * 2); ctx.fill(); }
+  for (const e of g.enemies) e.draw(ctx, g);
+  for (const p of g.projs) p.draw(ctx);
+  if (g.mode === 'dying') drawUnravel(ctx, g, 0.6 - g.dyingT);
+  else g.player.draw(ctx, true);
+  for (const p of g.particles) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 2, 2); }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+  if (g.fadeT > 0) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, g.fadeT / 0.2)})`; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
+}
+
+function drawUnravel(ctx: CanvasRenderingContext2D, g: Game, t: number) {
+  const p = g.player; ctx.strokeStyle = '#efe6d0';
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * Math.PI * 2; const d = t * 80;
+    ctx.globalAlpha = Math.max(0, 1 - t / 0.6);
+    ctx.beginPath(); ctx.moveTo(p.cx, p.cy); ctx.quadraticCurveTo(p.cx + Math.cos(a) * d * 0.5, p.cy - d * 0.3, p.cx + Math.cos(a) * d, p.cy + Math.sin(a) * d); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+export function drawItem(ctx: CanvasRenderingContext2D, id: string, x: number, y: number, time: number) {
+  const it = ITEM_BY_ID[id]; if (!it) return;
+  ctx.save();
+  ctx.globalAlpha = 0.35 + Math.sin(time * 4) * 0.15; ctx.fillStyle = '#fff4c0';
+  ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+  switch (it.kind) {
+    case 'major': ctx.fillStyle = '#ffd040'; ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 - Math.PI / 2, rr = i % 2 ? 3 : 7; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.fill(); break;
+    case 'hp': ctx.fillStyle = '#ff6080'; ctx.beginPath(); ctx.arc(x - 2.5, y - 1, 3, 0, Math.PI * 2); ctx.arc(x + 2.5, y - 1, 3, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.moveTo(x - 5.5, y); ctx.lineTo(x, y + 6); ctx.lineTo(x + 5.5, y); ctx.fill(); break;
+    case 'energy': ctx.fillStyle = '#80d0ff'; ctx.fillRect(x - 3, y - 6, 6, 12); ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 5, y - 6, 10, 2); ctx.fillRect(x - 5, y + 4, 10, 2); break;
+    case 'atk': ctx.strokeStyle = '#e0e8ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 5, y + 5); ctx.lineTo(x + 5, y - 5); ctx.stroke(); ctx.lineWidth = 1; break;
+    case 'passive': ctx.strokeStyle = '#d0a0ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.stroke(); ctx.lineWidth = 1; break;
+    case 'map': ctx.fillStyle = '#c0e0a0'; ctx.fillRect(x - 6, y - 4, 12, 9); ctx.strokeStyle = '#506040'; ctx.strokeRect(x - 5.5, y - 3.5, 11, 8); break;
+    case 'key': ctx.fillStyle = '#ffd060'; ctx.beginPath(); ctx.arc(x - 2, y, 3, 0, Math.PI * 2); ctx.fill(); ctx.fillRect(x, y - 1, 7, 2); ctx.fillRect(x + 5, y, 2, 3); break;
+  }
+  ctx.restore();
+}
+function drawWheel(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, spin: boolean) {
+  const a = spin ? time * 20 : time * 0.5;
+  ctx.strokeStyle = '#d8b080'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.stroke();
+  for (let i = 0; i < 6; i++) { const b = a + i / 6 * Math.PI * 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(b) * 8, y + Math.sin(b) * 8); ctx.stroke(); }
+  ctx.fillStyle = '#806040'; ctx.fillRect(x - 6, y + 8, 12, 6); ctx.lineWidth = 1;
+}
+function drawWarp(ctx: CanvasRenderingContext2D, x: number, y: number, time: number, active: boolean) {
+  ctx.fillStyle = '#504030'; ctx.fillRect(x - 8, y + 6, 16, 6);
+  ctx.strokeStyle = active ? '#a0f0ff' : '#808080';
+  ctx.beginPath(); ctx.moveTo(x, y - 8 + Math.sin(time * 3) * 2); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 6, y); ctx.closePath(); ctx.stroke();
+}
+
+export function drawHud(ctx: CanvasRenderingContext2D, g: Game, time: number) {
+  const st = g.st;
+  for (let i = 0; i < st.maxHp; i++) {
+    const x = 10 + i * 13, y = 10; const full = i < st.hp;
+    ctx.fillStyle = full ? '#ff7090' : '#503040';
+    ctx.beginPath(); ctx.arc(x - 2.5, y, 3, 0, Math.PI * 2); ctx.arc(x + 2.5, y, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x - 5.5, y + 1); ctx.lineTo(x, y + 7); ctx.lineTo(x + 5.5, y + 1); ctx.fill();
+  }
+  const w = st.maxEnergy * 1.6;
+  ctx.fillStyle = '#202830'; ctx.fillRect(6, 21, w + 2, 6);
+  ctx.fillStyle = st.energy >= 30 ? '#a0e0ff' : '#5080a0'; ctx.fillRect(7, 22, st.energy * 1.6, 4);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(7 + 30 * 1.6, 21, 1, 6);
+  if (st.has('A07')) { ctx.fillStyle = st.color === 'r' ? '#e04a3a' : '#3a5ae0'; ctx.fillRect(VIEW_W - 18, 8, 10, 10); ctx.strokeStyle = '#fff'; ctx.strokeRect(VIEW_W - 18.5, 7.5, 11, 11); }
+  text(ctx, `${AREAS[g.room.def.area].name} ${g.room.def.name ?? ''}`, VIEW_W - 26, 16, '#e0d8c0', 'right', 9);
+  if (g.boss && g.bossActive && !g.boss.dead) {
+    const b = g.boss; const bw = 200;
+    ctx.fillStyle = '#201010'; ctx.fillRect(VIEW_W / 2 - bw / 2 - 1, VIEW_H - 16, bw + 2, 7);
+    ctx.fillStyle = '#e05040'; ctx.fillRect(VIEW_W / 2 - bw / 2, VIEW_H - 15, bw * Math.max(0, b.hp) / b.maxHp, 5);
+    text(ctx, b.name, VIEW_W / 2, VIEW_H - 20, '#ffd0c0', 'center', 9);
+  }
+  if (g.bossBannerT > 0 && g.boss) {
+    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, 100, VIEW_W, 40);
+    text(ctx, `結び目 ― ${g.boss.name}`, VIEW_W / 2, 126, '#ffe0c0', 'center', 16);
+  }
+  if (g.banner) {
+    const b = g.banner;
+    if (b.t > 0 || g.freezeT > 0) {
+      ctx.fillStyle = 'rgba(10,8,6,0.75)'; ctx.fillRect(VIEW_W / 2 - 130, 92, 260, 52);
+      ctx.strokeStyle = '#f0d090'; ctx.strokeRect(VIEW_W / 2 - 129.5, 92.5, 259, 51);
+      text(ctx, b.title, VIEW_W / 2, 113, '#ffe8a0', 'center', 14);
+      text(ctx, b.desc, VIEW_W / 2, 133, '#e8e0d0', 'center', 9);
+    }
+    if (b.tutorial && b.t > 0.8 && b.t < 4.0) {
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(VIEW_W / 2 - 120, VIEW_H - 46, 240, 20);
+      text(ctx, b.tutorial, VIEW_W / 2, VIEW_H - 32, '#ffffff', 'center', 10);
+    }
+  }
+  if (g.toast) {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(VIEW_W / 2 - 140, 40, 280, 18);
+    text(ctx, g.toast.text, VIEW_W / 2, 53, '#f0e8d0', 'center', 9);
+  }
+  if (g.mode === 'lore' && g.loreText) {
+    ctx.fillStyle = 'rgba(20,14,10,0.88)'; ctx.fillRect(40, 180, VIEW_W - 80, 60);
+    ctx.strokeStyle = '#c0a070'; ctx.strokeRect(40.5, 180.5, VIEW_W - 81, 59);
+    text(ctx, '― 刺繍文 ―', VIEW_W / 2, 196, '#c0a070', 'center', 8);
+    wrap(ctx, g.loreText, 56, 214, VIEW_W - 112, 13, '#f0e8d8', 10);
+  }
+  // 近くの調べられるもの
+  if (g.mode === 'play') {
+    const p = g.player;
+    for (const e of g.ents) {
+      if (e.kind !== 'save' && e.kind !== 'warp' && e.kind !== 'lore') continue;
+      if (Math.abs(p.cx - (e.x + 8)) < 20 && Math.abs(p.feet - (e.y + 16)) < 20) {
+        const sx = e.x + 8 - g.cam.x, sy = e.y - 14 - g.cam.y + Math.sin(time * 5);
+        text(ctx, '↑', sx, sy, '#ffffff', 'center', 10);
+      }
+    }
+  }
+}
+
+export function text(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, color: string, align: CanvasTextAlign = 'left', size = 10) {
+  ctx.font = `${size}px "Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif`;
+  ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillText(s, x + 0.5, y + 0.5);
+  ctx.fillStyle = color; ctx.fillText(s, x, y);
+}
+export function wrap(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, maxW: number, lh: number, color: string, size: number) {
+  ctx.font = `${size}px sans-serif`;
+  let line = ''; let yy = y;
+  for (const ch of s) {
+    if (ctx.measureText(line + ch).width > maxW) { text(ctx, line, x, yy, color, 'left', size); line = ''; yy += lh; }
+    line += ch;
+  }
+  if (line) text(ctx, line, x, yy, color, 'left', size);
+}
+export { roundRect };

@@ -1,0 +1,418 @@
+// 能力ゲートを考慮した到達可能性ソルバー（DESIGN §3.4 のゲート寸法表に基づくタイル抽象モデル）
+//
+// モデル（厳密な物理シミュではない）:
+//  - プレイヤー = 1タイル幅 × 2タイル高（足セル (x,y) と頭セル (x,y-1)）
+//  - 地上では 上昇予算 U=3（天上糸 A09 なら 12）、横移動予算 S=5（＝幅4の穴を越える）を持つ
+//  - 跳ね糸 A01: 空中で1回 上昇+2・横+3（合計 高さ5 / 幅7）
+//  - 疾走ボビン A02: 空中で1回 横+4（跳+疾 で幅10）、裂け幕 | を通過
+//  - 張り爪 A03: 空中で通常壁(#)に隣接すると予算回復（壁蹴りで登れる。I は不可）
+//  - 重錘 A04: 脆床 x を通過 / 蝋引き外套 A05: ほつれ水 ~ を自由に泳ぐ（未所持なら ~ は危険地帯）
+//  - 鉤糸 A06: 7タイル以内・上方の杭 o の真下へ移動 / 染め替え A07: 朱 r・藍 b の両方を足場/通路として扱える
+//  - 滑空布 A08: 落下1セルごとに横予算+3、上昇気流 w で上昇可
+//  - 落下は自由。落下を始めたら上昇予算は0（二段ジャンプで再上昇）
+//  - 未実装エリアは §4.2 の接続表と §5 の「入手に必要」列で抽象的に扱う
+import { ROOM_LIST, ROOMS, AREAS } from '../src/rooms';
+import { ITEMS, ITEM_BY_ID, BOSSES } from '../src/items';
+import type { RoomDef } from '../src/rooms/types';
+
+declare const process: { exit(code: number): never; env: Record<string, string | undefined> };
+
+type Have = Set<string>;
+interface State { x: number; y: number; up: number; side: number; dj: number; ad: number }
+interface Seed { room: string; s: State }
+
+const ABSTRACT_LINKS: { from: string; to: string; req: string[]; bosses?: string[] }[] = [
+  { from: 'A3', to: 'A5', req: ['A04'] },
+  { from: 'A4', to: 'A6', req: ['A06'] },
+  { from: 'A5', to: 'A6', req: ['A07'] },
+  { from: 'A6', to: 'A7', req: ['A08'] },
+  { from: 'A7', to: 'A8', req: ['A09'], bosses: ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7'] },
+];
+const BOSS_OF_REWARD: Record<string, string> = {};
+for (const [b, d] of Object.entries(BOSSES)) if (d.reward) BOSS_OF_REWARD[d.reward] = b;
+
+class RoomModel {
+  def: RoomDef; tw: number; th: number;
+  doorAt = new Map<number, { id: string; key?: string; oneWay?: string; x: number; y0: number; y1: number }>();
+  constructor(def: RoomDef) {
+    this.def = def; this.tw = def.w * 30; this.th = def.h * 17;
+    for (const e of def.entities) if (e.kind === 'door') {
+      const h = e.props?.h ?? 3;
+      const d = { id: e.props!.id, key: e.props?.key, oneWay: e.props?.oneWay, x: e.x, y0: e.y, y1: e.y + h - 1 };
+      for (let y = d.y0; y <= d.y1; y++) this.doorAt.set(y * this.tw + e.x, d);
+    }
+  }
+  c(x: number, y: number) { return this.def.tiles[y][x]; }
+}
+
+class Explorer {
+  models = new Map<string, RoomModel>();
+  constructor(public have: Have, public doors: Set<string>) {}
+  model(id: string) { let m = this.models.get(id); if (!m) { m = new RoomModel(ROOMS[id]); this.models.set(id, m); } return m; }
+  grids = new Map<string, { cell: Uint8Array; sup: Uint8Array; cling: Uint8Array; hits: Map<number, { kind: string; id: string }[]>; bossCells: Map<number, string>; doorList: { id: string; oneWay?: string; x: number; y0: number; y1: number }[] }>();
+  grid(id: string) {
+    let gr = this.grids.get(id); if (gr) return gr;
+    const m = this.model(id); const n = m.tw * m.th;
+    const CODE = { free: 0, block: 1, hazard: 2, water: 3 } as const;
+    const cell = new Uint8Array(n), sup = new Uint8Array(n), cling = new Uint8Array(n);
+    for (let y = 0; y < m.th; y++) for (let x = 0; x < m.tw; x++) {
+      const k = y * m.tw + x;
+      cell[k] = CODE[this.cellRaw(m, x, y)]; sup[k] = this.supportRaw(m, x, y) ? 1 : 0;
+      const c = m.c(x, y); cling[k] = c === '#' || c === 'h' || c === 'x' ? 1 : 0;
+    }
+    const hits = new Map<number, { kind: string; id: string }[]>(); const bossCells = new Map<number, string>();
+    for (const e of m.def.entities) {
+      if (e.kind === 'item' || e.kind === 'save' || e.kind === 'warp') {
+        for (const yy of [e.y, e.y + 1]) { if (yy >= m.th) continue; const k = yy * m.tw + e.x; (hits.get(k) ?? hits.set(k, []).get(k)!).push({ kind: e.kind, id: e.props?.id ?? '' }); }
+      }
+      if (e.kind === 'boss') for (let dy = -3; dy <= 3; dy++) for (let dx = -6; dx <= 6; dx++) {
+        const x = e.x + dx, y = e.y + dy; if (x >= 0 && y >= 0 && x < m.tw && y < m.th) bossCells.set(y * m.tw + x, e.props!.id);
+      }
+    }
+    const doorList = [...new Set(m.doorAt.values())].filter((d) => d.oneWay && !this.doors.has(d.id));
+    gr = { cell, sup, cling, hits, bossCells, doorList };
+    this.grids.set(id, gr); return gr;
+  }
+  h(id: string) { return this.have.has(id); }
+  get U() { return this.h('A09') ? 12 : 3; }
+  readonly S = 5;
+
+  doorClosed(m: RoomModel, x: number, y: number) {
+    const d = m.doorAt.get(y * m.tw + x); if (!d) return false;
+    if (this.doors.has(d.id)) return false;
+    if (d.key && this.h(d.key)) return false;
+    return true;
+  }
+  /** 体が入れるセルか: 'free' | 'block' | 'hazard' */
+  cell(m: RoomModel, x: number, y: number): 'free' | 'block' | 'hazard' | 'water' {
+    if (x < 0 || y < 0 || x >= m.tw || y >= m.th) return 'block';
+    return (['free', 'block', 'hazard', 'water'] as const)[this.grid(m.def.id).cell[y * m.tw + x]];
+  }
+  support(m: RoomModel, x: number, y: number) {
+    if (y >= m.th || x < 0 || x >= m.tw || y < 0) return false;
+    return this.grid(m.def.id).sup[y * m.tw + x] === 1;
+  }
+  clingable(m: RoomModel, x: number, y: number) {
+    if (x < 0 || x >= m.tw || y < 0 || y >= m.th) return false;
+    return this.grid(m.def.id).cling[y * m.tw + x] === 1;
+  }
+  cellRaw(m: RoomModel, x: number, y: number): 'free' | 'block' | 'hazard' | 'water' {
+    if (x < 0 || y < 0 || x >= m.tw || y >= m.th) return 'block';
+    if (this.doorClosed(m, x, y)) return 'block';
+    switch (m.c(x, y)) {
+      case '#': case 'I': return 'block';
+      case 'x': return this.h('A04') ? 'free' : 'block';
+      case '|': return this.h('A02') ? 'free' : 'block';
+      case 'r': return this.h('A07') ? 'free' : 'block';
+      case '^': return 'hazard';
+      case '~': return this.h('A05') ? 'water' : 'hazard';
+      default: return 'free';
+    }
+  }
+  supportRaw(m: RoomModel, x: number, y: number) {
+    if (y >= m.th || x < 0 || x >= m.tw) return false;
+    if (this.doorClosed(m, x, y)) return true;
+    const c = m.c(x, y);
+    return c === '#' || c === 'I' || c === '=' || c === 'h' || c === 'x' || c === 'r' || (c === 'b' && this.h('A07'));
+  }
+  /** 出口判定: 範囲外へ出るセルがどの出口の開口部か */
+  exitAt(m: RoomModel, side: string, coord: number): number {
+    const ex = m.def.exits;
+    for (let i = 0; i < ex.length; i++) {
+      const e = ex[i]; if (e.side !== side) continue;
+      const max = side === 'L' || side === 'R' ? m.th : m.tw;
+      let a = e.at, b = e.at;
+      const edge = (k: number) => side === 'L' ? m.c(0, k) : side === 'R' ? m.c(m.tw - 1, k) : side === 'U' ? m.c(k, 0) : m.c(k, m.th - 1);
+      const open = (k: number) => !'#Ixh'.includes(edge(k));
+      while (a - 1 >= 0 && open(a - 1)) a--; while (b + 1 < max && open(b + 1)) b++;
+      if (coord >= a && coord <= b) return i;
+    }
+    return -1;
+  }
+
+  /** 1部屋内のBFS。seeds から到達できるものを返す */
+  newCtx() {
+    return { vis: new Map<number, number[]>(), out: { exits: new Set<number>(), items: new Set<string>(), saves: false, hazard: false, bosses: new Set<string>(), doorOpen: new Set<string>(), grounds: new Set<number>(), warp: false } };
+  }
+  /** oneJump=true: 開始シード以外の「錨」状態（接地・壁張り付き・水中）は展開せず記録だけする（地面グラフ構築用） */
+  roomBFS(id: string, seeds: State[], oneJump = false, ctx = this.newCtx()) {
+    const m = this.model(id); const tw = m.tw, th = m.th;
+    const vis = ctx.vis, out = ctx.out, gr = this.grid(id);
+    const cell = gr.cell, sup = gr.sup, cling = gr.cling;
+    const A01 = this.h('A01') ? 1 : 0, A02 = this.h('A02') ? 1 : 0, A03 = this.h('A03'), A04 = this.h('A04'), A06 = this.h('A06'), A08 = this.h('A08');
+    const U = this.U, S = this.S;
+    const exr = this.exitRanges(m);
+    const pegs: number[] = [];
+    if (A06) for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) if (m.c(x, y) === 'o') pegs.push(x, y);
+    // 状態 = 整数: ((((x*64+y)*16+up)*32+side)*2+dj)*2+ad
+    const q: number[] = [];
+    let seeding = true;
+    const C = (x: number, y: number) => (x < 0 || y < 0 || x >= tw || y >= th ? 1 : cell[y * tw + x]);
+    const isCling = (x: number, y: number) => x >= 0 && y >= 0 && x < tw && y < th && cling[y * tw + x] === 1;
+    const push = (x: number, y: number, up: number, side: number, dj: number, ad: number) => {
+      const st = C(x, y), hd = C(x, y - 1);
+      if (st === 1 || hd === 1) return;
+      if (st === 2 || hd === 2) { out.hazard = true; return; }
+      let anchor = false;
+      if (y + 1 < th && sup[(y + 1) * tw + x]) { up = U; side = S; dj = A01; ad = A02; anchor = true; }
+      else if (st === 3 || hd === 3) { up = 3; side = S; dj = A01; ad = A02; anchor = true; }
+      else if (A03 && (isCling(x - 1, y) || isCling(x + 1, y) || isCling(x - 1, y - 1) || isCling(x + 1, y - 1))) { up = 3; side = S; dj = A01; ad = A02; anchor = true; }
+      if (A08 && m.c(x, y) === 'w' && up < 1) up = 1;
+      const key = ((y * tw + x) * 2 + dj) * 2 + ad;
+      const enc = up * 64 + side;
+      const arr = vis.get(key);
+      if (arr) {
+        for (let i = 0; i < arr.length; i++) { const e = arr[i]; if ((e >> 6) >= up && (e & 63) >= side) return; }
+        const keep: number[] = [enc];
+        for (let i = 0; i < arr.length; i++) { const e = arr[i]; if (!(up >= (e >> 6) && side >= (e & 63))) keep.push(e); }
+        vis.set(key, keep);
+      } else vis.set(key, [enc]);
+      if (anchor) { out.grounds.add(y * tw + x); if (oneJump && !seeding) return; }
+      q.push(((((x * 64 + y) * 16 + up) * 32 + side) * 2 + dj) * 2 + ad);
+    };
+    for (const s of seeds) push(s.x, s.y, s.up, s.side, s.dj, s.ad);
+    seeding = false;
+    const exitHit = (side: string, coord: number) => { for (const [a, b, i] of exr[side]) if (coord >= a && coord <= b) return i; return -1; };
+    while (q.length) {
+      let v = q.pop()!;
+      const ad = v & 1; v = (v - ad) / 2; const dj = v & 1; v = (v - dj) / 2;
+      const side = v % 32; v = (v - side) / 32; const up = v % 16; v = (v - up) / 16;
+      const y = v % 64; const x = (v - y) / 64;
+      const ck = y * tw + x;
+      const h1 = gr.hits.get(ck), h2 = gr.hits.get(ck - tw);
+      for (const hs of [h1, h2]) if (hs) for (const hh of hs) { if (hh.kind === 'item') out.items.add(hh.id); else if (hh.kind === 'save') out.saves = true; else out.warp = true; }
+      const bc = gr.bossCells.get(ck); if (bc) out.bosses.add(bc);
+      for (const d of gr.doorList) {
+        const sideX = d.oneWay === 'R' ? d.x + 1 : d.x - 1;
+        if (x === sideX && y >= d.y0 && y - 1 <= d.y1) out.doorOpen.add(d.id);
+      }
+      const mv = (nx: number, ny: number, nup: number, nside: number, ndj: number, nad: number) => {
+        if (nx < 0 || nx >= tw) {
+          const sd = nx < 0 ? 'L' : 'R'; const i1 = exitHit(sd, ny), i2 = exitHit(sd, ny - 1);
+          if (i1 >= 0 && i1 === i2) out.exits.add(i1);
+          return;
+        }
+        if (ny - 1 < 0) { const i = exitHit('U', nx); if (i >= 0 && C(nx, 0) !== 1) out.exits.add(i); return; }
+        if (ny >= th) { const i = exitHit('D', nx); if (i >= 0) out.exits.add(i); return; }
+        push(nx, ny, nup, nside, ndj, nad);
+      };
+      const grounded = y + 1 < th && sup[(y + 1) * tw + x] === 1;
+      const inWater = C(x, y) === 3;
+      if (up > 0) mv(x, y - 1, up - 1, side, dj, ad);
+      if (side > 0) { mv(x - 1, y, up, side - 1, dj, ad); mv(x + 1, y, up, side - 1, dj, ad); }
+      if (!grounded) mv(x, y + 1, inWater ? up : 0, A08 ? Math.min(30, side + 3) : side, dj, ad); // 滑空: 落下1セルにつき横+3（130px/s 対 50px/s）
+      else { const below = m.c(x, y + 1); if (below === '=' || (below === 'x' && A04)) mv(x, y + 1, 0, side, dj, ad); }
+      if (dj) push(x, y, 2, Math.min(30, side + 3), 0, ad);
+      if (ad) push(x, y, up, Math.min(30, side + 4), dj, 0);
+      for (let i = 0; i < pegs.length; i += 2) {
+        const px = pegs[i], py = pegs[i + 1];
+        if (py >= y || Math.hypot(px - x, py - (y - 1)) > 7) continue;
+        push(px, py + 2, 2, S, A01, A02);
+      }
+    }
+    return out;
+  }
+  exitCache = new Map<string, Record<string, [number, number, number][]>>();
+  exitRanges(m: RoomModel) {
+    let r = this.exitCache.get(m.def.id); if (r) return r;
+    r = { L: [], R: [], U: [], D: [] };
+    m.def.exits.forEach((e, i) => {
+      const max = e.side === 'L' || e.side === 'R' ? m.th : m.tw;
+      const edge = (k: number) => e.side === 'L' ? m.c(0, k) : e.side === 'R' ? m.c(m.tw - 1, k) : e.side === 'U' ? m.c(k, 0) : m.c(k, m.th - 1);
+      const open = (k: number) => !'#Ixh'.includes(edge(k));
+      let a = e.at, b = e.at;
+      while (a - 1 >= 0 && open(a - 1)) a--; while (b + 1 < max && open(b + 1)) b++;
+      r![e.side].push([a, b, i]);
+    });
+    this.exitCache.set(m.def.id, r); return r;
+  }
+
+  /** 出口から入った先の部屋のシード */
+  entrySeeds(fromId: string, exitIdx: number): Seed[] {
+    const from = ROOMS[fromId], e = from.exits[exitIdx];
+    const t = ROOMS[e.to]; if (!t) return [];
+    const m = this.model(t.id);
+    const seeds: Seed[] = [];
+    const base = { up: 0, side: this.S, dj: this.h('A01') ? 1 : 0, ad: this.h('A02') ? 1 : 0 };
+    const off = e.side === 'L' || e.side === 'R' ? (from.gy - t.gy) * 17 : (from.gx - t.gx) * 30;
+    // 開口部の範囲（出発側）
+    const fm = this.model(fromId);
+    const max = e.side === 'L' || e.side === 'R' ? fm.th : fm.tw;
+    const edge = (k: number) => e.side === 'L' ? fm.c(0, k) : e.side === 'R' ? fm.c(fm.tw - 1, k) : e.side === 'U' ? fm.c(k, 0) : fm.c(k, fm.th - 1);
+    let a = e.at, b = e.at;
+    while (a - 1 >= 0 && !'#Ixh'.includes(edge(a - 1))) a--; while (b + 1 < max && !'#Ixh'.includes(edge(b + 1))) b++;
+    for (let k = a; k <= b; k++) {
+      const tk = k + off;
+      if (e.side === 'R') seeds.push({ room: t.id, s: { ...base, x: 0, y: tk } });
+      if (e.side === 'L') seeds.push({ room: t.id, s: { ...base, x: m.tw - 1, y: tk } });
+      if (e.side === 'D') seeds.push({ room: t.id, s: { ...base, x: tk, y: 1 } });
+      if (e.side === 'U') seeds.push({ room: t.id, s: { ...base, up: 3, x: tk, y: m.th - 1 } });
+    }
+    return seeds;
+  }
+
+  explore(start: Seed[]) {
+    const pending = new Map<string, State[]>();
+    for (const s of start) (pending.get(s.room) ?? pending.set(s.room, []).get(s.room)!).push(s.s);
+    const res = { rooms: new Set<string>(), items: new Set<string>(), stubAreas: new Set<string>(), bosses: new Set<string>(), doorOpen: new Set<string>(), roomOut: new Map<string, ReturnType<Explorer['roomBFS']>>(), seeds: new Map<string, State[]>() };
+    const seen = new Set<string>();
+    const ctxs = new Map<string, ReturnType<Explorer['newCtx']>>();
+    while (pending.size) {
+      const [id, seeds] = pending.entries().next().value as [string, State[]];
+      pending.delete(id);
+      const fresh = seeds.filter((s) => { const k = `${id}:${s.x},${s.y},${s.up},${s.side}`; if (seen.has(k)) return false; seen.add(k); return true; });
+      if (!fresh.length) continue;
+      const all = (res.seeds.get(id) ?? []).concat(fresh); res.seeds.set(id, all);
+      let ctx = ctxs.get(id); if (!ctx) { ctx = this.newCtx(); ctxs.set(id, ctx); }
+      const out = this.roomBFS(id, fresh, false, ctx);
+      res.roomOut.set(id, out);
+      res.rooms.add(id);
+      out.items.forEach((i) => res.items.add(i));
+      out.bosses.forEach((b) => res.bosses.add(b));
+      out.doorOpen.forEach((d) => res.doorOpen.add(d));
+      for (const ei of out.exits) {
+        const e = ROOMS[id].exits[ei];
+        if (!ROOMS[e.to]) { res.stubAreas.add(e.to.slice(0, 2)); continue; }
+        for (const sd of this.entrySeeds(id, ei)) (pending.get(sd.room) ?? pending.set(sd.room, []).get(sd.room)!).push(sd.s);
+      }
+    }
+    return res;
+  }
+}
+
+// ------------------------------------------------------------------ 進行ソルバー
+const startRoom = ROOMS['A1_01'];
+const startSave = startRoom.entities.find((e) => e.kind === 'save')!;
+const START: Seed = { room: 'A1_01', s: { x: startSave.x, y: startSave.y, up: 0, side: 5, dj: 0, ad: 0 } };
+
+function progress() {
+  const have: Have = new Set(); const doors = new Set<string>();
+  const sphereOf = new Map<string, number>();
+  const spheres: string[][] = [];
+  const reachedAreas = new Set<string>(['A1']);
+  let last: ReturnType<Explorer['explore']> | null = null;
+  for (let sphere = 0; sphere < 60; sphere++) {
+    // ドアの開通は同一スフィア内で収束させる
+    let ex: Explorer; let r: ReturnType<Explorer['explore']>;
+    for (;;) {
+      ex = new Explorer(have, doors);
+      r = ex.explore([START]);
+      let nd = false; for (const d of r.doorOpen) if (!doors.has(d)) { doors.add(d); nd = true; }
+      if (!nd) break;
+    }
+    last = r;
+    const gained = new Set<string>();
+    for (const i of r.items) if (!have.has(i)) gained.add(i);
+    for (const b of r.bosses) { const rw = BOSSES[b]?.reward; if (rw && !have.has(rw)) gained.add(rw); }
+    // 抽象エリア
+    for (const id of r.rooms) reachedAreas.add(ROOMS[id].area);
+    r.stubAreas.forEach((a) => reachedAreas.add(a));
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const l of ABSTRACT_LINKS) {
+        if (!reachedAreas.has(l.from) || reachedAreas.has(l.to)) continue;
+        if (!l.req.every((q) => have.has(q))) continue;
+        if (l.bosses && !l.bosses.every((b) => { const rw = BOSSES[b].reward; return rw && have.has(rw); })) continue;
+        reachedAreas.add(l.to); grew = true;
+      }
+    }
+    for (const it of ITEMS) {
+      if (have.has(it.id) || AREAS[it.area].implemented) continue;
+      if (reachedAreas.has(it.area) && it.req.every((q) => have.has(q))) gained.add(it.id);
+    }
+    if (!gained.size) break;
+    spheres.push([...gained].sort());
+    for (const g of gained) { have.add(g); sphereOf.set(g, sphere); }
+  }
+  return { have, doors, spheres, sphereOf, reachedAreas, last: last! };
+}
+
+// ------------------------------------------------------------------ ソフトロック検査
+function softlocks(have: Have, doors: Set<string>) {
+  const ex = new Explorer(have, doors);
+  const r = ex.explore([START]);
+  const problems: string[] = [];
+  // (1) 部屋内: 到達できる各地面セルから「出口・糸車・危険地帯（死→復活）」のどれかに行けるか（地面→地面グラフの逆伝播）
+  for (const [id, out] of r.roomOut) {
+    const m = ex.model(id);
+    const good = new Set<number>(); const radj = new Map<number, number[]>();
+    for (const g of out.grounds) {
+      const x = g % m.tw, y = Math.floor(g / m.tw);
+      const o = ex.roomBFS(id, [{ x, y, up: 0, side: 0, dj: 0, ad: 0 }], true);
+      const implExit = [...o.exits].some((i) => !!ROOMS[m.def.exits[i].to]);
+      if (implExit || o.saves || o.hazard || o.warp) good.add(g);
+      for (const k of o.grounds) if (k !== g) (radj.get(k) ?? radj.set(k, []).get(k)!).push(g);
+    }
+    const st = [...good];
+    while (st.length) { const k = st.pop()!; for (const pv of radj.get(k) ?? []) if (!good.has(pv)) { good.add(pv); st.push(pv); } }
+    const badCells = [...out.grounds].filter((g) => !good.has(g));
+    if (badCells.length) problems.push(`${id}: ${badCells.length}箇所の地面から出口にも糸車にも戻れない 例(${badCells[0] % m.tw},${Math.floor(badCells[0] / m.tw)})`);
+  }
+  // (2) 部屋グラフ: 到達した各部屋から糸車のある部屋へ戻れるか
+  const adj = new Map<string, Set<string>>();
+  const saveRooms = new Set<string>();
+  for (const [id, out] of r.roomOut) {
+    if (out.saves || out.warp) saveRooms.add(id);
+    const s = new Set<string>();
+    for (const i of out.exits) { const to = ROOMS[id].exits[i].to; if (ROOMS[to]) s.add(to); }
+    adj.set(id, s);
+  }
+  for (const id of r.rooms) {
+    const seen = new Set([id]); const st = [id]; let ok = false;
+    while (st.length) { const c = st.pop()!; if (saveRooms.has(c)) { ok = true; break; } for (const n of adj.get(c) ?? []) if (!seen.has(n)) { seen.add(n); st.push(n); } }
+    if (!ok) problems.push(`${id}: ここから糸車のある部屋へ戻れない`);
+  }
+  return problems;
+}
+
+// ------------------------------------------------------------------ 実行
+const t0 = Date.now();
+const P = progress();
+console.log(`  (progress ${Date.now() - t0}ms)`);
+console.log('solve: 進行スフィア（各段で新たに取れるアイテム）');
+P.spheres.forEach((s, i) => console.log(`  sphere ${i}: ${s.join(' ')}`));
+const missing = ITEMS.filter((i) => !P.have.has(i.id)).map((i) => i.id);
+let bad = 0;
+if (missing.length) { console.log(`  ERROR 到達不能アイテム: ${missing.join(' ')}`); bad++; }
+else console.log(`  全${ITEMS.length}アイテム到達可能`);
+// ゲート漏れ検査: 入手に必要な能力より前のスフィアで取れてしまうアイテム
+for (const it of ITEMS) {
+  const s = P.sphereOf.get(it.id); if (s === undefined) continue;
+  for (const q of it.req) {
+    const qs = P.sphereOf.get(q);
+    if (qs === undefined || qs >= s) { console.log(`  WARN ゲート漏れ: ${it.id}(${it.place}) が ${q} より前(sphere ${s})に取れる`); }
+  }
+}
+// 実装エリアの部屋到達
+const unreached = ROOM_LIST.filter((r) => !P.last.rooms.has(r.id)).map((r) => r.id);
+if (unreached.length) { console.log(`  ERROR 到達できない部屋: ${unreached.join(' ')}`); bad++; }
+else console.log(`  実装済み全${ROOM_LIST.length}部屋に到達可能`);
+// 能力セットごとのソフトロック検査
+const stages: Have[] = [new Set()];
+{ const acc = new Set<string>(); for (const s of P.spheres) { s.forEach((i) => acc.add(i)); stages.push(new Set(acc)); } }
+const seenProblems = new Set<string>();
+// 実装済みエリアのアイテムが全部取れる段階まで検査する（それ以降は能力が増えるだけで、移動の自由度は単調増加）
+const implStage = Math.max(...ITEMS.filter((i) => AREAS[i.area].implemented).map((i) => (P.sphereOf.get(i.id) ?? 0) + 1));
+const checkStages = stages.slice(0, Math.min(stages.length, implStage + 1));
+checkStages.forEach((h, i) => {
+  const ts = Date.now();
+  const doors = new Set<string>();
+  // その段階で開けられる一方通行扉は開けた前提（開ける前の状態は段階0..で検査済み）
+  for (const d of P.doors) doors.add(d);
+  for (const pr of softlocks(h, i === 0 ? new Set() : doors)) if (!seenProblems.has(pr)) { seenProblems.add(pr); console.log(`  ERROR ソフトロック(stage ${i}): ${pr}`); bad++; }
+  if (process.env?.SOLVE_TIMING) console.log(`  (stage ${i} ${Date.now() - ts}ms)`);
+});
+if (!seenProblems.size) console.log(`  ソフトロックなし（${checkStages.length} 段階の能力セットで検査: 実装エリアの全アイテムが取れる段階まで）`);
+// 能力ごとの到達アイテム一覧（初期状態から単独で与えた場合）
+console.log('  単独能力での到達（初期状態 + その能力のみ）:');
+for (const a of ['', 'A01', 'A02', 'A03', 'A04', 'A05', 'A06', 'A07', 'A08', 'A09']) {
+  const h = new Set<string>(a ? [a] : []); if (a && a !== 'A01') h.add('A01');
+  const r = new Explorer(h, new Set()).explore([START]);
+  const items = [...r.items].filter((i) => ITEM_BY_ID[i]).sort();
+  const miss = ROOM_LIST.filter((rr) => !r.rooms.has(rr.id)).map((rr) => rr.id);
+  console.log(`    ${a || '(なし)'}${a && a !== 'A01' ? '+A01' : ''}: 部屋${r.rooms.size} アイテム ${items.join(' ') || '-'}${r.bosses.size ? ' ボス ' + [...r.bosses].join(' ') : ''}${r.stubAreas.size ? ' 未実装エリア入口 ' + [...r.stubAreas].join(' ') : ''}${miss.length && miss.length < 10 ? ' 未到達 ' + miss.join(' ') : ''}`);
+}
+console.log(`solve: ${bad ? 'NG' : 'OK'} (${Date.now() - t0}ms)`);
+if (bad) process.exit(1);
+void BOSS_OF_REWARD;

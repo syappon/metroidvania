@@ -1,0 +1,672 @@
+import { PHYS, SCREEN_TH, SCREEN_TW, TILE, VIEW_H, VIEW_W } from './constants';
+import { Input } from './input';
+import { GameState } from './state';
+import { RoomRT } from './world';
+import { Player } from './player';
+import { Enemy, Proj, isEnemyKind, makeEnemy } from './enemies';
+import { Boss, makeBoss } from './bosses';
+import { ITEM_BY_ID, BOSSES } from './items';
+import { ROOMS, ROOM_LIST, START_ROOM } from './rooms';
+import type { EntityDef, ExitDef, RoomDef, Side } from './rooms/types';
+import { Telemetry } from './telemetry';
+import { writeSave, loadSave } from './save';
+import { overlap, Body } from './physics';
+import { sfx } from './audio';
+
+export type Mode = 'title' | 'play' | 'pause' | 'map' | 'dying' | 'lore';
+
+/** ゲート種別（タイル由来）と必要能力（DESIGN §3.4） */
+export const TILE_GATES: Record<string, { type: string; req: string }> = {
+  x: { type: 'brittle', req: 'A04' }, '|': { type: 'curtain', req: 'A02' }, '~': { type: 'water', req: 'A05' },
+  o: { type: 'pegs', req: 'A06' }, r: { type: 'color', req: 'A07' }, b: { type: 'color', req: 'A07' },
+  w: { type: 'updraft', req: 'A08' }, I: { type: 'slick', req: 'A09' },
+};
+
+export interface GateRT { id: string; type: string; req: string; x: number; y: number; w: number; h: number; char?: string; explicit: boolean; passed: boolean; cells?: Set<number> }
+export interface RtEnt { def: EntityDef; kind: string; x: number; y: number; w: number; h: number; id: string; open?: boolean; taken?: boolean }
+interface Grain { x: number; y: number; vx: number; vy: number; rest: boolean; t: number }
+interface Particle { x: number; y: number; vx: number; vy: number; t: number; life: number; color: string }
+interface ExitRT extends ExitDef { from: number; to2: number }
+
+export class Game {
+  st = new GameState();
+  input: Input;
+  room!: RoomRT;
+  player = new Player(0, 0);
+  enemies: Enemy[] = [];
+  projs: Proj[] = [];
+  grains: Grain[] = [];
+  particles: Particle[] = [];
+  ents: RtEnt[] = [];
+  gates: GateRT[] = [];
+  exits: ExitRT[] = [];
+  boss: Boss | null = null;
+  bossActive = false;
+  bossBannerT = 0;
+  cam = { x: 0, y: 0 };
+  shakeT = 0;
+  mode: Mode = 'title';
+  fadeT = 0;
+  freezeT = 0;
+  toast: { text: string; t: number } | null = null;
+  banner: { title: string; desc: string; t: number; tutorial?: string; tutT: number } | null = null;
+  loreText: string | null = null;
+  tele: Telemetry;
+  speed = 1;
+  passedSession = new Set<string>();
+  mapWarp = false; mapSel = 0;
+  dyingT = 0;
+  idleT = 0;
+  blockedToastRoom = '';
+
+  constructor(input: Input) {
+    this.input = input;
+    this.tele = new Telemetry(() => this.st.playTimeSec);
+  }
+
+  // ---------------------------------------------------------------- 開始・ロード
+  newGame() {
+    this.st = new GameState();
+    this.tele.emit('newGame', {});
+    this.spawnAtSave(START_ROOM);
+    writeSave(this.st);
+    this.mode = 'play';
+  }
+  continueGame(): boolean {
+    const st = loadSave();
+    if (!st) return false;
+    this.st = st;
+    this.tele.emit('continue', { room: st.saveRoom });
+    this.spawnAtSave(st.saveRoom);
+    this.mode = 'play';
+    return true;
+  }
+  spawnAtSave(roomId: string) {
+    const def = ROOMS[roomId] ?? ROOMS[START_ROOM];
+    const save = def.entities.find((e) => e.kind === 'save') ?? def.entities.find((e) => e.kind === 'warp');
+    const tx = save ? save.x : 2, ty = save ? save.y : 13;
+    this.enterRoom(def.id, tx * TILE + 8 - this.player.b.w / 2, (ty + 1) * TILE - this.player.b.h, 'spawn');
+    this.st.hp = this.st.maxHp; this.st.energy = this.st.maxEnergy;
+  }
+
+  // ---------------------------------------------------------------- 部屋
+  enterRoom(id: string, px: number, py: number, how: string) {
+    const def = ROOMS[id];
+    const first = !this.st.visited.has(id);
+    this.room = new RoomRT(def, this.st.brokenWalls);
+    this.room.color = this.st.color;
+    this.enemies = []; this.projs = []; this.grains = []; this.particles = [];
+    this.ents = []; this.boss = null; this.bossActive = false;
+    this.buildExits(def);
+    for (const e of def.entities) this.spawnEntity(def, e);
+    this.buildGates(def);
+    this.player.place(px, py);
+    this.st.visited.add(id);
+    this.tele.emit('roomEnter', { room: id, area: def.area, first, how });
+    if (first) writeSave(this.st);
+    this.snapCamera();
+    this.fadeT = how === 'spawn' ? 0.4 : 0.2;
+  }
+
+  private buildExits(def: RoomDef) {
+    const r = this.room;
+    this.exits = def.exits.map((e) => {
+      let from = e.at, to2 = e.at;
+      const edge = (i: number) => {
+        if (e.side === 'L') return r.raw(0, i); if (e.side === 'R') return r.raw(r.tw - 1, i);
+        if (e.side === 'U') return r.raw(i, 0); return r.raw(i, r.th - 1);
+      };
+      const max = e.side === 'L' || e.side === 'R' ? r.th : r.tw;
+      const open = (c: string) => !'#Ixh'.includes(c);
+      while (to2 + 1 < max && open(edge(to2 + 1))) to2++;
+      return { ...e, from, to2 };
+    });
+  }
+
+  private spawnEntity(def: RoomDef, e: EntityDef) {
+    const p = e.props ?? {};
+    const area = def.area;
+    if (isEnemyKind(e.kind)) { this.enemies.push(makeEnemy(e.kind, e.x, e.y, area, p)); return; }
+    const base: RtEnt = { def: e, kind: e.kind, x: e.x * TILE, y: e.y * TILE, w: TILE, h: TILE, id: `${def.id}:${e.x},${e.y}` };
+    switch (e.kind) {
+      case 'item':
+        if (this.st.has(p.id)) return;
+        base.id = p.id; this.ents.push(base); return;
+      case 'save': case 'warp': case 'lore': case 'gate':
+        if (e.kind === 'gate') { base.w = (p.w ?? 1) * TILE; base.h = (p.h ?? 1) * TILE; }
+        this.ents.push(base); return;
+      case 'shortcut':
+        base.id = p.id; base.w = (p.w ?? 1) * TILE; base.h = (p.h ?? 1) * TILE; base.open = this.st.shortcuts.has(p.id);
+        this.ents.push(base); return;
+      case 'door': {
+        base.id = p.id; base.h = (p.h ?? 3) * TILE; base.open = this.st.shortcuts.has(p.id);
+        this.ents.push(base);
+        if (!base.open) this.setDoorCells(base, true);
+        return;
+      }
+      case 'grains': {
+        const key = `${def.id}:grains${e.x},${e.y}`;
+        if (this.st.shortcuts.has(key)) return;
+        const n = p.n ?? 5;
+        for (let i = 0; i < n; i++) this.grains.push({ x: base.x + 8 + (i - n / 2) * 3, y: base.y + 8, vx: 0, vy: 0, rest: false, t: 0 });
+        return;
+      }
+      case 'boss': {
+        if (this.st.bosses.has(p.id)) {
+          const reward = BOSSES[p.id]?.reward;
+          if (reward && !this.st.has(reward)) this.ents.push({ ...base, kind: 'item', id: reward });
+          return;
+        }
+        const b = makeBoss(p.id, e.x, e.y, area, p);
+        if (b) { this.boss = b; this.enemies.push(b); }
+        return;
+      }
+    }
+  }
+
+  private setDoorCells(d: RtEnt, solid: boolean) {
+    const tx = Math.floor(d.x / TILE), ty = Math.floor(d.y / TILE);
+    for (let i = 0; i < d.h / TILE; i++) {
+      const k = (ty + i) * this.room.tw + tx;
+      if (solid) this.room.override.add(k); else this.room.override.delete(k);
+    }
+  }
+
+  private buildGates(def: RoomDef) {
+    this.gates = [];
+    const r = this.room; const seen = new Set<number>();
+    for (let ty = 0; ty < r.th; ty++) for (let tx = 0; tx < r.tw; tx++) {
+      const c = r.tiles[ty][tx]; const tg = TILE_GATES[c];
+      if (!tg || seen.has(ty * r.tw + tx)) continue;
+      const comp = r.component(tx, ty, c);
+      let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1; const cells = new Set<number>();
+      for (const [x, y] of comp) { seen.add(y * r.tw + x); cells.add(y * r.tw + x); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      this.gates.push({ id: `${def.id}:${c}${x0},${y0}`, type: tg.type, req: tg.req, char: c, x: x0 * TILE, y: y0 * TILE, w: (x1 - x0 + 1) * TILE, h: (y1 - y0 + 1) * TILE, explicit: false, passed: false, cells });
+    }
+    for (const e of this.ents) {
+      if (e.kind === 'gate') {
+        const p = e.def.props ?? {};
+        this.gates.push({ id: e.id, type: p.type ?? 'gate', req: p.req ?? '', x: e.x, y: e.y, w: e.w, h: e.h, explicit: true, passed: false });
+      } else if (e.kind === 'door' && e.def.props?.key) {
+        this.gates.push({ id: `${def.id}:door:${e.id}`, type: 'lock', req: e.def.props.key, x: e.x, y: e.y, w: e.w, h: e.h, explicit: false, passed: !!e.open });
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- 更新
+  step(dt: number) {
+    const inp = this.input;
+    if (this.toast) { this.toast.t -= dt; if (this.toast.t <= 0) this.toast = null; }
+    if (this.mode === 'lore') {
+      if (inp.pressed('up') || inp.pressed('jump') || inp.pressed('attack') || inp.pressed('pause')) { this.loreText = null; this.mode = 'play'; inp.clearAll(); }
+      return;
+    }
+    if (this.mode === 'dying') {
+      this.dyingT -= dt;
+      this.player.anim += dt;
+      if (this.dyingT <= 0) this.respawn();
+      return;
+    }
+    if (this.mode !== 'play') return;
+    if (inp.pressed('pause')) { this.mode = 'pause'; sfx('select'); return; }
+    if (inp.pressed('map')) { this.openMap(false); return; }
+
+    this.st.playTimeSec += dt;
+    if (this.freezeT > 0) { this.freezeT -= dt; return; }
+    if (this.fadeT > 0) { this.fadeT -= dt; if (this.fadeT > 0.1) return; }
+    if (this.banner) {
+      this.banner.t += dt;
+      if (this.banner.t > 3.2 && (!this.banner.tutorial || this.banner.t > 4.0)) this.banner = null;
+    }
+    if (this.bossBannerT > 0) this.bossBannerT -= dt;
+    this.shakeT -= dt;
+
+    const p = this.player;
+    p.update(this, dt);
+    if (this.mode !== 'play') return;
+    this.checkTransition();
+    if (this.mode !== 'play') return;
+
+    // 攻撃判定
+    this.resolveAttack();
+    // 敵
+    for (const e of this.enemies) if (!e.dead) e.tick(this, dt);
+    for (const e of this.enemies) {
+      if (e.dead || !e.tangible(this)) continue;
+      if (e.isBoss && (e as Boss).introT > 0) continue;
+      if (overlap(e.b.x + 1, e.b.y + 1, e.b.w - 2, e.b.h - 2, p.b.x, p.b.y, p.b.w, p.b.h)) this.damagePlayer(e.contact, e.kind, e.cx);
+    }
+    this.enemies = this.enemies.filter((e) => !e.dead);
+    // 弾
+    for (const pr of this.projs) {
+      pr.update(this, dt);
+      if (pr.dead) continue;
+      if (pr.hostile) {
+        if (overlap(pr.x - pr.r, pr.y - pr.r, pr.r * 2, pr.r * 2, p.b.x, p.b.y, p.b.w, p.b.h)) { pr.dead = true; this.damagePlayer(pr.dmg, 'proj', pr.x); }
+      } else {
+        for (const e of this.enemies) {
+          if (e.dead || !e.tangible(this)) continue;
+          if (overlap(pr.x - pr.r, pr.y - pr.r, pr.r * 2, pr.r * 2, e.b.x, e.b.y, e.b.w, e.b.h)) {
+            pr.dead = true; if (e.hit(this, this.st.atk + 1, pr.x, false)) { sfx('hit'); this.gainEnergy(this.st.hitEnergy); } break;
+          }
+        }
+      }
+    }
+    this.projs = this.projs.filter((x) => !x.dead);
+    this.updateGrains(dt);
+    this.updateParticles(dt);
+    this.updateEntities();
+    this.updateBoss();
+    this.updateSeen();
+    this.updateCamera(dt);
+  }
+
+  private resolveAttack() {
+    const p = this.player, box = p.attackBox(this);
+    if (!box) return;
+    const st = this.st;
+    const dmg = st.atk * (box.down && st.has('W05') ? 2 : 1);
+    for (const e of this.enemies) {
+      if (e.dead || p.attackHits.has(e) || !e.tangible(this)) continue;
+      if (e.isBoss && (e as Boss).introT > 0) continue;
+      if (!overlap(box.x, box.y, box.w, box.h, e.b.x, e.b.y, e.b.w, e.b.h)) continue;
+      p.attackHits.add(e);
+      if (e.hit(this, dmg, p.cx, box.down)) { sfx('hit'); this.gainEnergy(st.hitEnergy); this.burst(e.cx, e.cy, '#fff8e0', 4); }
+      if (box.down) p.pogo(this);
+    }
+    if (box.down && this.room.overlapsChar(box.x, box.y, box.w, box.h, '^')) p.pogo(this);
+    // 隠し壁
+    const r = this.room;
+    const x0 = Math.floor(box.x / TILE), x1 = Math.floor((box.x + box.w - 0.01) / TILE);
+    const y0 = Math.floor(box.y / TILE), y1 = Math.floor((box.y + box.h - 0.01) / TILE);
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+      if (r.raw(tx, ty) !== 'h') continue;
+      const comp = r.component(tx, ty, 'h');
+      for (const [cx, cy] of comp) { r.set(cx, cy, '.'); st.brokenWalls.add(`${r.def.id}:${cx},${cy}`); this.burst(cx * TILE + 8, cy * TILE + 8, '#d8c8a0', 6); }
+      this.tele.emit('hiddenWallBreak', { room: r.def.id, x: tx, y: ty, tiles: comp.length });
+      sfx('break'); writeSave(st);
+    }
+  }
+
+  private checkTransition() {
+    const p = this.player, r = this.room;
+    const cx = p.cx, cy = p.cy;
+    let side: Side | null = null;
+    if (cx < 0) side = 'L'; else if (cx > r.pw) side = 'R'; else if (cy < 0) side = 'U'; else if (cy > r.ph) side = 'D';
+    if (!side) return;
+    const coord = side === 'L' || side === 'R' ? Math.floor(cy / TILE) : Math.floor(cx / TILE);
+    const cands = this.exits.filter((e) => e.side === side);
+    let ex = cands.find((e) => coord >= e.from && coord <= e.to2);
+    if (!ex && cands.length) ex = cands.reduce((a, b) => (Math.abs(a.from - coord) < Math.abs(b.from - coord) ? a : b));
+    const target = ex ? ROOMS[ex.to] : undefined;
+    if (!ex || !target) {
+      // 未実装エリアへの出口: 通れない
+      const b = p.b;
+      if (side === 'L') b.x = -b.w / 2 + 1; if (side === 'R') b.x = r.pw - b.w / 2 - 1;
+      if (side === 'U') { b.y = -b.h / 2 + 1; b.vy = 0; } if (side === 'D') { b.y = r.ph - b.h / 2 - 1; b.vy = 0; }
+      b.vx = 0;
+      if (!this.toast) this.showToast('この先の布地はまだ織られていない（未実装エリア）', 2);
+      if (this.blockedToastRoom !== r.def.id && ex) { this.blockedToastRoom = r.def.id; this.tele.emit('blockedExit', { room: r.def.id, to: ex.to }); }
+      return;
+    }
+    const gx = r.def.gx * SCREEN_TW * TILE + p.b.x, gy = r.def.gy * SCREEN_TH * TILE + p.b.y;
+    const nx = gx - target.gx * SCREEN_TW * TILE, ny = gy - target.gy * SCREEN_TH * TILE;
+    // 部屋はグリッド上に置かれ、出口の at/toAt はグローバル座標で一致する（tools/validate で検証）ので座標変換のみ
+    void SCREEN_TH;
+    const vx = p.b.vx, vy = p.b.vy;
+    const keep = { dashT: p.dashT, dashDir: p.dashDir, canDouble: p.canDouble, airDashLeft: p.airDashLeft, glide: p.glide, combo: p.combo, airborne: p.airborne, inv: p.inv, slam: p.slam };
+    this.checkShortcutOnExit(ex);
+    this.enterRoom(target.id, nx, ny, side);
+    p.b.vx = vx; p.b.vy = vy;
+    Object.assign(p, keep);
+    if (side === 'U') p.b.vy = Math.min(vy, -PHYS.upExitBoost);
+  }
+  private checkShortcutOnExit(_ex: ExitRT) { /* 落下穴ショートカットは shortcut エンティティとの重なりで判定 */ }
+
+  private updateEntities() {
+    const p = this.player, st = this.st, inp = this.input;
+    for (const e of this.ents) {
+      if (e.kind === 'item' && !e.taken) {
+        if (overlap(e.x + 2, e.y + 2, 12, 12, p.b.x, p.b.y, p.b.w, p.b.h)) { e.taken = true; this.collectItem(e.id, false); }
+      } else if (e.kind === 'door' && !e.open) {
+        if (!overlap(e.x - 3, e.y, e.w + 6, e.h, p.b.x, p.b.y, p.b.w, p.b.h)) continue;
+        const pr = e.def.props ?? {};
+        if (pr.key) {
+          if (st.has(pr.key)) { this.openDoor(e); this.passGate(this.gates.find((g) => g.id === `${this.room.def.id}:door:${e.id}`)); }
+          else if (!this.toast) this.showToast(`錠がかかっている（${ITEM_BY_ID[pr.key]?.name ?? pr.key}が必要）`, 1.5);
+        } else if (pr.oneWay) {
+          const fromRight = p.cx > e.x + e.w / 2;
+          if ((pr.oneWay === 'R') === fromRight) this.openDoor(e);
+          else if (!this.toast) this.showToast('こちら側からは開かない', 1.2);
+        }
+      } else if (e.kind === 'shortcut' && !e.open) {
+        if (overlap(e.x, e.y, e.w, e.h, p.b.x, p.b.y, p.b.w, p.b.h)) {
+          e.open = true; st.shortcuts.add(e.id);
+          this.tele.emit('shortcutOpen', { id: e.id, room: this.room.def.id, kind: 'drop' }); writeSave(st);
+        }
+      }
+    }
+    // 明示ゲート通過
+    for (const g of this.gates) {
+      if (g.explicit && !g.passed && overlap(g.x, g.y, g.w, g.h, p.b.x, p.b.y, p.b.w, p.b.h)) this.passGate(g);
+    }
+    // 調べる（↑）
+    if (inp.pressed('up') && p.b.onGround) {
+      let best: RtEnt | null = null; let bd = 1e9;
+      for (const e of this.ents) {
+        if (e.kind !== 'save' && e.kind !== 'warp' && e.kind !== 'lore') continue;
+        const dx = Math.abs(p.cx - (e.x + 8)), dy = Math.abs(p.feet - (e.y + 16));
+        if (dx < 20 && dy < 20 && dx < bd) { bd = dx; best = e; }
+      }
+      if (best) this.interact(best);
+    }
+    // 糸粒
+    for (const gr of this.grains) {
+      const mag = st.has('P02') ? PHYS.magnetRadius : 0;
+      const dx = p.cx - gr.x, dy = p.cy - gr.y, d = Math.hypot(dx, dy);
+      if (mag > 0 && d < mag && d > 1) { gr.x += dx / d * 200 / 60; gr.y += dy / d * 200 / 60; gr.rest = false; }
+      if (Math.abs(dx) < 10 && Math.abs(dy) < 16) { gr.t = -1; this.gainEnergy(PHYS.grainEnergy); sfx('grain'); }
+    }
+    const before = this.grains.length;
+    this.grains = this.grains.filter((g) => g.t >= 0);
+    if (before && !this.grains.length) {
+      for (const e of this.room.def.entities) if (e.kind === 'grains') st.shortcuts.add(`${this.room.def.id}:grains${e.x},${e.y}`);
+    }
+  }
+
+  private openDoor(e: RtEnt) {
+    e.open = true; this.setDoorCells(e, false);
+    this.st.shortcuts.add(e.id); sfx('door');
+    const pr = e.def.props ?? {};
+    this.tele.emit('shortcutOpen', { id: e.id, room: this.room.def.id, kind: pr.key ? 'lock' : 'oneWay' });
+    writeSave(this.st);
+  }
+
+  interact(e: RtEnt) {
+    const st = this.st;
+    if (e.kind === 'save') {
+      st.hp = st.maxHp; st.energy = st.maxEnergy; st.saveRoom = this.room.def.id; st.spawn = 'save';
+      writeSave(st); sfx('save');
+      this.tele.emit('save', { room: this.room.def.id });
+      this.showToast('糸を巻き直した（セーブ）', 1.5);
+      this.saveSpinT = 0.5;
+    } else if (e.kind === 'warp') {
+      const area = this.room.def.area;
+      if (!st.warps.has(area)) { st.warps.add(area); writeSave(st); this.showToast('渡し機を結んだ', 1.5); sfx('save'); this.tele.emit('warpActivate', { area, room: this.room.def.id }); }
+      this.openMap(true);
+    } else if (e.kind === 'lore') {
+      this.loreText = e.def.props?.text ?? '';
+      this.mode = 'lore';
+      this.tele.emit('loreRead', { room: this.room.def.id, id: e.id });
+    }
+  }
+  saveSpinT = 0;
+
+  openMap(warp: boolean) {
+    this.mode = 'map';
+    this.mapWarp = warp || this.st.has('P09');
+    const list = this.warpList();
+    this.mapSel = Math.max(0, list.findIndex((w) => w.area === this.room.def.area));
+    this.input.clearAll();
+  }
+  warpList(): { area: string; room: string; x: number; y: number }[] {
+    const out: { area: string; room: string; x: number; y: number }[] = [];
+    for (const r of ROOM_LIST) for (const e of r.entities) if (e.kind === 'warp' && this.st.warps.has(r.area)) out.push({ area: r.area, room: r.id, x: e.x, y: e.y });
+    return out;
+  }
+  warpTo(room: string, tx: number, ty: number) {
+    this.enterRoom(room, tx * TILE + 8 - this.player.b.w / 2, (ty + 1) * TILE - this.player.b.h, 'warp');
+    this.tele.emit('warp', { room });
+    this.mode = 'play';
+  }
+
+  collectItem(id: string, debug: boolean) {
+    const it = ITEM_BY_ID[id];
+    if (!it || this.st.items.has(id)) return;
+    const st = this.st;
+    st.items.add(id);
+    if (it.kind === 'hp') st.hp = Math.min(st.maxHp, st.hp + 1);
+    if (it.kind === 'energy') st.energy = Math.min(st.maxEnergy, st.energy + 10);
+    this.tele.emit('itemGet', { item: id, kind: it.kind, room: this.room?.def.id ?? null, debug });
+    writeSave(st);
+    if (debug) return;
+    sfx(it.kind === 'major' ? 'major' : it.kind === 'hp' ? 'hp' : 'item');
+    this.freezeT = 0.8;
+    this.banner = { title: it.name, desc: it.desc, t: 0, tutorial: it.tutorial, tutT: 0 };
+    this.burst(this.player.cx, this.player.cy, '#ffe080', 16);
+  }
+
+  private updateBoss() {
+    const b = this.boss; if (!b) return;
+    const p = this.player, r = this.room;
+    if (!this.bossActive && !b.dead) {
+      if (p.cx > 4 * TILE && p.cx < r.pw - 4 * TILE && p.b.onGround) {
+        this.bossActive = true; b.introT = 0.8; this.bossBannerT = 1.6;
+        for (let ty = 0; ty < r.th; ty++) { r.override.add(ty * r.tw); r.override.add(ty * r.tw + r.tw - 1); }
+        this.tele.emit('bossStart', { boss: b.bossId, room: r.def.id }); sfx('boss');
+      }
+    }
+  }
+  bossDefeated(b: Boss) {
+    const st = this.st, r = this.room;
+    st.bosses.add(b.bossId);
+    this.bossActive = false;
+    for (let ty = 0; ty < r.th; ty++) { r.override.delete(ty * r.tw); r.override.delete(ty * r.tw + r.tw - 1); }
+    // 扉セルを戻す
+    for (const e of this.ents) if (e.kind === 'door' && !e.open) this.setDoorCells(e, true);
+    this.tele.emit('bossKill', { boss: b.bossId, room: r.def.id });
+    this.shake(0.6); sfx('major'); this.burst(b.cx, b.cy, '#ffffff', 40);
+    const reward = BOSSES[b.bossId]?.reward;
+    if (reward && !st.has(reward)) {
+      const tx = Math.floor(b.cx / TILE);
+      let ty = Math.floor(b.cy / TILE);
+      while (ty < r.th - 1 && !r.solidAt(tx, ty + 1)) ty++;
+      ty = Math.min(ty, 11);
+      this.ents.push({ def: { kind: 'item', x: tx, y: ty, props: { id: reward } }, kind: 'item', x: tx * TILE, y: ty * TILE, w: TILE, h: TILE, id: reward });
+    }
+    for (const e of this.enemies) if (!e.isBoss) e.dead = true;
+    writeSave(st);
+    this.showToast(`結び目「${b.name}」を縫い留めた`, 3);
+  }
+
+  private updateSeen() {
+    const c = this.cam, st = this.st;
+    for (const e of this.ents) {
+      if (e.kind === 'item' && !e.taken && !st.seenItems.has(e.id) && overlap(c.x, c.y, VIEW_W, VIEW_H, e.x, e.y, 16, 16)) {
+        st.seenItems.add(e.id); this.tele.emit('itemSeen', { item: e.id, room: this.room.def.id });
+      }
+    }
+    for (const g of this.gates) {
+      if (st.seenGates.has(g.id)) continue;
+      if (overlap(c.x, c.y, VIEW_W, VIEW_H, g.x, g.y, g.w, g.h)) {
+        st.seenGates.add(g.id);
+        this.tele.emit('gateSeen', { gate: g.id, gateType: g.type, req: g.req, room: this.room.def.id, hasReq: g.req ? st.has(g.req) : true });
+      }
+    }
+  }
+  passGate(g: GateRT | undefined) {
+    if (!g || g.passed) return;
+    g.passed = true;
+    if (this.passedSession.has(g.id)) return;
+    this.passedSession.add(g.id);
+    this.tele.emit('gatePassed', { gate: g.id, gateType: g.type, req: g.req, room: this.room.def.id });
+  }
+  tilePass(c: string, tx: number, ty: number) {
+    const k = ty * this.room.tw + tx;
+    for (const g of this.gates) if (g.char === c && g.cells?.has(k)) this.passGate(g);
+  }
+  tilePassRect(c: string, x: number, y: number, w: number, h: number) {
+    const r = this.room;
+    const x0 = Math.floor(x / TILE), x1 = Math.floor((x + w - 0.01) / TILE), y0 = Math.floor(y / TILE), y1 = Math.floor((y + h - 0.01) / TILE);
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (r.raw(tx, ty) === c) { this.tilePass(c, tx, ty); return; }
+  }
+
+  // ---------------------------------------------------------------- 能力ヘルパー
+  findPeg(cx: number, cy: number, facing: number): { x: number; y: number; tx: number; ty: number } | null {
+    const r = this.room; const R = PHYS.hookRange;
+    const dirx = facing * Math.SQRT1_2, diry = -Math.SQRT1_2; const cosMax = Math.cos(PHYS.hookFanHalf * Math.PI / 180);
+    let best: { x: number; y: number; tx: number; ty: number } | null = null; let bd = 1e9;
+    const tx0 = Math.floor((cx - R) / TILE), tx1 = Math.floor((cx + R) / TILE), ty0 = Math.floor((cy - R) / TILE), ty1 = Math.floor((cy + R) / TILE);
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+      if (r.raw(tx, ty) !== 'o') continue;
+      const px = tx * TILE + 8, py = ty * TILE + 8; const dx = px - cx, dy = py - cy; const d = Math.hypot(dx, dy);
+      if (d > R || d < 1) continue;
+      if ((dx * dirx + dy * diry) / d < cosMax) continue;
+      if (d < bd) { bd = d; best = { x: px, y: py, tx, ty }; }
+    }
+    return best;
+  }
+  toggleColor() {
+    const st = this.st, r = this.room, b = this.player.b;
+    const next = st.color === 'r' ? 'b' : 'r';
+    const prev = r.color; r.color = next;
+    if (r.rectSolid(b.x, b.y, b.w, b.h)) { r.color = prev; sfx('deny'); return; }
+    st.color = next; sfx('dye');
+    this.player.use(this, 'A07');
+    for (const g of this.gates) if (g.type === 'color' && overlap(g.x - 48, g.y - 48, g.w + 96, g.h + 96, b.x, b.y, b.w, b.h)) this.passGate(g);
+  }
+  onPlatform(b: Body): boolean {
+    const ty = Math.round((b.y + b.h) / TILE);
+    for (let tx = Math.floor(b.x / TILE); tx <= Math.floor((b.x + b.w - 0.01) / TILE); tx++) if (this.room.platformAt(tx, ty)) return true;
+    return false;
+  }
+  slamBreak(b: Body): boolean {
+    const r = this.room; const ty = Math.round((b.y + b.h) / TILE); let broke = false;
+    for (let tx = Math.floor(b.x / TILE); tx <= Math.floor((b.x + b.w - 0.01) / TILE); tx++) {
+      if (r.raw(tx, ty) !== 'x') continue;
+      this.tilePass('x', tx, ty);
+      for (const [cx, cy] of r.component(tx, ty, 'x')) { r.set(cx, cy, '.'); this.st.brokenWalls.add(`${r.def.id}:${cx},${cy}`); this.burst(cx * TILE + 8, cy * TILE + 8, '#c0b090', 6); }
+      broke = true;
+    }
+    if (broke) { sfx('break'); this.shake(0.2); writeSave(this.st); }
+    return broke;
+  }
+  slamImpact(x: number, y: number) {
+    sfx('slam'); this.shake(0.25); this.burst(x, y, '#e0d0b0', 12);
+    for (const e of this.enemies) {
+      if (e.dead || !e.tangible(this)) continue;
+      const dx = Math.max(0, Math.abs(e.cx - x) - e.b.w / 2), dy = Math.max(0, Math.abs(e.cy - y) - e.b.h / 2);
+      if (Math.hypot(dx, dy) <= PHYS.slamRadius) e.hit(this, PHYS.slamDamage, x, true);
+    }
+  }
+  spawnNeedle(x: number, y: number, dir: number) {
+    this.projs.push(new Proj(x, y, dir * PHYS.throwSpeed, 0, 3, this.st.atk + 1, false, PHYS.throwRange / PHYS.throwSpeed, 0, '#e8f0ff'));
+    this.player.use(this, 'W03');
+  }
+  gainEnergy(n: number) { this.st.energy = Math.min(this.st.maxEnergy, this.st.energy + n); }
+
+  // ---------------------------------------------------------------- ダメージ・死亡
+  damagePlayer(dmg: number, src: string, fromX?: number) {
+    const p = this.player, st = this.st;
+    if (this.mode !== 'play' || p.dead) return;
+    if (src !== 'water' && src !== 'spike' && p.inv > 0) return;
+    st.hp -= dmg;
+    this.tele.emit('hurt', { src, dmg, room: this.room.def.id, hp: st.hp });
+    if (src !== 'water') {
+      p.inv = st.iframes; p.hurtLock = 0.2;
+      p.dashT = 0; p.hook = null; p.slam = false; p.healT = 0; p.cling = 0; p.glide = false;
+      if (fromX !== undefined) { p.b.vx = (p.cx < fromX ? -1 : 1) * PHYS.knockVx; p.b.vy = -PHYS.knockVy; }
+    }
+    sfx('hurt'); this.shake(0.15);
+    if (st.hp <= 0) this.die(src);
+  }
+  spikeHit() {
+    const p = this.player, st = this.st;
+    if (!st.has('P04')) {
+      if (p.inv <= 0) this.damagePlayer(1, 'spike');
+      else this.tele.emit('hurt', { src: 'spike', dmg: 0, room: this.room.def.id, hp: st.hp });
+    }
+    if (this.mode !== 'play') return;
+    p.place(p.lastSafe.x, p.lastSafe.y);
+    p.inv = Math.max(p.inv, st.iframes);
+    this.fadeT = 0.2;
+  }
+  die(src: string) {
+    const p = this.player;
+    p.dead = true; this.mode = 'dying'; this.dyingT = 0.6;
+    this.st.deaths++;
+    this.tele.emit('death', { room: this.room.def.id, src, x: Math.round(p.cx), y: Math.round(p.feet) });
+    sfx('death');
+    writeSave(this.st);
+  }
+  respawn() {
+    const p = this.player; p.dead = false; p.inv = 0;
+    this.spawnAtSave(this.st.saveRoom);
+    this.mode = 'play';
+    this.tele.emit('respawn', { room: this.room.def.id });
+  }
+
+  // ---------------------------------------------------------------- 演出
+  showToast(text: string, t: number) { this.toast = { text, t }; }
+  shake(t: number) { this.shakeT = Math.max(this.shakeT, t); }
+  clank(x: number, y: number) { sfx('deny'); this.burst(x, y, '#ffffa0', 4); }
+  burst(x: number, y: number, color: string, n: number) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, s = 30 + Math.random() * 90;
+      this.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 30, t: 0, life: 0.3 + Math.random() * 0.4, color });
+    }
+  }
+  spawnGrain(x: number, y: number) {
+    this.grains.push({ x, y, vx: (Math.random() - 0.5) * 120, vy: -120 - Math.random() * 80, rest: false, t: 0 });
+  }
+  private updateGrains(dt: number) {
+    const r = this.room;
+    for (const g of this.grains) {
+      g.t += dt;
+      if (g.rest) continue;
+      g.vy = Math.min(g.vy + 900 * dt, 300);
+      const nx = g.x + g.vx * dt, ny = g.y + g.vy * dt;
+      if (r.solidAt(Math.floor(nx / TILE), Math.floor(g.y / TILE))) g.vx = 0; else g.x = nx;
+      if (r.solidAt(Math.floor(g.x / TILE), Math.floor((ny + 2) / TILE)) || r.platformAt(Math.floor(g.x / TILE), Math.floor((ny + 2) / TILE))) {
+        g.vy = 0; g.vx = 0; g.rest = true; g.y = Math.floor((ny + 2) / TILE) * TILE - 2;
+      } else g.y = ny;
+    }
+  }
+  private updateParticles(dt: number) {
+    for (const p of this.particles) { p.t += dt; p.vy += 300 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+    this.particles = this.particles.filter((p) => p.t < p.life);
+    if (this.saveSpinT > 0) this.saveSpinT -= dt;
+  }
+  snapCamera() { this.updateCamera(1); }
+  private updateCamera(dt: number) {
+    const p = this.player, r = this.room;
+    const tx = Math.max(0, Math.min(r.pw - VIEW_W, p.cx - VIEW_W / 2));
+    const ty = Math.max(0, Math.min(r.ph - VIEW_H, p.cy - VIEW_H / 2 - 16));
+    const k = dt >= 1 ? 1 : Math.min(1, dt * 12);
+    this.cam.x += (tx - this.cam.x) * k; this.cam.y += (ty - this.cam.y) * k;
+    if (Math.abs(tx - this.cam.x) < 0.3) this.cam.x = tx;
+    if (Math.abs(ty - this.cam.y) < 0.3) this.cam.y = ty;
+  }
+
+  // ---------------------------------------------------------------- デバッグ
+  debugWarp(roomId: string, tx?: number, ty?: number) {
+    const def = ROOMS[roomId]; if (!def) return false;
+    let x = tx, y = ty;
+    if (x === undefined || y === undefined) {
+      const sp = def.entities.find((e) => e.kind === 'save' || e.kind === 'warp');
+      if (sp) { x = sp.x; y = sp.y; }
+      else {
+        const pos = findStand(def);
+        x = pos[0]; y = pos[1];
+      }
+    }
+    this.enterRoom(roomId, x * TILE + 8 - this.player.b.w / 2, (y + 1) * TILE - this.player.b.h, 'debug');
+    if (this.mode === 'title' || this.mode === 'dying') this.mode = 'play';
+    this.player.dead = false;
+    return true;
+  }
+}
+
+/** 立てる場所を探す（デバッグワープ用）: 出口の内側優先 */
+export function findStand(def: RoomDef): [number, number] {
+  const tw = def.w * 30, th = def.h * 17;
+  const free = (x: number, y: number) => x >= 0 && y >= 0 && x < tw && y < th && !'#Ixhrb|^~'.includes(def.tiles[y][x]);
+  const support = (x: number, y: number) => y + 1 < th && '#Ix=hr'.includes(def.tiles[y + 1][x]);
+  const cands: [number, number][] = [];
+  for (const e of def.exits) {
+    if (e.side === 'L') cands.push([1, e.at + 3]); if (e.side === 'R') cands.push([tw - 2, e.at + 3]);
+  }
+  for (const [x, y] of cands) if (free(x, y) && free(x, y - 1) && support(x, y)) return [x, y];
+  for (let y = th - 2; y > 0; y--) for (let x = 1; x < tw - 1; x++) if (free(x, y) && free(x, y - 1) && support(x, y)) return [x, y];
+  return [2, 2];
+}

@@ -1,0 +1,64 @@
+// DESIGN §10.4 WebAudio 合成音のみ
+let ctx: AudioContext | null = null;
+let master: GainNode | null = null;
+export let soundOn = true;
+export function setSound(on: boolean) { soundOn = on; if (master) master.gain.value = on ? 0.3 : 0; }
+
+export function initAudio() {
+  if (ctx) return;
+  try {
+    const AC = (window as any).AudioContext || (window as any).webkitAudioContext;
+    if (!AC) return;
+    ctx = new AC() as AudioContext;
+    master = ctx.createGain();
+    master.gain.value = soundOn ? 0.3 : 0;
+    master.connect(ctx.destination);
+  } catch { ctx = null; }
+}
+
+function tone(type: OscillatorType, f0: number, f1: number, dur: number, vol = 0.5, delay = 0) {
+  if (!ctx || !master) return;
+  const t = ctx.currentTime + delay;
+  const o = ctx.createOscillator(); const g = ctx.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+}
+function noise(dur: number, vol = 0.4, hp = 800) {
+  if (!ctx || !master) return;
+  const n = Math.floor(ctx.sampleRate * dur);
+  const buf = ctx.createBuffer(1, n, ctx.sampleRate); const d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const s = ctx.createBufferSource(); s.buffer = buf;
+  const f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = hp;
+  const g = ctx.createGain(); g.gain.value = vol;
+  s.connect(f); f.connect(g); g.connect(master); s.start();
+}
+
+export type Sfx = 'jump' | 'attack' | 'hurt' | 'major' | 'hp' | 'item' | 'save' | 'dash' | 'hit' | 'break' | 'slam' | 'death' | 'select' | 'deny' | 'boss' | 'heal' | 'door' | 'hook' | 'dye' | 'grain';
+export function sfx(name: Sfx) {
+  if (!ctx || !soundOn) return;
+  switch (name) {
+    case 'jump': tone('square', 220, 440, 0.08, 0.25); break;
+    case 'attack': noise(0.05, 0.3, 2000); break;
+    case 'hurt': tone('sawtooth', 400, 80, 0.25, 0.4); break;
+    case 'major': [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, 0.25, 0.4, i * 0.1)); break;
+    case 'hp': tone('triangle', 440, 440, 0.15, 0.4); tone('triangle', 660, 660, 0.25, 0.4, 0.12); break;
+    case 'item': tone('sine', 1320, 1320, 0.4, 0.4); break;
+    case 'save': tone('triangle', 330, 660, 0.5, 0.3); break;
+    case 'dash': noise(0.12, 0.25, 400); break;
+    case 'hit': tone('square', 180, 90, 0.06, 0.3); break;
+    case 'break': noise(0.2, 0.5, 200); break;
+    case 'slam': noise(0.3, 0.6, 60); tone('sine', 120, 40, 0.3, 0.5); break;
+    case 'death': tone('sawtooth', 300, 40, 0.6, 0.4); break;
+    case 'select': tone('square', 660, 660, 0.04, 0.2); break;
+    case 'deny': tone('square', 140, 120, 0.1, 0.25); break;
+    case 'boss': tone('sawtooth', 110, 55, 0.8, 0.4); break;
+    case 'heal': tone('sine', 500, 900, 0.3, 0.3); break;
+    case 'door': tone('square', 200, 300, 0.15, 0.25); break;
+    case 'hook': tone('square', 900, 300, 0.1, 0.2); break;
+    case 'dye': tone('triangle', 300, 600, 0.12, 0.3); break;
+    case 'grain': tone('sine', 1500, 1800, 0.05, 0.15); break;
+  }
+}

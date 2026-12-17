@@ -1,0 +1,15 @@
+{
+  "name": "tsumugi-metroidvania",
+  "version": "0.1.0",
+  "private": true,
+  "description": "綻び織りのツムギ — single-HTML Canvas metroidvania",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "validate": "node tools/run.mjs validate && node tools/run.mjs solve"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
