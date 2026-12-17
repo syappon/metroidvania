@@ -61,6 +61,7 @@ export const ROOMS_A4: RoomDef[] = [
       { side: 'U', at: 44, to: 'A4_08', toAt: 14 },
     ],
     entities: [
+      {kind: "gate", x: 44, y: 2, props: {req: "A03", type: "shaft", w: 3, h: 3}},
       {kind: "grains", x: 25, y: 14, props: {n: 8}},
       {kind: "E5", x: 22, y: 13},
       {kind: "E7", x: 12, y: 11},
