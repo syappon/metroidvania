@@ -229,6 +229,50 @@ export const shaftReport: string[] = [];
   }
 }
 
+// --- 同型部屋の検出（DESIGN「同型部屋の繰り返しを避け、各部屋に発見要素」/ PT R2 §2 H2）
+// 同じ画面数（w×h）の部屋どうしで、内側（縁の壁 上下2行・左右1列を除く。床の行は壁でない所だけ）の「空でないタイル」の Jaccard 係数を求める。
+// 内側が空っぽの部屋どうしは 100%（箱部屋の繰り返し）とみなす。
+// タイルは 固体(# I h x)・足場(=)・棘(^)・水(~)・その他ギミック(| o r b w) に分類し、同じ分類のときだけ一致とする。左右反転も比べて大きい方。
+// 70% 以上を WARN。
+export const SIMILAR_THRESHOLD = 0.7;
+export const similarPairs: string[] = [];
+{
+  const cat = (c: string) => '#Ihx'.includes(c) ? 1 : c === '=' ? 2 : c === '^' ? 3 : c === '~' ? 4 : c === '.' ? 0 : 5;
+  const grids = ROOM_LIST.map((r) => {
+    const tw = r.w * 30, th = r.h * 17; const g = new Uint8Array(tw * th);
+    for (let y = 2; y < th - 2; y++) for (let x = 1; x < tw - 1; x++) g[y * tw + x] = cat(r.tiles[y][x]);
+    // 床の行（th-2）は既定が壁なので、壁でないところ（穴・足場・棘・水）だけを特徴として数える
+    for (let x = 1; x < tw - 1; x++) { const c = r.tiles[th - 2][x]; if (c !== '#') g[(th - 2) * tw + x] = 10 + cat(c); }
+    return { r, tw, th, g };
+  });
+  const jac = (a: Uint8Array, b: Uint8Array, tw: number, th: number, mirror: boolean) => {
+    let inter = 0, uni = 0;
+    for (let y = 2; y < th - 1; y++) for (let x = 1; x < tw - 1; x++) {
+      const ca = a[y * tw + x], cb = b[y * tw + (mirror ? tw - 1 - x : x)];
+      if (ca || cb) { uni++; if (ca === cb) inter++; }
+    }
+    return uni ? inter / uni : 1;
+  };
+  for (let i = 0; i < grids.length; i++) for (let j = i + 1; j < grids.length; j++) {
+    const A = grids[i], B = grids[j];
+    if (A.r.w !== B.r.w || A.r.h !== B.r.h) continue;
+    const v = Math.max(jac(A.g, B.g, A.tw, A.th, false), jac(A.g, B.g, A.tw, A.th, true));
+    if (v >= SIMILAR_THRESHOLD) { similarPairs.push(`${A.r.id} ~ ${B.r.id} ${(v * 100).toFixed(0)}%`); W(`同型部屋: ${A.r.id} と ${B.r.id} の内側タイルが ${(v * 100).toFixed(0)}% 一致（基準 ${SIMILAR_THRESHOLD * 100}%）`); }
+  }
+}
+
+// --- 敵配置の型の繰り返し（PT R2 §2 H2）: 入口直後の E3 針鼠（横出口の内側 8 タイル以内・高さの差 4 以内）と、E6+E3+E1 の三点セット
+for (const r of ROOM_LIST) {
+  const tw = r.w * 30;
+  for (const en of r.entities) if (en.kind === 'E3') for (const e of r.exits) {
+    if (e.side !== 'L' && e.side !== 'R') continue;
+    const dx = e.side === 'L' ? en.x : tw - 1 - en.x;
+    if (dx <= 8 && Math.abs(en.y - (e.at + 3)) <= 4) W(`入口直後の針鼠: ${r.id} の E3(${en.x},${en.y}) が出口 ${e.side}${e.at} から ${dx} タイル`);
+  }
+  const kinds = new Set(r.entities.map((e) => e.kind));
+  if (kinds.has('E6') && kinds.has('E3') && kinds.has('E1')) W(`敵の三点セット: ${r.id} に E6+E3+E1`);
+}
+
 // --- エリア集計
 const byArea: Record<string, { rooms: number; saves: number; warps: number; shortcuts: number; items: number }> = {};
 for (const r of ROOM_LIST) {
