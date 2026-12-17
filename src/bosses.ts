@@ -410,10 +410,94 @@ export class CocoonMother extends Boss {
   }
 }
 
+
+// B5 二色の仕立て人: 朱/藍の体色。自分の色と逆色のブロックが実体（= 部屋の色が自分と違う）の時だけ被ダメージ。
+// 鋏の十字斬り（X字の予告線 0.6秒 → 斬撃）、反物を床に広げる（床が 0.7秒点滅 → 2秒間 床に触れると1ダメージ）。
+// 体色の切替: 第1段階 8秒ごと、第2段階 4秒ごと（どちらも 0.6秒前から体が点滅して予告）。
+// 部屋は「仕立て場」: 戦闘中だけ、A07 未所持でも F で染め替えができる（IMPL_NOTES 参照）
+export class TwoColorTailor extends Boss {
+  color: 'r' | 'b' = 'r';
+  colorT = 0; cycle = 0;
+  xc = { x: 0, y: 0 };
+  clothY = 0;
+  constructor(x: number, y: number, area: AreaId, props: Record<string, any>) {
+    super('B5', x, y, area, props, 26, 40);
+    this.st = 'walk';
+  }
+  get switchPeriod() { return this.phase === 2 ? 4 : 8; }
+  vulnerable(g: Game, fromX: number): boolean {
+    if (g.room.color !== this.color) return true;
+    g.clank(this.cx + (fromX < this.cx ? -14 : 14), this.cy);
+    return false;
+  }
+  onPhase2(g: Game) { this.colorT = Math.max(this.colorT, this.switchPeriod - 1.2); g.shake(0.3); }
+  update(g: Game, dt: number) {
+    const p = g.player, r = g.room;
+    if (this.clothY === 0) this.clothY = this.b.y + this.b.h; // 床の上面（px）
+    // 体色の切替
+    this.colorT += dt;
+    if (this.colorT >= this.switchPeriod) { this.colorT = 0; this.color = this.color === 'r' ? 'b' : 'r'; g.burst(this.cx, this.cy, this.color === 'r' ? '#e04a3a' : '#3a5ae0', 14); }
+    switch (this.st) {
+      case 'walk': {
+        const dx = p.cx - this.cx; this.facing = dx > 0 ? 1 : -1;
+        this.b.vx = Math.abs(dx) > 20 ? this.facing * (this.phase === 2 ? 70 : 50) : 0;
+        if (this.stT >= (this.phase === 2 ? 1.0 : 1.4)) {
+          this.cycle++; this.b.vx = 0;
+          if (this.cycle % 3 === 0) this.setState('clothWarn');
+          else { this.xc = { x: p.cx, y: p.cy }; this.setState('xWarn'); }
+        }
+        break;
+      }
+      case 'xWarn': this.b.vx = 0; if (this.stT >= 0.6) this.setState('xSlash'); break;
+      case 'xSlash':
+        if (this.stT < 0.18 && this.onX(p.cx, p.cy, p.b.w / 2 + 5)) g.damagePlayer(1, 'B5', this.cx);
+        if (this.stT >= 0.3) this.setState('walk');
+        break;
+      case 'clothWarn': this.b.vx = 0; if (this.stT >= 0.7) this.setState('cloth'); break;
+      case 'cloth':
+        this.b.vx = 0;
+        if (p.b.onGround && Math.abs(p.feet - this.clothY) < 2) g.damagePlayer(1, 'B5cloth', p.cx + (p.cx < r.pw / 2 ? -1 : 1));
+        if (this.stT >= 2.0) this.setState('walk');
+        break;
+    }
+    this.fall(g, dt);
+  }
+  /** X字の斬撃線（中心 xc、半径 96px の2本の対角線）から d 以内か */
+  onX(px: number, py: number, d: number) {
+    const dx = px - this.xc.x, dy = py - this.xc.y;
+    if (Math.abs(dx) > 96 + d || Math.abs(dy) > 96 + d) return false;
+    return Math.abs(dx - dy) / Math.SQRT2 < d || Math.abs(dx + dy) / Math.SQRT2 < d;
+  }
+  drawBody(ctx: CanvasRenderingContext2D, g: Game) {
+    const { x, y, w, h } = this.b;
+    const warn = this.colorT > this.switchPeriod - 0.6 && Math.floor(this.t * 12) % 2 === 0;
+    const col = (warn ? (this.color === 'r' ? 'b' : 'r') : this.color) === 'r' ? '#e04a3a' : '#3a5ae0';
+    // 反物
+    if (this.st === 'clothWarn' && Math.floor(this.stT * 12) % 2) { ctx.fillStyle = 'rgba(240,220,200,0.5)'; ctx.fillRect(0, this.clothY - 3, g.room.pw, 3); }
+    if (this.st === 'cloth') { ctx.fillStyle = 'rgba(230,210,190,0.85)'; ctx.fillRect(16, this.clothY - 5, g.room.pw - 32, 5); ctx.fillStyle = 'rgba(160,120,100,0.8)'; for (let k = 16; k < g.room.pw - 16; k += 12) ctx.fillRect(k, this.clothY - 5, 2, 5); }
+    // 胴（反物を巻いた人形）・頭・鋏
+    ctx.fillStyle = col; ctx.fillRect(x + 2, y + 12, w - 4, h - 12);
+    ctx.fillStyle = '#d8d0e0'; ctx.fillRect(x + 2, y + 22, w - 4, 3); ctx.fillRect(x + 2, y + 31, w - 4, 3);
+    ctx.fillStyle = '#c8c0b0'; ctx.beginPath(); ctx.arc(x + w / 2, y + 7, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = col; ctx.fillRect(x + w / 2 - 7, y, 14, 3);
+    ctx.strokeStyle = '#e0e0f0'; ctx.beginPath();
+    const hx = x + w / 2 + this.facing * 12; ctx.moveTo(hx, y + 16); ctx.lineTo(hx + this.facing * 12, y + 10); ctx.moveTo(hx, y + 16); ctx.lineTo(hx + this.facing * 12, y + 22); ctx.stroke();
+    // 十字斬りの予告線・斬撃
+    if (this.st === 'xWarn' || (this.st === 'xSlash' && this.stT < 0.18)) {
+      const R = 96, { x: cx, y: cy } = this.xc;
+      ctx.strokeStyle = this.st === 'xSlash' ? 'rgba(255,255,255,0.95)' : (Math.floor(this.stT * 12) % 2 ? 'rgba(255,120,120,0.8)' : 'rgba(255,120,120,0.3)');
+      ctx.lineWidth = this.st === 'xSlash' ? 4 : 1;
+      ctx.beginPath(); ctx.moveTo(cx - R, cy - R); ctx.lineTo(cx + R, cy + R); ctx.moveTo(cx + R, cy - R); ctx.lineTo(cx - R, cy + R); ctx.stroke();
+      ctx.lineWidth = 1;
+    }
+  }
+}
+
 export function makeBoss(id: string, x: number, y: number, area: AreaId, props: Record<string, any>): Boss | null {
   if (id === 'B1') return new Hamikajiri(x, y, area, props);
   if (id === 'B2') return new OriNamazu(x, y, area, props);
   if (id === 'B3') return new ShuttleWarden(x, y, area, props);
   if (id === 'B4') return new CocoonMother(x, y, area, props);
+  if (id === 'B5') return new TwoColorTailor(x, y, area, props);
   return null;
 }

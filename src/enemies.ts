@@ -333,8 +333,8 @@ class ColorShade extends Enemy {
       const dx = g.player.cx - this.cx; this.facing = dx > 0 ? 1 : -1;
       this.b.vx = Math.abs(dx) < 10 * TILE ? this.facing * 50 : 0;
       if (this.b.onGround && !this.groundAhead(g, this.facing)) this.b.vx = 0;
-    } else this.b.vx = 0;
-    this.fall(g, dt);
+      this.fall(g, dt);
+    } else { this.b.vx = 0; this.b.vy = 0; } // 非実体の間はその場に漂う（同じ色の足場が消えても落ちない）
   }
   drawBody(ctx: CanvasRenderingContext2D, g: Game) {
     const { x, y, w, h } = this.b;

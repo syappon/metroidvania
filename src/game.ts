@@ -114,6 +114,8 @@ export class Game {
     const def = ROOMS[id];
     const first = !this.st.visited.has(id);
     this.room = new RoomRT(def, this.st.brokenWalls);
+    // 染め替え（A07）未所持なら色は常に朱。仕立て場（B5 の部屋）で戦闘中に切り替えた色は持ち出さない
+    if (!this.st.has('A07')) this.st.color = 'r';
     this.room.color = this.st.color;
     this.enemies = []; this.projs = []; this.grains = []; this.particles = [];
     this.ents = []; this.boss = null; this.bossActive = false;
@@ -287,6 +289,7 @@ export class Game {
     if (this.mode !== 'play') return;
     this.updateEntities();
     this.updateBoss();
+    this.settleDyeField();
     this.updateSeen();
     this.updateCamera(dt);
   }
@@ -510,6 +513,7 @@ export class Game {
         this.bossActive = true; b.introT = 0.8; this.bossBannerT = 1.6;
         for (let ty = 0; ty < r.th; ty++) { r.override.add(ty * r.tw); r.override.add(ty * r.tw + r.tw - 1); }
         this.tele.emit('bossStart', { boss: b.bossId, room: r.def.id }); sfx('boss');
+        if (this.dyeFieldActive() && !this.st.has('A07')) this.showToast('仕立て場の染め台: F で朱⇔藍を切り替えられる（この部屋の戦いの間だけ）', 4);
       }
     }
   }
@@ -587,6 +591,19 @@ export class Game {
       if (d < bd) { bd = d; best = { x: px, y: py, tx, ty }; }
     }
     return best;
+  }
+  /** B5 の部屋（仕立て場, boss props.dyeField）では、戦闘中だけ A07 未所持でも染め替えできる */
+  dyeFieldActive(): boolean {
+    return this.bossActive && !!this.boss && !this.boss.dead && !!this.room.def.entities.find((e) => e.kind === 'boss')?.props?.dyeField;
+  }
+  canDye(): boolean { return this.st.has('A07') || this.dyeFieldActive(); }
+  /** 仕立て場の戦闘が終わったのに A07 未所持で藍のままなら、埋まらない時に朱へ戻す */
+  private settleDyeField() {
+    const st = this.st, r = this.room, b = this.player.b;
+    if (st.has('A07') || st.color === 'r' || this.dyeFieldActive()) return;
+    r.color = 'r';
+    if (r.rectSolid(b.x, b.y, b.w, b.h)) { r.color = 'b'; return; }
+    st.color = 'r';
   }
   toggleColor() {
     const st = this.st, r = this.room, b = this.player.b;

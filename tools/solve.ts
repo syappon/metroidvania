@@ -7,7 +7,10 @@
 //  - 疾走ボビン A02: 空中で1回 横+4（跳+疾 で幅10）、裂け幕 | を通過
 //  - 張り爪 A03: 空中で通常壁(#)に隣接すると予算回復（壁蹴りで登れる。I は不可）
 //  - 重錘 A04: 脆床 x を通過 / 蝋引き外套 A05: ほつれ水 ~ を自由に泳ぐ（未所持なら ~ は危険地帯）
-//  - 鉤糸 A06: 7タイル以内・上方の杭 o の真下へ移動 / 染め替え A07: 朱 r・藍 b の両方を足場/通路として扱える
+//  - 鉤糸 A06: 7タイル以内・上方の杭 o の真下へ移動
+//  - 染め替え A07: 状態に色 c を持つ（0 = 朱が実体: r は壁・足場・張り付き可、b は素通り / 1 = 藍が実体: その逆）。
+//    初期は朱（c=0）。A07 があれば、体のセルが切替後の色で埋まらない限りどこでも（空中でも）切り替えられる。
+//    色は部屋をまたいで持ち越す。A07 なしでは朱のまま（ゲームも未所持なら部屋に入るたび朱に戻す）
 //  - 滑空布 A08: 落下1セルごとに横予算+3、上昇気流 w で上昇可
 //  - 落下は自由。落下を始めたら上昇予算は0（二段ジャンプで再上昇）
 //  - 未実装エリアは §4.2 の接続表と §5 の「入手に必要」列で抽象的に扱う
@@ -25,7 +28,7 @@ if (Math.ceil(BODY_W - 1e-9) !== 1) throw new Error('solve: 幅 1 タイルを�
 declare const process: { exit(code: number): never; env: Record<string, string | undefined> };
 
 type Have = Set<string>;
-interface State { x: number; y: number; up: number; side: number; dj: number; ad: number }
+interface State { x: number; y: number; up: number; side: number; dj: number; ad: number; c: number }
 interface Seed { room: string; s: State }
 
 const ABSTRACT_LINKS: { from: string; to: string; req: string[]; bosses?: string[] }[] = [
@@ -38,6 +41,7 @@ const ABSTRACT_LINKS: { from: string; to: string; req: string[]; bosses?: string
 const BOSS_OF_REWARD: Record<string, string> = {};
 for (const [b, d] of Object.entries(BOSSES)) if (d.reward) BOSS_OF_REWARD[d.reward] = b;
 
+const PROF = new Map<string, number>();
 class RoomModel {
   def: RoomDef; tw: number; th: number;
   doorAt = new Map<number, { id: string; key?: string; oneWay?: string; x: number; y0: number; y1: number }>();
@@ -56,21 +60,22 @@ class Explorer {
   models = new Map<string, RoomModel>();
   constructor(public have: Have, public doors: Set<string>) {}
   model(id: string) { let m = this.models.get(id); if (!m) { m = new RoomModel(ROOMS[id]); this.models.set(id, m); } return m; }
-  grids = new Map<string, { cell: Uint8Array; sup: Uint8Array; cling: Uint8Array; hits: Map<number, { kind: string; id: string }[]>; bossCells: Map<number, string>; doorList: { id: string; oneWay?: string; x: number; y0: number; y1: number }[] }>();
+  grids = new Map<string, { cell: Uint8Array[]; sup: Uint8Array[]; cling: Uint8Array[]; hits: Map<number, { kind: string; id: string }[]>; bossCells: Map<number, string>; doorList: { id: string; oneWay?: string; x: number; y0: number; y1: number }[] }>();
   grid(id: string) {
     let gr = this.grids.get(id); if (gr) return gr;
     const m = this.model(id); const n = m.tw * m.th;
     const CODE = { free: 0, block: 1, hazard: 2, water: 3 } as const;
-    const cell = new Uint8Array(n), sup = new Uint8Array(n), cling = new Uint8Array(n);
-    for (let y = 0; y < m.th; y++) for (let x = 0; x < m.tw; x++) {
+    // 色ごと（0 = 朱が実体, 1 = 藍が実体）のセル表
+    const cell = [new Uint8Array(n), new Uint8Array(n)], sup = [new Uint8Array(n), new Uint8Array(n)], cling = [new Uint8Array(n), new Uint8Array(n)];
+    for (let col = 0; col < 2; col++) for (let y = 0; y < m.th; y++) for (let x = 0; x < m.tw; x++) {
       const k = y * m.tw + x;
-      cell[k] = CODE[this.cellRaw(m, x, y)]; sup[k] = this.supportRaw(m, x, y) ? 1 : 0;
-      const c = m.c(x, y); cling[k] = c === '#' || c === 'h' || c === 'x' ? 1 : 0;
+      cell[col][k] = CODE[this.cellRaw(m, x, y, col)]; sup[col][k] = this.supportRaw(m, x, y, col) ? 1 : 0;
+      const c = m.c(x, y); cling[col][k] = c === '#' || c === 'h' || c === 'x' || (c === 'r' && col === 0) || (c === 'b' && col === 1) ? 1 : 0;
     }
     // 圧搾機（H05 の罠）: 疾走ボビン A02 で抜ける。未所持なら通れない壁として扱う
     if (!this.h('A02')) for (const e of m.def.entities) if (e.kind === 'crusher') {
       const w = e.props?.w ?? 3, hh = e.props?.h ?? 4;
-      for (let y = e.y; y < e.y + hh; y++) for (let x = e.x; x < e.x + w; x++) if (x >= 0 && y >= 0 && x < m.tw && y < m.th) cell[y * m.tw + x] = CODE.block;
+      for (let y = e.y; y < e.y + hh; y++) for (let x = e.x; x < e.x + w; x++) if (x >= 0 && y >= 0 && x < m.tw && y < m.th) { cell[0][y * m.tw + x] = CODE.block; cell[1][y * m.tw + x] = CODE.block; }
     }
     const hits = new Map<number, { kind: string; id: string }[]>(); const bossCells = new Map<number, string>();
     for (const e of m.def.entities) {
@@ -86,6 +91,13 @@ class Explorer {
     this.grids.set(id, gr); return gr;
   }
   h(id: string) { return this.have.has(id); }
+  colorRooms = new Map<string, boolean>();
+  /** 色ブロックのない部屋では染め替えても何も変わらないので、切替の状態を作らない（色はそのまま持ち越す） */
+  hasColor(id: string) {
+    let v = this.colorRooms.get(id);
+    if (v === undefined) { v = ROOMS[id].tiles.some((row) => row.includes('r') || row.includes('b')); this.colorRooms.set(id, v); }
+    return v;
+  }
   get U() { return this.h('A09') ? 12 : 3; }
   readonly S = 5;
 
@@ -96,36 +108,25 @@ class Explorer {
     return true;
   }
   /** 体が入れるセルか: 'free' | 'block' | 'hazard' */
-  cell(m: RoomModel, x: number, y: number): 'free' | 'block' | 'hazard' | 'water' {
-    if (x < 0 || y < 0 || x >= m.tw || y >= m.th) return 'block';
-    return (['free', 'block', 'hazard', 'water'] as const)[this.grid(m.def.id).cell[y * m.tw + x]];
-  }
-  support(m: RoomModel, x: number, y: number) {
-    if (y >= m.th || x < 0 || x >= m.tw || y < 0) return false;
-    return this.grid(m.def.id).sup[y * m.tw + x] === 1;
-  }
-  clingable(m: RoomModel, x: number, y: number) {
-    if (x < 0 || x >= m.tw || y < 0 || y >= m.th) return false;
-    return this.grid(m.def.id).cling[y * m.tw + x] === 1;
-  }
-  cellRaw(m: RoomModel, x: number, y: number): 'free' | 'block' | 'hazard' | 'water' {
+  cellRaw(m: RoomModel, x: number, y: number, col: number): 'free' | 'block' | 'hazard' | 'water' {
     if (x < 0 || y < 0 || x >= m.tw || y >= m.th) return 'block';
     if (this.doorClosed(m, x, y)) return 'block';
     switch (m.c(x, y)) {
       case '#': case 'I': return 'block';
       case 'x': return this.h('A04') ? 'free' : 'block';
       case '|': return this.h('A02') ? 'free' : 'block';
-      case 'r': return this.h('A07') ? 'free' : 'block';
+      case 'r': return col === 0 ? 'block' : 'free';
+      case 'b': return col === 1 ? 'block' : 'free';
       case '^': return 'hazard';
       case '~': return this.h('A05') ? 'water' : 'hazard';
       default: return 'free';
     }
   }
-  supportRaw(m: RoomModel, x: number, y: number) {
+  supportRaw(m: RoomModel, x: number, y: number, col: number) {
     if (y >= m.th || x < 0 || x >= m.tw) return false;
     if (this.doorClosed(m, x, y)) return true;
     const c = m.c(x, y);
-    return c === '#' || c === 'I' || c === '=' || c === 'h' || c === 'x' || c === 'r' || (c === 'b' && this.h('A07'));
+    return c === '#' || c === 'I' || c === '=' || c === 'h' || c === 'x' || (c === 'r' && col === 0) || (c === 'b' && col === 1);
   }
   /** 出口判定: 範囲外へ出るセルがどの出口の開口部か */
   exitAt(m: RoomModel, side: string, coord: number): number {
@@ -150,15 +151,17 @@ class Explorer {
   roomBFS(id: string, seeds: State[], oneJump = false, ctx = this.newCtx()) {
     const m = this.model(id); const tw = m.tw, th = m.th;
     const vis = ctx.vis, out = ctx.out, gr = this.grid(id);
-    const cell = gr.cell, sup = gr.sup, cling = gr.cling;
+    const A07 = this.h('A07') && this.hasColor(id);
     const A01 = this.h('A01') ? 1 : 0, A02 = this.h('A02') ? 1 : 0, A03 = this.h('A03'), A04 = this.h('A04'), A06 = this.h('A06'), A08 = this.h('A08');
     const U = this.U, S = this.S;
     const exr = this.exitRanges(m);
     const pegs: number[] = [];
     if (A06) for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) if (m.c(x, y) === 'o') pegs.push(x, y);
-    // 状態 = 整数: ((((x*64+y)*16+up)*32+side)*2+dj)*2+ad
+    // 状態 = 整数: (((((x*64+y)*16+up)*32+side)*2+dj)*2+ad)*2+c
     const q: number[] = [];
     let seeding = true;
+    let cell = gr.cell[0], sup = gr.sup[0], cling = gr.cling[0];
+    const useColor = (c: number) => { cell = gr.cell[c]; sup = gr.sup[c]; cling = gr.cling[c]; };
     const C = (x: number, y: number) => (x < 0 || y < 0 || x >= tw || y >= th ? 1 : cell[y * tw + x]);
     /** 体の中心（足セル y の下端から 0.75 タイル上）から杭の中心まで、体の左右端の線も含めて固体セルを通らないか */
     const hookClear = (x: number, y: number, px: number, py: number) => {
@@ -171,7 +174,8 @@ class Explorer {
       return true;
     };
     const isCling = (x: number, y: number) => x >= 0 && y >= 0 && x < tw && y < th && cling[y * tw + x] === 1;
-    const push = (x: number, y: number, up: number, side: number, dj: number, ad: number) => {
+    const push = (x: number, y: number, up: number, side: number, dj: number, ad: number, c: number) => {
+      useColor(c);
       // 体のセル: 足セル (x,y) から上へ BODY_ROWS 行（当たり判定 0.75×1.5 タイルを、足元を行の下端に揃えて置いたときに触れる行）
       const st = C(x, y); let hd = 0;
       if (st === 1) return;
@@ -183,7 +187,7 @@ class Explorer {
       else if (st === 3 || hd === 3) { up = 3; side = S; dj = A01; ad = A02; anchor = true; }
       else if (A03 && (isCling(x - 1, y) || isCling(x + 1, y) || isCling(x - 1, y - 1) || isCling(x + 1, y - 1))) { up = 3; side = S; dj = A01; ad = A02; anchor = true; }
       if (A08 && m.c(x, y) === 'w' && up < 1) up = 1;
-      const key = ((y * tw + x) * 2 + dj) * 2 + ad;
+      const key = (((y * tw + x) * 2 + dj) * 2 + ad) * 2 + c;
       const enc = up * 64 + side;
       const arr = vis.get(key);
       if (arr) {
@@ -192,14 +196,16 @@ class Explorer {
         for (let i = 0; i < arr.length; i++) { const e = arr[i]; if (!(up >= (e >> 6) && side >= (e & 63))) keep.push(e); }
         vis.set(key, keep);
       } else vis.set(key, [enc]);
-      if (anchor) { out.grounds.add(y * tw + x); if (oneJump && !seeding) return; }
-      q.push(((((x * 64 + y) * 16 + up) * 32 + side) * 2 + dj) * 2 + ad);
+      if (anchor) { out.grounds.add((y * tw + x) * 2 + c); if (oneJump && !seeding) return; }
+      q.push((((((x * 64 + y) * 16 + up) * 32 + side) * 2 + dj) * 2 + ad) * 2 + c);
     };
-    for (const s of seeds) push(s.x, s.y, s.up, s.side, s.dj, s.ad);
+    for (const s of seeds) push(s.x, s.y, s.up, s.side, s.dj, s.ad, s.c);
     seeding = false;
     const exitHit = (side: string, coord: number) => { for (const [a, b, i] of exr[side]) if (coord >= a && coord <= b) return i; return -1; };
     while (q.length) {
       let v = q.pop()!;
+      const c = v & 1; v = (v - c) / 2;
+      useColor(c);
       const ad = v & 1; v = (v - ad) / 2; const dj = v & 1; v = (v - dj) / 2;
       const side = v % 32; v = (v - side) / 32; const up = v % 16; v = (v - up) / 16;
       const y = v % 64; const x = (v - y) / 64;
@@ -212,16 +218,17 @@ class Explorer {
         if (x === sideX && y >= d.y0 && y - 1 <= d.y1) out.doorOpen.add(d.id);
       }
       const mv = (nx: number, ny: number, nup: number, nside: number, ndj: number, nad: number) => {
+        useColor(c);
         if (nx < 0 || nx >= tw) {
           // 体の全行が同じ開口部に収まっているときだけ出られる
           const sd = nx < 0 ? 'L' : 'R'; const i1 = exitHit(sd, ny);
           let okAll = i1 >= 0; for (let k = 1; k < BODY_ROWS && okAll; k++) if (exitHit(sd, ny - k) !== i1) okAll = false;
-          if (okAll) out.exits.add(i1);
+          if (okAll) out.exits.add(i1 * 2 + c);
           return;
         }
-        if (ny - 1 < 0) { const i = exitHit('U', nx); if (i >= 0 && C(nx, 0) !== 1) out.exits.add(i); return; }
-        if (ny >= th) { const i = exitHit('D', nx); if (i >= 0) out.exits.add(i); return; }
-        push(nx, ny, nup, nside, ndj, nad);
+        if (ny - 1 < 0) { const i = exitHit('U', nx); if (i >= 0 && C(nx, 0) !== 1) out.exits.add(i * 2 + c); return; }
+        if (ny >= th) { const i = exitHit('D', nx); if (i >= 0) out.exits.add(i * 2 + c); return; }
+        push(nx, ny, nup, nside, ndj, nad, c);
       };
       const grounded = y + 1 < th && sup[(y + 1) * tw + x] === 1;
       const inWater = C(x, y) === 3;
@@ -229,14 +236,17 @@ class Explorer {
       if (side > 0) { mv(x - 1, y, up, side - 1, dj, ad); mv(x + 1, y, up, side - 1, dj, ad); }
       if (!grounded) mv(x, y + 1, inWater ? up : 0, A08 ? Math.min(30, side + 3) : side, dj, ad); // 滑空: 落下1セルにつき横+3（130px/s 対 50px/s）
       else { const below = m.c(x, y + 1); if (below === '=' || (below === 'x' && A04)) mv(x, y + 1, 0, side, dj, ad); }
-      if (dj) push(x, y, 2, Math.min(30, side + 3), 0, ad);
-      if (ad) push(x, y, up, Math.min(30, side + 4), dj, 0);
+      if (dj) push(x, y, 2, Math.min(30, side + 3), 0, ad, c);
+      if (ad) push(x, y, up, Math.min(30, side + 4), dj, 0, c);
+      // 染め替え: 同じ位置・同じ予算で色だけ変える（切替後の色で体が埋まるなら push が弾く）
+      if (A07) push(x, y, up, side, dj, ad, 1 - c);
+      useColor(c);
       for (let i = 0; i < pegs.length; i += 2) {
         const px = pegs[i], py = pegs[i + 1];
         if (py >= y || Math.hypot(px - x, py - (y - 1)) > 7) continue;
         // 引き寄せの経路に壁・天井があれば外れる（ゲーム側は hitL/hitR/hitU で鉤糸が切れる。review R2 軽-3）
         if (!hookClear(x, y, px, py)) continue;
-        push(px, py + 2, 2, S, A01, A02);
+        push(px, py + 2, 2, S, A01, A02, c); useColor(c);
       }
     }
     return out;
@@ -257,12 +267,14 @@ class Explorer {
   }
 
   /** 出口から入った先の部屋のシード */
-  entrySeeds(fromId: string, exitIdx: number): Seed[] {
+  /** ex = 出口番号*2 + 色 */
+  entrySeeds(fromId: string, ex: number): Seed[] {
+    const exitIdx = ex >> 1, col = ex & 1;
     const from = ROOMS[fromId], e = from.exits[exitIdx];
     const t = ROOMS[e.to]; if (!t) return [];
     const m = this.model(t.id);
     const seeds: Seed[] = [];
-    const base = { up: 0, side: this.S, dj: this.h('A01') ? 1 : 0, ad: this.h('A02') ? 1 : 0 };
+    const base = { up: 0, side: this.S, dj: this.h('A01') ? 1 : 0, ad: this.h('A02') ? 1 : 0, c: col };
     const off = e.side === 'L' || e.side === 'R' ? (from.gy - t.gy) * 17 : (from.gx - t.gx) * 30;
     // 開口部の範囲（出発側）
     const fm = this.model(fromId);
@@ -289,18 +301,20 @@ class Explorer {
     while (pending.size) {
       const [id, seeds] = pending.entries().next().value as [string, State[]];
       pending.delete(id);
-      const fresh = seeds.filter((s) => { const k = `${id}:${s.x},${s.y},${s.up},${s.side}`; if (seen.has(k)) return false; seen.add(k); return true; });
+      const fresh = seeds.filter((s) => { const k = `${id}:${s.x},${s.y},${s.up},${s.side},${s.c}`; if (seen.has(k)) return false; seen.add(k); return true; });
       if (!fresh.length) continue;
       const all = (res.seeds.get(id) ?? []).concat(fresh); res.seeds.set(id, all);
       let ctx = ctxs.get(id); if (!ctx) { ctx = this.newCtx(); ctxs.set(id, ctx); }
+      const tb = Date.now();
       const out = this.roomBFS(id, fresh, false, ctx);
+      PROF.set(id, (PROF.get(id) ?? 0) + Date.now() - tb);
       res.roomOut.set(id, out);
       res.rooms.add(id);
       out.items.forEach((i) => res.items.add(i));
       out.bosses.forEach((b) => res.bosses.add(b));
       out.doorOpen.forEach((d) => res.doorOpen.add(d));
       for (const ei of out.exits) {
-        const e = ROOMS[id].exits[ei];
+        const e = ROOMS[id].exits[ei >> 1];
         if (!ROOMS[e.to]) { res.stubAreas.add(e.to.slice(0, 2)); continue; }
         for (const sd of this.entrySeeds(id, ei)) (pending.get(sd.room) ?? pending.set(sd.room, []).get(sd.room)!).push(sd.s);
       }
@@ -312,7 +326,7 @@ class Explorer {
 // ------------------------------------------------------------------ 進行ソルバー
 const startRoom = ROOMS['A1_01'];
 const startSave = startRoom.entities.find((e) => e.kind === 'save')!;
-const START: Seed = { room: 'A1_01', s: { x: startSave.x, y: startSave.y, up: 0, side: 5, dj: 0, ad: 0 } };
+const START: Seed = { room: 'A1_01', s: { x: startSave.x, y: startSave.y, up: 0, side: 5, dj: 0, ad: 0, c: 0 } };
 
 function progress() {
   const have: Have = new Set(); const doors = new Set<string>();
@@ -374,16 +388,16 @@ function softlocks(have: Have, doors0: Set<string>) {
     const m = ex.model(id);
     const good = new Set<number>(); const radj = new Map<number, number[]>();
     for (const g of out.grounds) {
-      const x = g % m.tw, y = Math.floor(g / m.tw);
-      const o = ex.roomBFS(id, [{ x, y, up: 0, side: 0, dj: 0, ad: 0 }], true);
-      const implExit = [...o.exits].some((i) => !!ROOMS[m.def.exits[i].to]);
+      const x = (g >> 1) % m.tw, y = Math.floor((g >> 1) / m.tw);
+      const o = ex.roomBFS(id, [{ x, y, up: 0, side: 0, dj: 0, ad: 0, c: g & 1 }], true);
+      const implExit = [...o.exits].some((i) => !!ROOMS[m.def.exits[i >> 1].to]);
       if (implExit || o.saves || o.hazard || o.warp) good.add(g);
       for (const k of o.grounds) if (k !== g) (radj.get(k) ?? radj.set(k, []).get(k)!).push(g);
     }
     const st = [...good];
     while (st.length) { const k = st.pop()!; for (const pv of radj.get(k) ?? []) if (!good.has(pv)) { good.add(pv); st.push(pv); } }
     const badCells = [...out.grounds].filter((g) => !good.has(g));
-    if (badCells.length) problems.push(`${id}: ${badCells.length}箇所の地面から出口にも糸車にも戻れない 例(${badCells[0] % m.tw},${Math.floor(badCells[0] / m.tw)})`);
+    if (badCells.length) problems.push(`${id}: ${badCells.length}箇所の地面から出口にも糸車にも戻れない 例(${(badCells[0] >> 1) % m.tw},${Math.floor((badCells[0] >> 1) / m.tw)}${badCells[0] & 1 ? ' 藍' : ''})`);
   }
   // (2) 部屋グラフ: 到達した各部屋から糸車のある部屋へ戻れるか
   const adj = new Map<string, Set<string>>();
@@ -391,7 +405,7 @@ function softlocks(have: Have, doors0: Set<string>) {
   for (const [id, out] of r.roomOut) {
     if (out.saves || out.warp) saveRooms.add(id);
     const s = new Set<string>();
-    for (const i of out.exits) { const to = ROOMS[id].exits[i].to; if (ROOMS[to]) s.add(to); }
+    for (const i of out.exits) { const to = ROOMS[id].exits[i >> 1].to; if (ROOMS[to]) s.add(to); }
     adj.set(id, s);
   }
   for (const id of r.rooms) {
@@ -405,7 +419,8 @@ function softlocks(have: Have, doors0: Set<string>) {
 // ------------------------------------------------------------------ 実行
 const t0 = Date.now();
 const P = progress();
-console.log(`  (progress ${Date.now() - t0}ms)`);
+if (process.env?.SOLVE_TIMING) console.log(`  (progress ${Date.now() - t0}ms)`);
+if (process.env?.SOLVE_TIMING) console.log('  prof', [...PROF].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k}:${v}`).join(' '));
 console.log('solve: 進行スフィア（各段で新たに取れるアイテム）');
 P.spheres.forEach((s, i) => console.log(`  sphere ${i}: ${s.join(' ')}`));
 const missing = ITEMS.filter((i) => !P.have.has(i.id)).map((i) => i.id);
@@ -420,37 +435,44 @@ for (const it of ITEMS) {
     if (qs === undefined || qs >= s) { console.log(`  WARN ゲート漏れ: ${it.id}(${it.place}) が ${q} より前(sphere ${s})に取れる`); }
   }
 }
+if (process.env?.SOLVE_TIMING) console.log(`  (gate-check ${Date.now() - t0}ms)`);
 // 使えない出口: 全アイテム所持・開けられる扉は開けた状態で、どちらの側からも抜けられない接続（データ上の接続が実際には通れない: review R2 重-2）
 {
   const ex = new Explorer(P.have, P.doors); const r = ex.explore([START]);
   // a→b が使える = a の内側から a の出口に出られ、かつ b に入ったシードだけから b の「別の出口・アイテム・糸車・ボス」に届く
   // （入ってすぐの溝に落ちて元の出口へ戻るしかない接続を弾く）
   const used = new Set<string>();
-  const sk = (st: State) => `${st.x},${st.y}`;
+  const sk = (st: State) => `${st.x},${st.y},${st.c}`;
   /** seeds から届く接地点のうち、どのシードからもマンハッタン距離 4 以上離れたもの（「部屋の奥まで入れた」の判定） */
   const deepGrounds = (id: string, seeds: State[]): State[] => {
     if (!seeds.length) return [];
     const tw = ROOMS[id].w * 30; const o = ex.roomBFS(id, seeds);
     const res: State[] = [];
-    for (const g of o.grounds) { const x = g % tw, y = Math.floor(g / tw); if (seeds.every((s0) => Math.abs(s0.x - x) + Math.abs(s0.y - y) >= 4)) res.push({ x, y, up: 0, side: 0, dj: 0, ad: 0 }); }
+    for (const g of o.grounds) { const x = (g >> 1) % tw, y = Math.floor((g >> 1) / tw); if (seeds.every((s0) => Math.abs(s0.x - x) + Math.abs(s0.y - y) >= 4)) res.push({ x, y, up: 0, side: 0, dj: 0, ad: 0, c: g & 1 }); }
     return res;
   };
-  for (const [id, out] of r.roomOut) for (const i of out.exits) {
+  for (const [id, out] of r.roomOut) for (const i of new Set([...out.exits].map((xi) => xi >> 1))) {
     const e = ROOMS[id].exits[i]; if (!ROOMS[e.to]) continue;
+    const tx0 = Date.now();
+    try {
     // a の側: この接続から a に入ってきたシードを除いても a の出口に出られるか
     const back0 = ROOMS[e.to].exits.findIndex((b) => b.to === id && b.at === e.toAt);
-    const fromB = new Set(back0 >= 0 ? ex.entrySeeds(e.to, back0).map((sd) => sk(sd.s)) : []);
+    const fromB = new Set(back0 >= 0 ? [0, 1].flatMap((cc) => ex.entrySeeds(e.to, back0 * 2 + cc)).map((sd) => sk(sd.s)) : []);
     // 他の入口からのシード ＋ この接続から入って 4 タイル以上奥まで行けた地面（袋になった区画・行き止まりの部屋の往復を認める）
     const all = r.seeds.get(id) ?? [];
     const ownSeeds = all.filter((st) => !fromB.has(sk(st))).concat(deepGrounds(id, all.filter((st) => fromB.has(sk(st)))));
-    if (!ownSeeds.length || !ex.roomBFS(id, ownSeeds).exits.has(i)) continue;
-    const seeds = ex.entrySeeds(id, i).map((sd) => sd.s);
+    if (!ownSeeds.length) continue;
+    const ownExits = ex.roomBFS(id, ownSeeds).exits;
+    const cols = [0, 1].filter((cc) => ownExits.has(i * 2 + cc));
+    if (!cols.length) continue;
+    const seeds = cols.flatMap((cc) => ex.entrySeeds(id, i * 2 + cc)).map((sd) => sd.s);
     const o = ex.roomBFS(e.to, seeds);
     const back = ROOMS[e.to].exits.findIndex((b) => b.to === id && b.at === e.toAt);
     const deadEnd = ROOMS[e.to].exits.filter((b) => ROOMS[b.to]).length === 1;
-    const onward = [...o.exits].some((j) => j !== back) || o.items.size > 0 || o.saves || o.warp || o.bosses.size > 0
+    const onward = [...o.exits].some((j) => (j >> 1) !== back) || o.items.size > 0 || o.saves || o.warp || o.bosses.size > 0
       || (deadEnd && deepGrounds(e.to, seeds).length > 0);
     if (onward) used.add(`${id}>${e.to}:${e.side}${e.at}`);
+    } finally { const dt = Date.now() - tx0; if (process.env?.SOLVE_TIMING && dt > 300) console.log(`   slow exit ${id}->${e.to} ${dt}ms`); }
   }
   const seenPair = new Set<string>(); let nUnused = 0, nOneWay = 0;
   for (const rm of ROOM_LIST) for (const e of rm.exits) {
@@ -465,6 +487,7 @@ for (const it of ITEMS) {
   }
   if (!nUnused) console.log(`  全接続が少なくとも片方向に通れる（全アイテム所持時。片方向のみの横出口 ${nOneWay}）`);
 }
+if (process.env?.SOLVE_TIMING) console.log(`  (exit-check ${Date.now() - t0}ms)`);
 // 実装エリアの部屋到達
 const unreached = ROOM_LIST.filter((r) => !P.last.rooms.has(r.id)).map((r) => r.id);
 if (unreached.length) { console.log(`  ERROR 到達できない部屋: ${unreached.join(' ')}`); bad++; }

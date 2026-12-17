@@ -145,7 +145,7 @@ export class Player {
       } else sfx('deny');
     }
     // --- 染め替え
-    if (inp.pressed('dye') && st.has('A07')) g.toggleColor();
+    if (inp.pressed('dye') && g.canDye()) g.toggleColor();
 
     let opts = { passCurtain: this.dashT > 0, dropThrough: this.dropT > 0 };
 

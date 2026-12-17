@@ -176,7 +176,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   ctx.fillStyle = '#202830'; ctx.fillRect(6, 21, w + 2, 6);
   ctx.fillStyle = st.energy >= 30 ? '#a0e0ff' : '#5080a0'; ctx.fillRect(7, 22, st.energy * 1.6, 4);
   ctx.fillStyle = '#ffffff'; ctx.fillRect(7 + 30 * 1.6, 21, 1, 6);
-  if (st.has('A07')) { ctx.fillStyle = st.color === 'r' ? '#e04a3a' : '#3a5ae0'; ctx.fillRect(VIEW_W - 18, 8, 10, 10); ctx.strokeStyle = '#fff'; ctx.strokeRect(VIEW_W - 18.5, 7.5, 11, 11); }
+  if (g.canDye()) { ctx.fillStyle = st.color === 'r' ? '#e04a3a' : '#3a5ae0'; ctx.fillRect(VIEW_W - 18, 8, 10, 10); ctx.strokeStyle = '#fff'; ctx.strokeRect(VIEW_W - 18.5, 7.5, 11, 11); }
   text(ctx, `${AREAS[g.room.def.area].name} ${g.room.def.name ?? ''}`, VIEW_W - 26, 16, '#e0d8c0', 'right', 9);
   if (g.boss && g.bossActive && !g.boss.dead) {
     const b = g.boss; const bw = 200;
