@@ -57,7 +57,7 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       break;
     }
     case 'tree': { // 松・楓風の樹（幹は肥痩の線、樹冠は平塗りの塊＋葉の点描）
-      const cx = x + 8, base = y + T, crown = d.c ? soft(nearest(d.c, P.rokusho), 0.3) : soft(P.rokusho, 0.35);
+      const cx = x + 8, base = y + T, crown = d.c ? soft(nearest(d.c, P.rokusho), 0.58) : soft(P.rokusho, 0.6); // 樹冠は地に寄せて明るく（足場と見間違えない: §2.4-1）
       ctx.fillStyle = WOOD;
       brush(ctx, [[cx - 1, base], [cx + 1, base - h * 0.35], [cx - 1, base - h * 0.7], [cx + 2, base - h * 0.95]], (t) => 6 - t * 3.5);
       ctx.fillStyle = P.sumi;
@@ -68,8 +68,8 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       for (const [ox, oy, rx0, ry0] of [[0, -1.0, 26, 10], [-22, -0.66, 18, 7], [22, -0.76, 19, 7], [4, -1.16, 16, 6.5]] as const) {
         const rx = rx0 * cs, ry = ry0 * cs;
         ctx.beginPath(); ctx.ellipse(cx + ox, base + oy * h, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fillStyle = crown; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.stroke();
-        ctx.strokeStyle = rgba(P.sumi, 0.45); ctx.lineWidth = 0.4;
+        ctx.fillStyle = crown; ctx.fill(); ctx.strokeStyle = rgba(P.usuzumi, 0.7); ctx.lineWidth = 0.5; ctx.stroke();
+        ctx.strokeStyle = rgba(P.usuzumi, 0.5); ctx.lineWidth = 0.4;
         for (let k = 0; k < 5; k++) { const px = cx + ox - rx * 0.6 + k * rx * 0.3; ctx.beginPath(); ctx.moveTo(px, base + oy * h - 1); ctx.lineTo(px + 1.6, base + oy * h + 1.2); ctx.moveTo(px + 3.2, base + oy * h - 1); ctx.lineTo(px + 1.6, base + oy * h + 1.2); ctx.stroke(); }
       }
       break;

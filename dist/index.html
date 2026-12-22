@@ -15406,7 +15406,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         break;
       }
       case "tree": {
-        const cx = x + 8, base = y + T, crown = d.c ? soft(nearest(d.c, P.rokusho), 0.3) : soft(P.rokusho, 0.35);
+        const cx = x + 8, base = y + T, crown = d.c ? soft(nearest(d.c, P.rokusho), 0.58) : soft(P.rokusho, 0.6);
         ctx3.fillStyle = WOOD2;
         brush(ctx3, [[cx - 1, base], [cx + 1, base - h * 0.35], [cx - 1, base - h * 0.7], [cx + 2, base - h * 0.95]], (t) => 6 - t * 3.5);
         ctx3.fillStyle = P.sumi;
@@ -15420,10 +15420,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
           ctx3.ellipse(cx + ox, base + oy * h, rx, ry, 0, 0, Math.PI * 2);
           ctx3.fillStyle = crown;
           ctx3.fill();
-          ctx3.strokeStyle = P.sumi;
-          ctx3.lineWidth = 0.6;
+          ctx3.strokeStyle = rgba(P.usuzumi, 0.7);
+          ctx3.lineWidth = 0.5;
           ctx3.stroke();
-          ctx3.strokeStyle = rgba(P.sumi, 0.45);
+          ctx3.strokeStyle = rgba(P.usuzumi, 0.5);
           ctx3.lineWidth = 0.4;
           for (let k = 0; k < 5; k++) {
             const px = cx + ox - rx * 0.6 + k * rx * 0.3;
