@@ -371,6 +371,14 @@ export class ColorShade extends Enemy {
     ctx.fillStyle = blink ? '#ffffff' : this.color === 'r' ? '#e04a3a' : '#3a5ae0';
     ctx.beginPath(); ctx.arc(x + w / 2, y + 5, 5, 0, Math.PI * 2); ctx.fill();
     ctx.fillRect(x + 1, y + 9, w - 2, h - 9);
+    if (!this.tangible(g)) {
+      // 非実体: 明るい破線の輪郭（暗い背景に藍の色影が溶けないように: PT R4 §8-4）
+      const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 / 0.3 * 0.75;
+      ctx.strokeStyle = this.color === 'r' ? '#ffa090' : '#a0b8ff'; ctx.setLineDash([2, 2]);
+      ctx.beginPath(); ctx.arc(x + w / 2, y + 5, 5.5, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeRect(x + 0.5, y + 9.5, w - 1, h - 10); ctx.setLineDash([]);
+      ctx.globalAlpha = a0;
+    }
   }
 }
 

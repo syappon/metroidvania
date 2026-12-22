@@ -81,7 +81,15 @@ export function drawWorld(ctx: CanvasRenderingContext2D, g: Game, time: number) 
       case 'r': case 'b': {
         const solid = r.color === c; const col = c === 'r' ? '#e04a3a' : '#3a5ae0';
         if (solid) { ctx.fillStyle = col; ctx.fillRect(X, Y, TILE, TILE); ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(X, Y, TILE, 1); }
-        else { ctx.globalAlpha = 0.25; ctx.strokeStyle = col; ctx.strokeRect(X + 0.5, Y + 0.5, TILE - 1, TILE - 1); ctx.globalAlpha = 1; }
+        else {
+          // 非実体: 明るい色の破線の輪郭＋斜線の模様（暗い背景〈A8 など〉に藍が溶けないように: PT R4 §8-4）
+          const lt = c === 'r' ? '#ffa090' : '#a0b8ff';
+          ctx.globalAlpha = 0.55; ctx.strokeStyle = lt; ctx.setLineDash([3, 2]);
+          ctx.strokeRect(X + 0.5, Y + 0.5, TILE - 1, TILE - 1); ctx.setLineDash([]);
+          ctx.globalAlpha = 0.3; ctx.beginPath();
+          for (let k = 4; k < TILE * 2; k += 6) { const a = Math.min(k, TILE), b = Math.max(0, k - TILE); ctx.moveTo(X + a, Y + b); ctx.lineTo(X + b, Y + a); }
+          ctx.stroke(); ctx.globalAlpha = 1;
+        }
         break;
       }
       case 'w':

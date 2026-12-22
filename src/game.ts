@@ -347,6 +347,12 @@ export class Game {
     let side: Side | null = null;
     if (cx < 0) side = 'L'; else if (cx > r.pw) side = 'R'; else if (cy < 0) side = 'U'; else if (cy > r.ph) side = 'D';
     if (!side) return;
+    // 被弾のノックバック中（hurtLock）は左右の出口を抜けない（PT R4 §8-3: A8_07 で E10 の弾に押されて隣室へ出る）
+    if ((side === 'L' || side === 'R') && p.hurtLock > 0) {
+      const b = p.b;
+      b.x = side === 'L' ? -b.w / 2 + 1 : r.pw - b.w / 2 - 1; b.vx = 0;
+      return;
+    }
     const coord = side === 'L' || side === 'R' ? Math.floor(cy / TILE) : Math.floor(cx / TILE);
     const cands = this.exits.filter((e) => e.side === side);
     let ex = cands.find((e) => coord >= e.from && coord <= e.to2);
@@ -805,6 +811,12 @@ export class Game {
       const stand = r.solidAt(Math.floor(pos.x / TILE), fty) || r.solidAt(Math.floor((pos.x + p.b.w - 0.01) / TILE), fty);
       if (!stand || r.rectSolid(pos.x, pos.y, p.b.w, p.b.h)) { const q = bs.safeSpot(this, hitCx); if (q) pos = { x: q.x - p.b.w / 2, y: q.y - p.b.h }; }
     }
+    // 最終確認（PT R4 §8-1）: 戻し先にいまの色で立てない・埋まるなら、部屋の中の色に関わらない最寄りの床へ
+    // （lastSafeFixed 自体が色ブロックの上になる経路〈place() 直後など〉でも、非実体の足場へ戻して落下を繰り返さない）
+    if (!this.canStandAt(pos.x, pos.y, p.b.w, p.b.h)) {
+      const alt = this.findFixedStand(src0.x + p.b.w / 2, src0.y + p.b.h, p.b.w, p.b.h);
+      if (alt) { pos = alt; useFixed = true; }
+    }
     p.place(pos.x, pos.y);
     p.lastSafeColored = saved.c && !useFixed;
     if (p.lastSafeColored) p.lastSafeFixed = saved.f;
@@ -814,6 +826,31 @@ export class Game {
     p.holdBlock = toward; if (toward) p.facing = -toward;
     p.hurtLock = 0;
     this.fadeT = 0.2;
+  }
+  /** その位置（px, 体の左上）に、いまの色で立てて体が埋まらないか */
+  canStandAt(x: number, y: number, w: number, h: number): boolean {
+    const r = this.room, fty = Math.round((y + h) / TILE);
+    const stand = r.solidAt(Math.floor(x / TILE), fty) || r.solidAt(Math.floor((x + w - 0.01) / TILE), fty);
+    return stand && !r.rectSolid(x, y, w, h);
+  }
+  /** 色ブロック・罠に関わらない床のうち (fx, fy)〈足元の px〉に最も近い立てる位置。なければ null */
+  findFixedStand(fx: number, fy: number, w: number, h: number): { x: number; y: number } | null {
+    const r = this.room, hh = Math.ceil(h / TILE);
+    const fixed = (c: string) => c === '#' || c === 'I';
+    const bad = (c: string) => c === '^' || c === '~' || c === 'r' || c === 'b';
+    let best: { x: number; y: number } | null = null, bd = 1e18;
+    for (let ty = hh; ty < r.th; ty++) for (let tx = 1; tx < r.tw - 1; tx++) {
+      if (!fixed(r.raw(tx, ty))) continue;
+      let ok = true;
+      for (let k = 1; k <= hh && ok; k++) { const c = r.raw(tx, ty - k); if (r.solidAt(tx, ty - k) || bad(c)) ok = false; }
+      for (const nx of [tx - 1, tx + 1]) if (bad(r.raw(nx, ty)) || bad(r.raw(nx, ty - 1))) ok = false;
+      if (!ok) continue;
+      const x = tx * TILE + (TILE - w) / 2, y = ty * TILE - h;
+      if (this.unsafeAt({ x, y, w, h } as Body) || r.rectSolid(x, y, w, h)) continue;
+      const d = (x + w / 2 - fx) ** 2 + (ty * TILE - fy) ** 2;
+      if (d < bd) { bd = d; best = { x, y }; }
+    }
+    return best ? this.safeReturnPos(best.x, best.y, w, h) : null;
   }
   /** 罠からの戻し位置: 記録した安全地点を、同じ床の「罠・穴の縁」から 1.5 タイル以上内側へ寄せる（床が狭ければ中央） */
   safeReturnPos(x: number, y: number, w: number, h: number): { x: number; y: number } {

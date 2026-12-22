@@ -9946,6 +9946,18 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       ctx3.arc(x + w / 2, y + 5, 5, 0, Math.PI * 2);
       ctx3.fill();
       ctx3.fillRect(x + 1, y + 9, w - 2, h - 9);
+      if (!this.tangible(g2)) {
+        const a0 = ctx3.globalAlpha;
+        ctx3.globalAlpha = a0 / 0.3 * 0.75;
+        ctx3.strokeStyle = this.color === "r" ? "#ffa090" : "#a0b8ff";
+        ctx3.setLineDash([2, 2]);
+        ctx3.beginPath();
+        ctx3.arc(x + w / 2, y + 5, 5.5, 0, Math.PI * 2);
+        ctx3.stroke();
+        ctx3.strokeRect(x + 0.5, y + 9.5, w - 1, h - 10);
+        ctx3.setLineDash([]);
+        ctx3.globalAlpha = a0;
+      }
     }
   };
   var KiteBird = class extends Enemy {
@@ -11139,7 +11151,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       return (a + b + 1) / 2 * TILE;
     }
     /** 棘からの戻し先: 叩かれた位置に最も近い柱の上 */
-    safeSpot(_g, x) {
+    safeSpot(g2, x) {
+      this.init(g2);
+      if (!this.pillars.length) return { x, y: this.floorY * TILE };
       let best = 0;
       for (let i = 1; i < this.pillars.length; i++) if (Math.abs(this.pillarCx(i) - x) < Math.abs(this.pillarCx(best) - x)) best = i;
       return { x: this.pillarCx(best), y: this.floorY * TILE };
@@ -11210,6 +11224,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       this.crumbling = this.crumbling.filter((c) => c.t > 0);
       if (this.stage <= 2) {
         this.summonT -= dt;
+        for (const e of g2.enemies) if (e.kind === "E8" && e.props.summoned && !e.dead && e.b.y > (this.floorY + 1) * TILE) {
+          e.dead = true;
+          g2.burst(e.cx, e.cy, "#ff3ad0", 8);
+        }
         const shades = g2.enemies.filter((e) => e.kind === "E8" && !e.dead).length;
         if (this.summonT <= 0) {
           this.summonT = this.stage === 1 ? 5 : 7;
@@ -11223,7 +11241,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
               }
             }
             if (tx) {
-              const col = Math.random() < 0.5 ? "r" : "b";
+              const under = r.raw(tx, this.floorY);
+              const col = this.stage === 2 && (under === "r" || under === "b") ? under : Math.random() < 0.5 ? "r" : "b";
               g2.enemies.push(makeEnemy("E8", tx, this.floorY - 1, this.props.area ?? "A8", { color: col, summoned: true }));
               g2.burst(tx * TILE + 8, (this.floorY - 1) * TILE, col === "r" ? "#e04a3a" : "#3a5ae0", 12);
               g2.tele.emit("shadeSummon", { boss: "B8", color: col });
@@ -11880,6 +11899,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       else if (cy < 0) side = "U";
       else if (cy > r.ph) side = "D";
       if (!side) return;
+      if ((side === "L" || side === "R") && p.hurtLock > 0) {
+        const b = p.b;
+        b.x = side === "L" ? -b.w / 2 + 1 : r.pw - b.w / 2 - 1;
+        b.vx = 0;
+        return;
+      }
       const coord = side === "L" || side === "R" ? Math.floor(cy / TILE) : Math.floor(cx / TILE);
       const cands = this.exits.filter((e) => e.side === side);
       let ex = cands.find((e) => coord >= e.from && coord <= e.to2);
@@ -12449,6 +12474,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
           if (q) pos = { x: q.x - p.b.w / 2, y: q.y - p.b.h };
         }
       }
+      if (!this.canStandAt(pos.x, pos.y, p.b.w, p.b.h)) {
+        const alt = this.findFixedStand(src0.x + p.b.w / 2, src0.y + p.b.h, p.b.w, p.b.h);
+        if (alt) {
+          pos = alt;
+          useFixed = true;
+        }
+      }
       p.place(pos.x, pos.y);
       p.lastSafeColored = saved.c && !useFixed;
       if (p.lastSafeColored) p.lastSafeFixed = saved.f;
@@ -12457,6 +12489,37 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       if (toward) p.facing = -toward;
       p.hurtLock = 0;
       this.fadeT = 0.2;
+    }
+    /** その位置（px, 体の左上）に、いまの色で立てて体が埋まらないか */
+    canStandAt(x, y, w, h) {
+      const r = this.room, fty = Math.round((y + h) / TILE);
+      const stand = r.solidAt(Math.floor(x / TILE), fty) || r.solidAt(Math.floor((x + w - 0.01) / TILE), fty);
+      return stand && !r.rectSolid(x, y, w, h);
+    }
+    /** 色ブロック・罠に関わらない床のうち (fx, fy)〈足元の px〉に最も近い立てる位置。なければ null */
+    findFixedStand(fx, fy, w, h) {
+      const r = this.room, hh = Math.ceil(h / TILE);
+      const fixed = (c) => c === "#" || c === "I";
+      const bad = (c) => c === "^" || c === "~" || c === "r" || c === "b";
+      let best = null, bd = 1e18;
+      for (let ty = hh; ty < r.th; ty++) for (let tx = 1; tx < r.tw - 1; tx++) {
+        if (!fixed(r.raw(tx, ty))) continue;
+        let ok = true;
+        for (let k = 1; k <= hh && ok; k++) {
+          const c = r.raw(tx, ty - k);
+          if (r.solidAt(tx, ty - k) || bad(c)) ok = false;
+        }
+        for (const nx of [tx - 1, tx + 1]) if (bad(r.raw(nx, ty)) || bad(r.raw(nx, ty - 1))) ok = false;
+        if (!ok) continue;
+        const x = tx * TILE + (TILE - w) / 2, y = ty * TILE - h;
+        if (this.unsafeAt({ x, y, w, h }) || r.rectSolid(x, y, w, h)) continue;
+        const d = (x + w / 2 - fx) ** 2 + (ty * TILE - fy) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = { x, y };
+        }
+      }
+      return best ? this.safeReturnPos(best.x, best.y, w, h) : null;
     }
     /** 罠からの戻し位置: 記録した安全地点を、同じ床の「罠・穴の縁」から 1.5 タイル以上内側へ寄せる（床が狭ければ中央） */
     safeReturnPos(x, y, w, h) {
@@ -13290,9 +13353,20 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
             ctx3.fillStyle = "rgba(255,255,255,0.25)";
             ctx3.fillRect(X, Y, TILE, 1);
           } else {
-            ctx3.globalAlpha = 0.25;
-            ctx3.strokeStyle = col;
+            const lt = c === "r" ? "#ffa090" : "#a0b8ff";
+            ctx3.globalAlpha = 0.55;
+            ctx3.strokeStyle = lt;
+            ctx3.setLineDash([3, 2]);
             ctx3.strokeRect(X + 0.5, Y + 0.5, TILE - 1, TILE - 1);
+            ctx3.setLineDash([]);
+            ctx3.globalAlpha = 0.3;
+            ctx3.beginPath();
+            for (let k = 4; k < TILE * 2; k += 6) {
+              const a = Math.min(k, TILE), b = Math.max(0, k - TILE);
+              ctx3.moveTo(X + a, Y + b);
+              ctx3.lineTo(X + b, Y + a);
+            }
+            ctx3.stroke();
             ctx3.globalAlpha = 1;
           }
           break;

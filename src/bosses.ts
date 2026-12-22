@@ -745,7 +745,9 @@ export class Unraveler extends Boss {
   isPillar(tx: number) { return this.pillars.some(([a, b]) => tx >= a && tx <= b); }
   pillarCx(i: number) { const [a, b] = this.pillars[i]; return (a + b + 1) / 2 * TILE; }
   /** 棘からの戻し先: 叩かれた位置に最も近い柱の上 */
-  safeSpot(_g: Game, x: number) {
+  safeSpot(g: Game, x: number) {
+    this.init(g); // 導入 0.8 秒中（init 前）でも柱を持つ
+    if (!this.pillars.length) return { x, y: this.floorY * TILE };
     let best = 0;
     for (let i = 1; i < this.pillars.length; i++) if (Math.abs(this.pillarCx(i) - x) < Math.abs(this.pillarCx(best) - x)) best = i;
     return { x: this.pillarCx(best), y: this.floorY * TILE };
@@ -805,6 +807,8 @@ export class Unraveler extends Boss {
     if (this.stage <= 2) {
       // 色影の召喚（最大 2 体）
       this.summonT -= dt;
+      // 床より下（棘の穴）へ落ちた召喚色影は消す（上限を埋めたまま残らない）
+      for (const e of g.enemies) if (e.kind === 'E8' && e.props.summoned && !e.dead && e.b.y > (this.floorY + 1) * TILE) { e.dead = true; g.burst(e.cx, e.cy, '#ff3ad0', 8); }
       const shades = g.enemies.filter((e) => e.kind === 'E8' && !e.dead).length;
       if (this.summonT <= 0) {
         this.summonT = this.stage === 1 ? 5 : 7;
@@ -812,7 +816,9 @@ export class Unraveler extends Boss {
           let tx = 0;
           for (let n = 0; n < 12; n++) { const c = 12 + Math.floor(Math.random() * (r.tw - 24)); if (Math.abs(c * TILE - p.cx) > 5 * TILE && !this.isPillar(c)) { tx = c; break; } }
           if (tx) {
-            const col = Math.random() < 0.5 ? 'r' : 'b';
+            // 第 2 段階は足元の列の床と同じ色で召喚する（反対色の床を抜けて穴へ落ちない）
+            const under = r.raw(tx, this.floorY);
+            const col = this.stage === 2 && (under === 'r' || under === 'b') ? under : (Math.random() < 0.5 ? 'r' : 'b');
             g.enemies.push(makeEnemy('E8', tx, this.floorY - 1, this.props.area ?? 'A8', { color: col, summoned: true }));
             g.burst(tx * TILE + 8, (this.floorY - 1) * TILE, col === 'r' ? '#e04a3a' : '#3a5ae0', 12);
             g.tele.emit('shadeSummon', { boss: 'B8', color: col });
