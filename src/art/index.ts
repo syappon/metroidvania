@@ -68,6 +68,7 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
     for (const k of r.override) {
       if (doorCells.has(k)) continue;
       const tx = k % r.tw, ty = (k - tx) / r.tw, X = tx * TILE, Y = ty * TILE;
+      if ('#hxI'.includes(r.tiles[ty][tx])) continue; // 地形の中は焼いた絵のまま
       if (X > cx + VIEW_W || X + TILE < cx || Y > cy + VIEW_H || Y + TILE < cy) continue;
       ctx.fillStyle = P.hiwada; ctx.fillRect(X + 1, Y, 14, TILE);
       ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.8; ctx.strokeRect(X + 1.4, Y + 0.4, 13.2, TILE - 0.8);
@@ -121,7 +122,7 @@ function drawPlayerArt(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   if (mode === 'dash') {
     const dir = pl.dashDir;
     [0.35, 0.2, 0.1].forEach((a, i) => {
-      ctx.save(); ctx.globalAlpha = a; ctx.translate(fx - dir * (5 + i * 5), fy); ctx.scale(dir, 1);
+      ctx.save(); ctx.globalAlpha = a; ctx.translate(fx - dir * (7 + i * 7), fy); ctx.scale(dir, 1);
       drawFigure(ctx, { ...pose, sil: true }); ctx.restore();
     });
   }

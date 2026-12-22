@@ -13244,7 +13244,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     A1: { bg: "#d6c296", body: "#8a5a36", deep: "#6b4a2e", top: "#3f8a6a", acc: "#d4ad4a" }
   };
   var ART_AREAS = /* @__PURE__ */ new Set(["A1"]);
-  var artCfg = { enabled: true };
+  var artCfg = { enabled: true, hitbox: false };
   function readHash() {
     artCfg.enabled = !/classic/i.test(location.hash);
   }
@@ -13969,6 +13969,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
           const len = 160 + R() * 220;
           kasumi(x, R, px + len / 2, y0 + (R() - 0.3) * 16, len, 16 + R() * 18, P.gofun, 0.55);
           px += len * (0.6 + R() * 0.5);
+        }
+        px = -80 + R() * 60;
+        while (px < sz.w + 60) {
+          const len = 150 + R() * 200, yy = sz.h * (0.14 + R() * 0.16);
+          kasumi(x, R, px + len / 2, yy, len, 12 + R() * 10, P.gofun, 0.5);
+          if (R() < 0.6) kasumi(x, R, px + len * 0.75, yy + 11, len * 0.55, 9 + R() * 5, P.gofun, 0.45);
+          px += len + 80 + R() * 160;
         }
         layers.push({ b, f });
       }
@@ -14955,7 +14962,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     ctx3.strokeStyle = rgba(P.usuzumi, 0.6);
     ctx3.lineWidth = 0.4;
     ctx3.beginPath();
-    ctx3.arc(-0.5, 0.5, 3, 0.4, 2.6);
+    ctx3.arc(-1.2, -1.2, 2.6, 3.4, 5.4);
+    ctx3.stroke();
+    ctx3.beginPath();
+    ctx3.arc(1.8, -2.4, 1.4, 4.2, 6);
     ctx3.stroke();
     ctx3.fillStyle = P.kindei;
     ctx3.strokeStyle = P.sumi;
@@ -15161,6 +15171,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         ctx3.stroke();
       }
     };
+    if (tele) {
+      ctx3.fillStyle = rgba(P.ni, 0.85);
+      ctx3.beginPath();
+      ctx3.ellipse(-11 + back, -10, 7, 6, 0, 0, Math.PI * 2);
+      ctx3.fill();
+    }
     leg(-10 + back - gait, blink);
     ctx3.beginPath();
     ctx3.moveTo(-18, -6);
@@ -15176,6 +15192,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     ctx3.strokeStyle = P.sumi;
     ctx3.lineWidth = 1.5;
     ctx3.stroke();
+    if (tele) {
+      ctx3.fillStyle = rgba(P.ni, blink ? 0.9 : 0.55);
+      ctx3.beginPath();
+      ctx3.ellipse(-11 + back * 0.5, -10, 6.5, 6, -0.3, 0, Math.PI * 2);
+      ctx3.fill();
+    }
     ctx3.strokeStyle = P.sumi;
     ctx3.lineWidth = 0.5;
     const ridge = (u) => {
@@ -15389,9 +15411,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         brush(ctx3, [[cx - 1, base], [cx + 1, base - h * 0.35], [cx - 1, base - h * 0.7], [cx + 2, base - h * 0.95]], (t) => 6 - t * 3.5);
         ctx3.fillStyle = P.sumi;
         brush(ctx3, [[cx - 3.6, base], [cx - 1.6, base - h * 0.35], [cx - 3.6, base - h * 0.7]], harai(1.2));
-        brush(ctx3, [[cx, base - h * 0.55], [cx + 10, base - h * 0.68], [cx + 20, base - h * 0.72]], harai(1.6));
-        brush(ctx3, [[cx, base - h * 0.42], [cx - 9, base - h * 0.55], [cx - 18, base - h * 0.6]], harai(1.4));
-        for (const [ox, oy, rx, ry] of [[0, -1, 20, 9], [-18, -0.66, 13, 6], [19, -0.76, 14, 6], [2, -1.18, 13, 6]]) {
+        brush(ctx3, [[cx, base - h * 0.55], [cx + 10, base - h * 0.68], [cx + 22 * Math.min(1.25, 0.75 + h / 260), base - h * 0.75]], harai(1.6));
+        brush(ctx3, [[cx, base - h * 0.42], [cx - 9, base - h * 0.55], [cx - 21 * Math.min(1.25, 0.75 + h / 260), base - h * 0.65]], harai(1.4));
+        const cs = Math.min(1.25, 0.75 + h / 260);
+        for (const [ox, oy, rx0, ry0] of [[0, -1, 26, 10], [-22, -0.66, 18, 7], [22, -0.76, 19, 7], [4, -1.16, 16, 6.5]]) {
+          const rx = rx0 * cs, ry = ry0 * cs;
           ctx3.beginPath();
           ctx3.ellipse(cx + ox, base + oy * h, rx, ry, 0, 0, Math.PI * 2);
           ctx3.fillStyle = crown;
@@ -16363,7 +16387,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     if (g2.banner) {
       const b = g2.banner, bY = b.low ? 150 : 70;
       if ((b.t > 0 || g2.freezeT > 0) && b.t < 3.2) {
-        const k = Math.min(1, (b.t + (g2.freezeT > 0 ? 0.3 : 0)) / 0.25);
+        const k = g2.freezeT > 0 ? Math.min(1, (0.8 - g2.freezeT) / 0.2 + 0.2) : Math.min(1, (3.2 - b.t) / 0.3);
         ctx3.globalAlpha = k;
         put(ctx3, cached("get:" + b.title + b.desc, 270, 54, s, (x) => {
           paperBand(x, 270, 54, 0.95, hashStr(b.title));
@@ -16553,6 +16577,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       for (const k of r.override) {
         if (doorCells.has(k)) continue;
         const tx = k % r.tw, ty = (k - tx) / r.tw, X = tx * TILE, Y = ty * TILE;
+        if ("#hxI".includes(r.tiles[ty][tx])) continue;
         if (X > cx + VIEW_W || X + TILE < cx || Y > cy + VIEW_H || Y + TILE < cy) continue;
         ctx3.fillStyle = P.hiwada;
         ctx3.fillRect(X + 1, Y, 14, TILE);
@@ -16627,7 +16652,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       [0.35, 0.2, 0.1].forEach((a, i) => {
         ctx3.save();
         ctx3.globalAlpha = a;
-        ctx3.translate(fx - dir * (5 + i * 5), fy);
+        ctx3.translate(fx - dir * (7 + i * 7), fy);
         ctx3.scale(dir, 1);
         drawFigure(ctx3, { ...pose, sil: true });
         ctx3.restore();
@@ -16656,6 +16681,24 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     drawFigure(ctx3, pose);
     if (pl.attackT > 0) drawSlash(ctx3, g2.st.attackW, 1 - pl.attackT / 0.1, pl.attackDown);
     ctx3.restore();
+    if (artCfg.hitbox) {
+      ctx3.save();
+      ctx3.lineWidth = 0.5;
+      ctx3.strokeStyle = "#0090c0";
+      ctx3.strokeRect(b.x, b.y, b.w, b.h);
+      ctx3.setLineDash([1.5, 1]);
+      ctx3.strokeStyle = "#c03060";
+      ctx3.strokeRect(b.x - 3, b.y - 2, b.w + 6, b.h + 2);
+      ctx3.restore();
+      const ab = pl.attackBox(g2);
+      if (ab) {
+        ctx3.save();
+        ctx3.lineWidth = 0.5;
+        ctx3.strokeStyle = "#e08000";
+        ctx3.strokeRect(ab.x, ab.y, ab.w, ab.h);
+        ctx3.restore();
+      }
+    }
     if (f.hurtT < 0.4) {
       const k = f.hurtT / 0.4;
       ctx3.save();

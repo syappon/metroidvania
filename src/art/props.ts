@@ -62,9 +62,11 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       brush(ctx, [[cx - 1, base], [cx + 1, base - h * 0.35], [cx - 1, base - h * 0.7], [cx + 2, base - h * 0.95]], (t) => 6 - t * 3.5);
       ctx.fillStyle = P.sumi;
       brush(ctx, [[cx - 3.6, base], [cx - 1.6, base - h * 0.35], [cx - 3.6, base - h * 0.7]], harai(1.2));
-      brush(ctx, [[cx, base - h * 0.55], [cx + 10, base - h * 0.68], [cx + 20, base - h * 0.72]], harai(1.6));
-      brush(ctx, [[cx, base - h * 0.42], [cx - 9, base - h * 0.55], [cx - 18, base - h * 0.6]], harai(1.4));
-      for (const [ox, oy, rx, ry] of [[0, -1.0, 20, 9], [-18, -0.66, 13, 6], [19, -0.76, 14, 6], [2, -1.18, 13, 6]] as const) {
+      brush(ctx, [[cx, base - h * 0.55], [cx + 10, base - h * 0.68], [cx + 22 * Math.min(1.25, 0.75 + h / 260), base - h * 0.75]], harai(1.6));
+      brush(ctx, [[cx, base - h * 0.42], [cx - 9, base - h * 0.55], [cx - 21 * Math.min(1.25, 0.75 + h / 260), base - h * 0.65]], harai(1.4));
+      const cs = Math.min(1.25, 0.75 + h / 260);
+      for (const [ox, oy, rx0, ry0] of [[0, -1.0, 26, 10], [-22, -0.66, 18, 7], [22, -0.76, 19, 7], [4, -1.16, 16, 6.5]] as const) {
+        const rx = rx0 * cs, ry = ry0 * cs;
         ctx.beginPath(); ctx.ellipse(cx + ox, base + oy * h, rx, ry, 0, 0, Math.PI * 2);
         ctx.fillStyle = crown; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.stroke();
         ctx.strokeStyle = rgba(P.sumi, 0.45); ctx.lineWidth = 0.4;

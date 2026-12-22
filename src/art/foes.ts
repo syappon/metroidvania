@@ -69,7 +69,7 @@ function drawE2(ctx: CanvasRenderingContext2D, e: Enemy) {
   ctx.closePath(); ctx.fillStyle = cotton; ctx.fill();
   ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.stroke();
   ctx.strokeStyle = rgba(P.usuzumi, 0.6); ctx.lineWidth = 0.4;
-  ctx.beginPath(); ctx.arc(-0.5, 0.5, 3, 0.4, 2.6); ctx.stroke();
+  ctx.beginPath(); ctx.arc(-1.2, -1.2, 2.6, 3.4, 5.4); ctx.stroke(); ctx.beginPath(); ctx.arc(1.8, -2.4, 1.4, 4.2, 6.0); ctx.stroke(); // 綿の渦
   // 踏める印（上面の金泥の菱）
   ctx.fillStyle = P.kindei; ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.5;
   ctx.beginPath(); ctx.moveTo(0, -8.3); ctx.lineTo(1.8, -6.7); ctx.lineTo(0, -5.3); ctx.lineTo(-1.8, -6.7); ctx.closePath(); ctx.fill(); ctx.stroke();
@@ -176,6 +176,9 @@ function drawB1(ctx: CanvasRenderingContext2D, e: Enemy & { floorY?: number; pha
     ctx.fillStyle = hot ? P.ni : mix(NEZU, P.sumi, 0.25); ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.2; ctx.stroke();
     ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.5; for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(lx - 3 + k * 2, 0); ctx.lineTo(lx - 3.6 + k * 2, 1); ctx.stroke(); }
   };
+  if (tele) { // 予兆: 後ろ腿に丹の隈（予兆の間ずっと）＋後ろ足が丹に点滅
+    ctx.fillStyle = rgba(P.ni, 0.85); ctx.beginPath(); ctx.ellipse(-11 + back, -10, 7, 6, 0, 0, Math.PI * 2); ctx.fill();
+  }
   leg(-10 + back - gait, blink);
   // 胴（量感のある塊）
   ctx.beginPath();
@@ -189,6 +192,7 @@ function drawB1(ctx: CanvasRenderingContext2D, e: Enemy & { floorY?: number; pha
   const bodyC = ph2 ? mix(NEZU, P.sumi, 0.15) : NEZU;
   ctx.fillStyle = bodyC; ctx.fill();
   ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.5; ctx.stroke();
+  if (tele) { ctx.fillStyle = rgba(P.ni, blink ? 0.9 : 0.55); ctx.beginPath(); ctx.ellipse(-11 + back * 0.5, -10, 6.5, 6, -0.3, 0, Math.PI * 2); ctx.fill(); }
   // 毛描き（0.5 の短線の反復。背の稜線に沿って。第2段階は逆立つ）
   ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.5;
   const ridge = (u: number) => { // 背の稜線上の点と法線

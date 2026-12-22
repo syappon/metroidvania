@@ -101,7 +101,7 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
   if (g.banner) {
     const b = g.banner, bY = b.low ? 150 : 70;
     if ((b.t > 0 || g.freezeT > 0) && b.t < 3.2) {
-      const k = Math.min(1, (b.t + (g.freezeT > 0 ? 0.3 : 0)) / 0.25);
+      const k = g.freezeT > 0 ? Math.min(1, (0.8 - g.freezeT) / 0.2 + 0.2) : Math.min(1, (3.2 - b.t) / 0.3); // 帯が開いて、最後に薄れる
       ctx.globalAlpha = k;
       put(ctx, cached('get:' + b.title + b.desc, 270, 54, s, (x) => {
         paperBand(x, 270, 54, 0.95, hashStr(b.title));

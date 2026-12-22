@@ -114,6 +114,14 @@ export function bakeBg(r: RoomRT, s: number, key: string): BgArt {
       const y0 = sz.h * 0.62;
       let px = -60;
       while (px < sz.w + 60) { const len = 160 + R() * 220; kasumi(x, R, px + len / 2, y0 + (R() - 0.3) * 16, len, 16 + R() * 18, P.gofun, 0.55); px += len * (0.6 + R() * 0.5); }
+      // 上空のすやり霞（段違いに 2 枚重ね、空の余白を区切る）
+      px = -80 + R() * 60;
+      while (px < sz.w + 60) {
+        const len = 150 + R() * 200, yy = sz.h * (0.14 + R() * 0.16);
+        kasumi(x, R, px + len / 2, yy, len, 12 + R() * 10, P.gofun, 0.5);
+        if (R() < 0.6) kasumi(x, R, px + len * 0.75, yy + 11, len * 0.55, 9 + R() * 5, P.gofun, 0.45);
+        px += len + 80 + R() * 160;
+      }
       layers.push({ b, f });
     }
     // L3 中景（里: 家・柴垣・干した端切れ・秋草）
