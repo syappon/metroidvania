@@ -84,7 +84,7 @@ for (const r of ROOM_LIST) {
     if (en.kind === 'door') {
       if (!en.props?.id) E(`${r.id}: door に id がない`);
       if (en.props?.key && !ITEM_BY_ID[en.props.key]) E(`${r.id}: door の鍵 ${en.props.key} が未定義`);
-      if (!en.props?.key && !en.props?.oneWay) W(`${r.id}: door に key も oneWay もない`);
+      if (!en.props?.key && !en.props?.oneWay && !en.props?.knots) W(`${r.id}: door に key も oneWay もない`);
     }
     if (en.kind === 'gate' && !en.props?.req) E(`${r.id}: gate に req がない`);
     // 色影 E8 は朱/藍の色を持つ（色がないと実体化の判定ができない）

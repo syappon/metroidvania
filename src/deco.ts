@@ -6,6 +6,7 @@ import type { AreaMeta, DecoDef } from './rooms/types';
 export const DECO_KINDS = [
   'beam', 'post', 'flag', 'tree', 'furnace', 'chain', 'rope', 'lantern', 'bell', 'gear', 'shelf', 'waterfall',
   'pipe', 'roof', 'window', 'plumb', 'barrel', 'cart', 'abacus', 'keys', 'globe', 'roots', 'banner', 'crate', 'arch', 'cloth',
+  'icicle', 'tent', 'snow', 'threads',
 ] as const;
 
 function shade(hex: string, k: number): string {
@@ -208,6 +209,40 @@ function drawDeco(ctx: CanvasRenderingContext2D, d: DecoDef, a: AreaMeta, time: 
       const pal = [col, '#e04a3a', '#3a5ae0', '#d8b040'];
       for (let k = 0; k * 10 < w; k++) { ctx.fillStyle = pal[(k + d.x) % pal.length]; const len = h * (0.6 + ((k * 7 + d.y) % 4) / 10); ctx.fillRect(x + k * 10 + Math.sin(time + k) * 1, y, 7, len); }
       ctx.fillStyle = WOOD_D; ctx.fillRect(x - 2, y - 2, w + 4, 3);
+      break;
+    }
+    case 'icicle': { // 垂れる氷柱（幅 w に不揃いの三角。h = 最長の長さ）
+      ctx.fillStyle = d.c ?? 'rgba(220,240,255,0.85)';
+      for (let k = 0, i = 0; k < w; k += 5, i++) { const len = h * (0.35 + ((i * 7 + d.x) % 5) / 7); ctx.beginPath(); ctx.moveTo(x + k, y); ctx.lineTo(x + k + 4, y); ctx.lineTo(x + k + 2, y + len); ctx.closePath(); ctx.fill(); }
+      ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(x, y, w, 2);
+      break;
+    }
+    case 'tent': { // 天幕（三角の帆布・縞・支柱）
+      ctx.fillStyle = d.c ?? '#d8e8ee';
+      ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x + w / 2, y); ctx.lineTo(x + w, y + h); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(90,120,140,0.5)'; ctx.lineWidth = 1;
+      for (let k = 1; k < 6; k++) { ctx.beginPath(); ctx.moveTo(x + w / 2, y); ctx.lineTo(x + w * k / 6, y + h); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(40,60,80,0.55)'; ctx.beginPath(); ctx.moveTo(x + w / 2 - w * 0.12, y + h); ctx.lineTo(x + w / 2, y + h * 0.45); ctx.lineTo(x + w / 2 + w * 0.12, y + h); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = WOOD; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + w / 2, y - 6); ctx.lineTo(x + w / 2, y + 2); ctx.stroke();
+      break;
+    }
+    case 'snow': { // 雪の吹きだまり（なだらかな山）
+      ctx.fillStyle = d.c ?? 'rgba(240,248,255,0.9)';
+      ctx.beginPath(); ctx.moveTo(x, y + h);
+      for (let k = 0; k <= w; k += 4) ctx.lineTo(x + k, y + h - Math.sin(k / w * Math.PI) * h - Math.sin(k * 0.4 + d.x) * 1.5);
+      ctx.lineTo(x + w, y + h); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.8)'; for (let k = 0; k < 5; k++) { const sx = x + ((k * 37 + time * 8) % w), sy = y - ((time * 20 + k * 23) % (3 * T)); ctx.fillRect(sx, sy, 1.5, 1.5); }
+      break;
+    }
+    case 'threads': { // ほどけて垂れる糸（芯の布地）
+      ctx.strokeStyle = col; ctx.lineWidth = 1;
+      for (let k = 0; k < w; k += 6) {
+        const len = h * (0.5 + ((k * 11 + d.y) % 7) / 12);
+        ctx.globalAlpha = (d.a ?? 0.8) * (0.5 + ((k * 5) % 4) / 8);
+        ctx.beginPath(); ctx.moveTo(x + k, y);
+        ctx.bezierCurveTo(x + k + 6 * Math.sin(time + k), y + len * 0.3, x + k - 6 * Math.cos(time * 0.8 + k), y + len * 0.7, x + k + 3 * Math.sin(time * 1.3 + k), y + len);
+        ctx.stroke();
+      }
       break;
     }
   }

@@ -90,6 +90,8 @@ export function drawWorld(ctx: CanvasRenderingContext2D, g: Game, time: number) 
         break;
     }
   }
+  // 凍結床（B7）
+  for (const ic of g.ice) { ctx.fillStyle = `rgba(210,245,255,${ic.t < 0.5 && Math.floor(ic.t * 12) % 2 ? 0.35 : 0.75})`; ctx.fillRect(ic.x0 * TILE, ic.y * TILE - 2, (ic.x1 - ic.x0 + 1) * TILE, 5); }
   // エンティティ
   for (const e of g.ents) {
     if (e.kind === 'item' && !e.taken) drawItem(ctx, e.id, e.x + 8, e.y + 8 + Math.sin(time * 3) * 2, time);
@@ -104,6 +106,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, g: Game, time: number) 
       ctx.strokeStyle = '#3a1a10'; for (let k = 6; k < hh - 3; k += 8) { ctx.beginPath(); ctx.moveTo(e.x + 3, e.y + k); ctx.lineTo(e.x + e.w - 3, e.y + k); ctx.stroke(); }
     }
     else if (e.kind === 'lore') { ctx.fillStyle = '#8a7a60'; ctx.fillRect(e.x + 3, e.y + 2, 10, 14); ctx.strokeStyle = area.acc; ctx.strokeRect(e.x + 5.5, e.y + 4.5, 5, 8); }
+    else if (e.kind === 'door' && !e.open && e.def.props?.knots) {
+      // 芯の門: 結び目 7 つ（縫い留めた数だけ光る）
+      ctx.fillStyle = '#3a103a'; ctx.fillRect(e.x + 1, e.y, 14, e.h);
+      const n = g.knotCount();
+      for (let i = 0; i < e.def.props.knots; i++) { ctx.fillStyle = i < n ? '#ff3ad0' : '#5a3050'; ctx.beginPath(); ctx.arc(e.x + 8, e.y + 6 + i * (e.h - 12) / Math.max(1, e.def.props.knots - 1), 2.5, 0, Math.PI * 2); ctx.fill(); }
+    }
     else if (e.kind === 'door' && !e.open) {
       const key = e.def.props?.key;
       ctx.fillStyle = key ? '#806040' : '#5a4a3a'; ctx.fillRect(e.x + 2, e.y, 12, e.h);

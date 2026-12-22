@@ -201,7 +201,7 @@ export class Player {
       if (healing) target = 0;
       if (this.wallLock > 0) target = b.vx;
       if (this.hurtLock > 0) target = b.vx;
-      b.vx = approach(b.vx, target, PHYS.run / PHYS.accelTime * dt);
+      b.vx = approach(b.vx, target, PHYS.run / PHYS.accelTime * dt * (g.onIce(b) ? PHYS.iceFriction : 1)); // 凍結床（B7）は摩擦 0.2
 
       if (grounded) { this.coyote = PHYS.coyote; this.canDouble = true; this.airDashLeft = st.airDashes; }
       if (grounded && D) this.downHold += dt; else this.downHold = 0;

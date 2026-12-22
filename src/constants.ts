@@ -68,6 +68,7 @@ export const PHYS = {
   grainEnergy: 3,
   magnetRadius: 3 * 16,
   upExitBoost: 430,
+  iceFriction: 0.2, // B7 の凍結床: 加減速が 0.2 倍（DESIGN §6.2 摩擦 0.2）
 } as const;
 
 export const START_STATS = { hp: 5, energy: 30, atk: 2 };

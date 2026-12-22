@@ -38,18 +38,19 @@ const ABSTRACT_LINKS: { from: string; to: string; req: string[]; bosses?: string
   { from: 'A6', to: 'A7', req: ['A08'] },
   { from: 'A7', to: 'A8', req: ['A09'], bosses: ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7'] },
 ];
+const KNOT_BOSSES = ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7'];
 const BOSS_OF_REWARD: Record<string, string> = {};
 for (const [b, d] of Object.entries(BOSSES)) if (d.reward) BOSS_OF_REWARD[d.reward] = b;
 
 const PROF = new Map<string, number>();
 class RoomModel {
   def: RoomDef; tw: number; th: number;
-  doorAt = new Map<number, { id: string; key?: string; oneWay?: string; x: number; y0: number; y1: number }>();
+  doorAt = new Map<number, { id: string; key?: string; oneWay?: string; knots?: number; x: number; y0: number; y1: number }>();
   constructor(def: RoomDef) {
     this.def = def; this.tw = def.w * 30; this.th = def.h * 17;
     for (const e of def.entities) if (e.kind === 'door') {
       const h = e.props?.h ?? 3;
-      const d = { id: e.props!.id, key: e.props?.key, oneWay: e.props?.oneWay, x: e.x, y0: e.y, y1: e.y + h - 1 };
+      const d = { id: e.props!.id, key: e.props?.key, oneWay: e.props?.oneWay, knots: e.props?.knots, x: e.x, y0: e.y, y1: e.y + h - 1 };
       for (let y = d.y0; y <= d.y1; y++) this.doorAt.set(y * this.tw + e.x, d);
     }
   }
@@ -115,6 +116,8 @@ class Explorer {
     const d = m.doorAt.get(y * m.tw + x); if (!d) return false;
     if (this.doors.has(d.id)) return false;
     if (d.key && this.h(d.key)) return false;
+    // 芯の門（knots）: B1〜B7 の撃破（= 各報酬能力を得た）が揃えば開く
+    if (d.knots && KNOT_BOSSES.slice(0, d.knots).every((b) => { const rw = BOSSES[b].reward; return !!rw && this.h(rw); })) return false;
     return true;
   }
   /** 体が入れるセルか: 'free' | 'block' | 'hazard' */

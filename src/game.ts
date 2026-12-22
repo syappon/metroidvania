@@ -68,6 +68,8 @@ export class Game {
   dyingT = 0;
   idleT = 0;
   blockedToastRoom = '';
+  /** 凍結床（B7 の②）: 列 x0..x1・床の行 y（タイル）、残り秒 t。摩擦 0.2 */
+  ice: { x0: number; x1: number; y: number; t: number }[] = [];
 
   constructor(input: Input) {
     this.input = input;
@@ -118,7 +120,7 @@ export class Game {
     if (!this.st.has('A07')) this.st.color = 'r';
     this.room.color = this.st.color;
     this.enemies = []; this.projs = []; this.grains = []; this.particles = [];
-    this.ents = []; this.boss = null; this.bossActive = false;
+    this.ents = []; this.boss = null; this.bossActive = false; this.ice = [];
     this.buildExits(def);
     for (const e of def.entities) this.spawnEntity(def, e);
     this.buildGates(def);
@@ -293,6 +295,8 @@ export class Game {
     this.projs = this.projs.filter((x) => !x.dead);
     this.updateGrains(dt);
     this.updateParticles(dt);
+    for (const ic of this.ice) ic.t -= dt;
+    if (this.ice.length) this.ice = this.ice.filter((ic) => ic.t > 0);
     this.updateCrushers();
     if (this.mode !== 'play') return;
     this.updateEntities();
@@ -392,6 +396,11 @@ export class Game {
         if (pr.key) {
           if (st.has(pr.key)) { this.openDoor(e); this.passGate(this.gates.find((g) => g.id === `${this.room.def.id}:door:${e.id}`)); }
           else if (!this.toast) this.showToast(`錠がかかっている（${ITEM_BY_ID[pr.key]?.name ?? pr.key}が必要）`, 1.5);
+        } else if (pr.knots) {
+          // 芯の門（DESIGN §4.2）: 結び目（B1〜B7 の撃破フラグ）が揃うと開く。アイテムではない
+          const n = this.knotCount();
+          if (n >= pr.knots) this.openDoor(e);
+          else if (!this.toast) this.showToast(`芯の門は固く結ばれている（結び目 ${n}/${pr.knots}）`, 1.8);
         } else if (pr.oneWay) {
           const fromRight = p.cx > e.x + e.w / 2;
           if ((pr.oneWay === 'R') === fromRight) this.openDoor(e);
@@ -439,11 +448,20 @@ export class Game {
     }
   }
 
+  /** 縫い留めた結び目の数（B1〜B7。B8 は数えない） */
+  knotCount(): number { let n = 0; for (const b of ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7']) if (this.st.bosses.has(b)) n++; return n; }
+  addIce(x0: number, x1: number, y: number, t: number) { this.ice.push({ x0, x1, y, t }); }
+  /** 足元が凍結床か */
+  onIce(b: Body): boolean {
+    if (!this.ice.length || !b.onGround) return false;
+    const ty = Math.round((b.y + b.h) / TILE), x0 = Math.floor(b.x / TILE), x1 = Math.floor((b.x + b.w - 0.01) / TILE);
+    return this.ice.some((ic) => ic.y === ty && x1 >= ic.x0 && x0 <= ic.x1);
+  }
   private openDoor(e: RtEnt) {
     e.open = true; this.setDoorCells(e, false);
     this.st.shortcuts.add(e.id); sfx('door');
     const pr = e.def.props ?? {};
-    this.tele.emit('shortcutOpen', { id: e.id, room: this.room.def.id, kind: pr.key ? 'lock' : 'oneWay' });
+    this.tele.emit('shortcutOpen', { id: e.id, room: this.room.def.id, kind: pr.key ? 'lock' : pr.knots ? 'knots' : 'oneWay' });
     writeSave(this.st);
   }
 

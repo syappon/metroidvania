@@ -596,6 +596,125 @@ export class WindKite extends Boss {
   }
 }
 
+
+// B7 霜縫いの鷺: 高い止まり木を移動。①氷針の雨（落下地点に影で予告）②床の一部を凍結（凍結床は摩擦 0.2、2 秒で溶ける）
+// ③滑空で接近して嘴突き。第 2 段階: 止まり木が高くなる（杭＋滑空で近づく）。止まり木は部屋データの perches1 / perches2（足元のタイル）
+export class FrostHeron extends Boss {
+  perch: [number, number] = [0, 0];
+  cycle = 0;
+  rainX: number[] = [];
+  iceX0 = 0; iceX1 = 0;
+  swoopTo = { x: 0, y: 0 };
+  from = { x: 0, y: 0 };
+  constructor(x: number, y: number, area: AreaId, props: Record<string, any>) {
+    super('B7', x, y, area, props, 28, 30);
+    this.st = 'perch';
+    this.perch = [x, y];
+  }
+  get perches(): [number, number][] {
+    const p = (this.phase === 2 ? this.props.perches2 : this.props.perches1) as [number, number][] | undefined;
+    return p && p.length ? p : [[Math.floor(this.cx / TILE), Math.floor((this.b.y + this.b.h - 1) / TILE)]];
+  }
+  /** 床の上面（px）: 部屋の床の行（縁の 2 行の上）*/
+  floorTop(g: Game) { return (g.room.th - 2) * TILE; }
+  perchPos(p: [number, number]) { return { x: p[0] * TILE + 8 - this.b.w / 2, y: (p[1] + 1) * TILE - this.b.h }; }
+  onPhase2(g: Game) { g.shake(0.4); this.goPerch(g); }
+  goPerch(g: Game) {
+    const ps = this.perches; const p = g.player;
+    // プレイヤーから遠い方の止まり木を優先（同じ所には留まらない）
+    const cand = ps.filter((q) => q[0] !== this.perch[0] || q[1] !== this.perch[1]);
+    const list = cand.length ? cand : ps;
+    list.sort((a, b) => Math.abs(b[0] * TILE - p.cx) - Math.abs(a[0] * TILE - p.cx));
+    this.perch = list[Math.random() < 0.65 ? 0 : Math.floor(Math.random() * list.length)];
+    this.from = { x: this.b.x, y: this.b.y };
+    this.setState('fly');
+  }
+  update(g: Game, dt: number) {
+    const p = g.player, r = g.room;
+    const fl = this.floorTop(g);
+    this.b.vx = 0; this.b.vy = 0;
+    switch (this.st) {
+      case 'perch': {
+        const q = this.perchPos(this.perch); this.b.x = q.x; this.b.y = q.y;
+        this.facing = p.cx > this.cx ? 1 : -1;
+        if (this.stT >= (this.phase === 2 ? 1.0 : 1.4)) {
+          this.cycle++;
+          const k = this.cycle % 3;
+          if (k === 1) {
+            // 氷針の雨: プレイヤーの位置を中心に 5 本（第 2 段階は 7 本）、落下地点に影
+            const n = this.phase === 2 ? 3 : 2; this.rainX = [];
+            for (let i = -n; i <= n; i++) { const x = p.cx + i * 40 + (Math.random() - 0.5) * 10; if (x > TILE && x < r.pw - TILE) this.rainX.push(x); }
+            this.setState('rainWarn');
+          } else if (k === 2) {
+            const cx = Math.floor(p.cx / TILE);
+            this.iceX0 = Math.max(1, cx - 4); this.iceX1 = Math.min(r.tw - 2, cx + 4);
+            this.setState('freezeWarn');
+          } else {
+            this.setState('swoopWarn');
+          }
+        }
+        break;
+      }
+      case 'rainWarn':
+        if (this.stT >= 0.7) {
+          for (const x of this.rainX) g.projs.push(new Proj(x, 2 * TILE + 4, 0, 330, 3, 1, true, 2.5, 0, '#e8f8ff'));
+          this.setState('rainDone');
+        }
+        break;
+      case 'rainDone': if (this.stT >= 0.5) this.setState(this.cycle % 2 ? 'perch' : 'perch'); break;
+      case 'freezeWarn':
+        if (this.stT >= 0.6) { g.addIce(this.iceX0, this.iceX1, g.room.th - 2, 2.0); this.setState('freezeDone'); }
+        break;
+      case 'freezeDone': if (this.stT >= 0.4) this.setState('perch'); break;
+      case 'swoopWarn':
+        this.facing = p.cx > this.cx ? 1 : -1;
+        if (this.stT >= 0.5) {
+          this.swoopTo = { x: Math.max(TILE, Math.min(r.pw - TILE - this.b.w, p.cx - this.b.w / 2)), y: fl - this.b.h };
+          this.setState('swoop');
+        }
+        break;
+      case 'swoop': {
+        const sp = this.phase === 2 ? 320 : 270;
+        const dx = this.swoopTo.x - this.b.x, dy = this.swoopTo.y - this.b.y, d = Math.hypot(dx, dy);
+        if (d < sp * dt + 1) { this.b.x = this.swoopTo.x; this.b.y = this.swoopTo.y; g.shake(0.15); this.setState('recover'); }
+        else { this.b.x += dx / d * sp * dt; this.b.y += dy / d * sp * dt; this.facing = dx > 0 ? 1 : -1; }
+        break;
+      }
+      case 'recover': if (this.stT >= 0.8) this.goPerch(g); break;
+      case 'fly': {
+        const q = this.perchPos(this.perch);
+        const dx = q.x - this.b.x, dy = q.y - this.b.y, d = Math.hypot(dx, dy), sp = 220;
+        if (d < sp * dt + 1) { this.b.x = q.x; this.b.y = q.y; this.setState('perch'); }
+        else { this.b.x += dx / d * sp * dt; this.b.y += dy / d * sp * dt; this.facing = dx > 0 ? 1 : -1; }
+        break;
+      }
+    }
+  }
+  drawBody(ctx: CanvasRenderingContext2D, g: Game) {
+    const { x, y, w, h } = this.b; const f = this.facing;
+    const fl = this.floorTop(g);
+    // 予告: 氷針の影 / 凍結する床
+    if (this.st === 'rainWarn') { ctx.fillStyle = Math.floor(this.stT * 12) % 2 ? 'rgba(40,60,90,0.55)' : 'rgba(40,60,90,0.3)'; for (const rx of this.rainX) { ctx.beginPath(); ctx.ellipse(rx, fl - 1, 7, 2.5, 0, 0, Math.PI * 2); ctx.fill(); } }
+    if (this.st === 'freezeWarn' && Math.floor(this.stT * 12) % 2) { ctx.fillStyle = 'rgba(200,240,255,0.55)'; ctx.fillRect(this.iceX0 * TILE, fl - 3, (this.iceX1 - this.iceX0 + 1) * TILE, 5); }
+    const cx = x + w / 2;
+    const warn = (this.st === 'swoopWarn' || this.st === 'rainWarn' || this.st === 'freezeWarn') && Math.floor(this.stT * 12) % 2 === 0;
+    // 脚
+    ctx.strokeStyle = '#506070'; ctx.lineWidth = 1.5;
+    if (this.st === 'perch' || this.st === 'recover' || this.st.endsWith('Warn') || this.st.endsWith('Done')) { ctx.beginPath(); ctx.moveTo(cx - 3, y + h - 8); ctx.lineTo(cx - 3, y + h); ctx.moveTo(cx + 3, y + h - 8); ctx.lineTo(cx + 3, y + h); ctx.stroke(); }
+    // 胴と翼
+    ctx.fillStyle = this.phase === 2 ? '#d8f0ff' : '#f4f8fa';
+    ctx.beginPath(); ctx.ellipse(cx, y + h - 13, 12, 8, 0, 0, Math.PI * 2); ctx.fill();
+    const flap = this.st === 'fly' || this.st === 'swoop' ? Math.sin(this.t * 14) * 8 : 0;
+    ctx.fillStyle = '#c8dce8'; ctx.beginPath(); ctx.moveTo(cx - f * 4, y + h - 16); ctx.lineTo(cx - f * 20, y + h - 22 - flap); ctx.lineTo(cx - f * 14, y + h - 8); ctx.closePath(); ctx.fill();
+    // 首と頭・嘴
+    ctx.strokeStyle = '#f4f8fa'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(cx + f * 6, y + h - 16); ctx.quadraticCurveTo(cx + f * 2, y + 6, cx + f * 8, y + 4); ctx.stroke(); ctx.lineWidth = 1;
+    ctx.fillStyle = '#f4f8fa'; ctx.beginPath(); ctx.arc(cx + f * 8, y + 4, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = warn ? '#ffffff' : '#e0b040'; ctx.beginPath(); ctx.moveTo(cx + f * 11, y + 2); ctx.lineTo(cx + f * (this.st === 'swoop' ? 26 : 20), y + 5); ctx.lineTo(cx + f * 11, y + 7); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#1a2630'; ctx.fillRect(cx + f * 8 - 1, y + 2, 2, 2);
+    if (warn) { ctx.strokeStyle = 'rgba(180,230,255,0.9)'; ctx.beginPath(); ctx.arc(cx, y + h / 2, 20, 0, Math.PI * 2); ctx.stroke(); }
+  }
+}
+
 export function makeBoss(id: string, x: number, y: number, area: AreaId, props: Record<string, any>): Boss | null {
   if (id === 'B1') return new Hamikajiri(x, y, area, props);
   if (id === 'B2') return new OriNamazu(x, y, area, props);
@@ -603,5 +722,6 @@ export function makeBoss(id: string, x: number, y: number, area: AreaId, props: 
   if (id === 'B4') return new CocoonMother(x, y, area, props);
   if (id === 'B5') return new TwoColorTailor(x, y, area, props);
   if (id === 'B6') return new WindKite(x, y, area, props);
+  if (id === 'B7') return new FrostHeron(x, y, area, props);
   return null;
 }
