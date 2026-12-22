@@ -534,6 +534,40 @@ for (const a of ['', 'A01', 'A02', 'A03', 'A04', 'A05', 'A06', 'A07', 'A08', 'A0
   const miss = ROOM_LIST.filter((rr) => !r.rooms.has(rr.id)).map((rr) => rr.id);
   console.log(`    ${a || '(なし)'}${a && a !== 'A01' ? '+A01' : ''}: 部屋${r.rooms.size} アイテム ${items.join(' ') || '-'}${r.bosses.size ? ' ボス ' + [...r.bosses].join(' ') : ''}${r.stubAreas.size ? ' 未実装エリア入口 ' + [...r.stubAreas].join(' ') : ''}${miss.length && miss.length < 10 ? ' 未到達 ' + miss.join(' ') : ''}`);
 }
+// A09 の I シャフト（gate type skyShaft, DESIGN §7.2 Round 4）: A09 なしでは上端に届かず、A09 があれば届くこと
+{
+  const noSky = new Set([...P.have].filter((i) => i !== 'A09'));
+  const exAll = new Explorer(P.have, P.doors), exNo = new Explorer(noSky, P.doors);
+  const rAll = exAll.explore([START]), rNo = exNo.explore([START]);
+  const sk = (st: State) => `${st.x},${st.y},${st.c}`;
+  let n = 0; const bad0 = bad;
+  for (const rm of ROOM_LIST) for (const en of rm.entities) {
+    if (en.kind !== 'gate' || en.props?.type !== 'skyShaft') continue;
+    n++;
+    const gw = en.props?.w ?? 1, gh = en.props?.h ?? 1;
+    // 部屋をまたぐ近道: ゲートの列を含む D 出口の先（下の部屋）から、その U 出口へ出られるか
+    const di = rm.exits.findIndex((e) => e.side === 'D' && en.x >= e.at && en.x < e.at + 3);
+    const reach = (ex: Explorer, r: ReturnType<Explorer['explore']>): boolean => {
+      if (di >= 0) {
+        const e = rm.exits[di]; const low = e.to;
+        const ui = ROOMS[low].exits.findIndex((b) => b.side === 'U' && b.to === rm.id && b.at === e.toAt);
+        const fromTop = new Set([0, 1].flatMap((cc) => ex.entrySeeds(rm.id, di * 2 + cc)).map((sd) => sk(sd.s)));
+        const seeds = (r.seeds.get(low) ?? []).filter((st) => !fromTop.has(sk(st)));
+        const o = ex.roomBFS(low, seeds);
+        return o.exits.has(ui * 2) || o.exits.has(ui * 2 + 1);
+      }
+      // 同じ部屋の寄り道: ゲートの矩形に体（足セル）が入れるか
+      const tw = rm.w * 30; const ctx = ex.newCtx();
+      ex.roomBFS(rm.id, r.seeds.get(rm.id) ?? [], false, ctx);
+      for (const k of ctx.vis.keys()) { const cell = k >> 3; const x = cell % tw, y = Math.floor(cell / tw); if (x >= en.x && x < en.x + gw && y >= en.y && y < en.y + gh) return true; }
+      return false;
+    };
+    const okAll = reach(exAll, rAll), leak = reach(exNo, rNo);
+    if (!okAll) { console.log(`  ERROR I シャフト ${rm.id}(${en.x},${en.y}): A09 があっても上端に届かない`); bad++; }
+    if (leak) { console.log(`  ERROR I シャフト ${rm.id}(${en.x},${en.y}): A09 なし（他の全アイテム）で上端に届く`); bad++; }
+  }
+  if (bad === bad0) console.log(`  I シャフト（A09）${n} か所: すべて A09 必須・A09 で到達可`);
+}
 console.log(`solve: ${bad ? 'NG' : 'OK'} (${Date.now() - t0}ms)`);
 if (bad) process.exit(1);
 void BOSS_OF_REWARD;

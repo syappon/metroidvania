@@ -22,7 +22,7 @@ export const TILE_GATES: Record<string, { type: string; req: string }> = {
   w: { type: 'updraft', req: 'A08' }, I: { type: 'slick', req: 'A09' },
 };
 
-export interface GateRT { id: string; type: string; req: string; x: number; y: number; w: number; h: number; char?: string; explicit: boolean; passed: boolean; cells?: Set<number> }
+export interface GateRT { id: string; type: string; req: string; x: number; y: number; w: number; h: number; char?: string; explicit: boolean; passed: boolean; cells?: Set<number>; up?: boolean }
 export interface RtEnt { def: EntityDef; kind: string; x: number; y: number; w: number; h: number; id: string; open?: boolean; taken?: boolean; ext?: number }
 
 /** 圧搾機（A3 H05 の罠）の周期。t は位相込みの経過時間。戻り値 0..1 = 下りている割合 */
@@ -222,7 +222,7 @@ export class Game {
     for (const e of this.ents) {
       if (e.kind === 'gate') {
         const p = e.def.props ?? {};
-        this.gates.push({ id: e.id, type: p.type ?? 'gate', req: p.req ?? '', x: e.x, y: e.y, w: e.w, h: e.h, explicit: true, passed: false });
+        this.gates.push({ id: e.id, type: p.type ?? 'gate', req: p.req ?? '', x: e.x, y: e.y, w: e.w, h: e.h, explicit: true, passed: false, up: !!p.up });
       } else if (e.kind === 'door' && e.def.props?.key) {
         this.gates.push({ id: `${def.id}:door:${e.id}`, type: 'lock', req: e.def.props.key, x: e.x, y: e.y, w: e.w, h: e.h, explicit: false, passed: !!e.open });
       }
@@ -436,7 +436,8 @@ export class Game {
     }
     // 明示ゲート通過
     for (const g of this.gates) {
-      if (g.explicit && !g.passed && overlap(g.x, g.y, g.w, g.h, p.b.x, p.b.y, p.b.w, p.b.h)) this.passGate(g);
+      // up: 上向きに動いている時だけ通過（A09 の I シャフト: 上の部屋から落ちて抜けた時に数えない）
+      if (g.explicit && !g.passed && (!g.up || p.b.vy < 0) && overlap(g.x, g.y, g.w, g.h, p.b.x, p.b.y, p.b.w, p.b.h)) this.passGate(g);
     }
     // 調べる（↑）
     if (inp.pressed('up') && p.b.onGround) {
