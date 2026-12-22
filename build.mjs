@@ -8,6 +8,7 @@ const html = `<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>綻び織りのツムギ</title>
+<meta name="claude:search" content="ほどけかけた巨大な織物の世界を糸巻き人形で探索する、2D横スクロールのメトロイドヴァニア。8つのエリアを巡り、二段ジャンプ・ダッシュ・グラップル・色の染め替えなどの能力を集めて道を開き、8体のボスを倒す。キーボードで遊ぶ、図形で描いたシンプルなアクション探索ゲーム。">
 <style>
 html,body{margin:0;height:100%;background:#0b0907;overflow:hidden}
 body{display:flex;align-items:center;justify-content:center}
