@@ -13247,7 +13247,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     A4: { bg: "#1e2e1c", body: "#4f8a5a", deep: "", top: "#a8cfa8", acc: "#a8c050", deepL: 48.5, deep2L: 45 },
     A5: { bg: "#1b1a22", body: "#6a6474", deep: "", top: "#a8adb3", acc: "#e04a3a", deepL: 40, deep2L: 37.5 },
     A6: { bg: "#b89850", body: "#4a3020", deep: "", top: "#e8c766", acc: "#2f4fa0", deepL: 18, deep2L: 13 },
-    A7: { bg: "#c9d6dc", body: "#6e7c88", deep: "", top: "#f4efe2", acc: "#8fb8d0", deepL: 46.5, deep2L: 41.5 },
+    A7: { bg: "#c9d6dc", body: "#737f8b", deep: "", top: "#f4efe2", acc: "#8fb8d0", deepL: 46.5, deep2L: 41.5 },
     A8: { bg: "#0c070c", body: "#6a4688", deep: "", top: "#d23a7a", acc: "#d4ad4a", deepL: 32, deep2L: 29 }
   };
   var BG_L = { A1: 79, A2: 15, A3: 14, A4: 17, A5: 10, A6: 64, A7: 85, A8: 2 };
@@ -13261,7 +13261,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     // A6 金地（明るい地・暗い地形）: 霞は金雲＝地の帯の上限 L*79 以下。上縁色の金箔（ΔE ≤ 12）にならないよう彩度を落とす（§2.4-2 Round 3 改訂）
     A6: { dark: false, line: "#6b3f2a", kasumi: "#d0b478", front: "#cdb070", lt: "#6b3f2a", dk: "#1e1a17", silk: false },
     // A7 白霜（明るい地・中間の地形）: 線は銀泥より一段暗い鼠、霞は胡粉でなく白群寄り（上縁の胡粉の雪と ΔE > 12）
-    A7: { dark: false, line: "#7d8a96", kasumi: "#d3e1ea", front: "#d6e2ea", lt: "#a8adb3", dk: "#3c4652", silk: true },
+    A7: { dark: false, line: "#7d8a96", kasumi: "#d3e1ea", front: "#d6e2ea", lt: "#a8adb3", dk: "#525c68", silk: true },
     // A8 綻びの芯（黒紙 L*2）: 線は金泥、霞は裂け目の暗い紫（地 +10 まで）
     A8: { dark: true, line: "#d4ad4a", kasumi: "#24152a", front: "#1e1122", lt: "#8a66a8", dk: "#0c070c", silk: true }
   };
@@ -13269,7 +13269,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   function rimOf(area) {
     return styleOf(area).dark ? "#d4ad4a" : area === "A6" ? "#f4efe2" : null;
   }
-  var ART_AREAS = /* @__PURE__ */ new Set(["A1", "A2", "A3", "A4", "A5", "A6"]);
+  var ART_AREAS = /* @__PURE__ */ new Set(["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8"]);
   var artCfg = { enabled: true, hitbox: false, overlay: false, bgOnly: false, noVeil: false };
   function readHash() {
     artCfg.enabled = !/classic/i.test(location.hash);
@@ -13797,7 +13797,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     return A;
   }
   var AREA_SHUN = { A1: "sumi", A2: "stone", A3: "wood", A4: "moss", A5: "plank", A6: "lacquer", A7: "frost", A8: "weave" };
-  var SHUN_COLOR = { sumi: mix(P.usuzumi, P.sumi, 0.45), stone: P.gindei, wood: mix(P.hiwada, P.sumi, 0.35), moss: P.byakuroku, plank: mix(P.sumi, P.nibi, 0.3), lacquer: mix(P.hiwada, P.taisha, 0.35), frost: mix(P.sumi, "#3c4652", 0.5), weave: "#2a1838" };
+  var SHUN_COLOR = { sumi: mix(P.usuzumi, P.sumi, 0.45), stone: P.gindei, wood: mix(P.hiwada, P.sumi, 0.35), moss: P.byakuroku, plank: mix(P.sumi, P.nibi, 0.3), lacquer: mix(P.hiwada, P.taisha, 0.35), frost: mix(P.usuzumi, "#3c4652", 0.5), weave: "#2a1838" };
   function bakeRoomCore(r, s, key) {
     const t0 = performance.now();
     const area = r.def.area, A = areaArt(area);
@@ -15988,10 +15988,22 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     {
       const f = 1, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 7);
       const avoid = [];
-      for (let ty = 1; ty < r.th; ty++) for (let tx = 0; tx < r.tw; tx++) {
-        const c = r.tiles[ty][tx], up = r.tiles[ty - 1][tx];
-        if ("#hxI=rb".includes(c) && !"#hxI".includes(up)) avoid.push([tx * TILE - 48, tx * TILE + TILE + 48, ty * TILE - 14, ty * TILE + 14]);
-        if (c === "^" || c === "~") avoid.push([tx * TILE - 8, tx * TILE + TILE + 8, ty * TILE - 52, ty * TILE + TILE]);
+      for (let ty = 1; ty < r.th; ty++) {
+        let s0 = -1, h0 = -1;
+        for (let tx = 0; tx <= r.tw; tx++) {
+          const c = tx < r.tw ? r.tiles[ty][tx] : ".", up = tx < r.tw ? r.tiles[ty - 1][tx] : "#";
+          const st2 = "#hxI=rb".includes(c) && !"#hxI".includes(up), hz = c === "^" || c === "~";
+          if (st2 && s0 < 0) s0 = tx;
+          if (!st2 && s0 >= 0) {
+            avoid.push([s0 * TILE - 48, tx * TILE + 48, ty * TILE - 14, ty * TILE + 14]);
+            s0 = -1;
+          }
+          if (hz && h0 < 0) h0 = tx;
+          if (!hz && h0 >= 0) {
+            avoid.push([h0 * TILE - 8, tx * TILE + 8, ty * TILE - 52, ty * TILE + TILE]);
+            h0 = -1;
+          }
+        }
       }
       const free = (x0, x1, y) => !avoid.some((a) => x1 > a[0] && x0 < a[1] && y > a[2] && y < a[3]);
       for (let yy = 20 + R() * 30; yy < sz.h; yy += 34 + R() * 40) {
@@ -18817,7 +18829,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     BG = (AREA_ART[area] ?? AREA_ART.A1).bg;
     DARK = st.dark;
     LINE = st.dark ? st.line : P.sumi;
-    SOFTK = st.dark ? 0.22 : 0;
+    SOFTK = st.dark ? 0.22 : area === "A7" ? 0.25 : 0;
     WOOD2 = soft(P.hiwada, 0.25);
     WOOD_L = soft(P.taisha, 0.3);
   }
@@ -19367,6 +19379,32 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         break;
       }
       case "waterfall": {
+        if (decoArea === "A7") {
+          const y0 = y + 4;
+          ctx3.globalAlpha = 0.4;
+          ctx3.fillStyle = P.byakugun;
+          ctx3.fillRect(x + 1, y0, w - 2, h - 4);
+          ctx3.globalAlpha = 0.65;
+          ctx3.strokeStyle = P.gofun;
+          ctx3.lineWidth = 0.6;
+          ctx3.beginPath();
+          for (let k = 3; k < w - 2; k += 4.5) {
+            const L = (h - 8) * (0.5 + k * 13 % 7 / 14);
+            ctx3.moveTo(x + k, y0 + 2);
+            ctx3.quadraticCurveTo(x + k + 1.2, y0 + L / 2, x + k + 0.4, y0 + L);
+          }
+          ctx3.stroke();
+          ctx3.globalAlpha = 0.5;
+          ctx3.strokeStyle = P.usuzumi;
+          ctx3.lineWidth = 0.5;
+          ctx3.beginPath();
+          for (let k = 5; k < w - 2; k += 9) {
+            ctx3.moveTo(x + k, y0 + 6);
+            ctx3.lineTo(x + k + 0.8, y0 + (h - 8) * 0.8);
+          }
+          ctx3.stroke();
+          break;
+        }
         ctx3.globalAlpha = 0.55;
         ctx3.fillStyle = soft(P.gunjo, 0.35);
         ctx3.fillRect(x, y, w, h);
@@ -19776,6 +19814,45 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         ctx3.ellipse(px, py, 1.6, 0.9, 0.6, 0, Math.PI * 2);
         ctx3.fill();
       }
+    } else if (area === "A7") {
+      ctx3.fillStyle = P.sumi;
+      ctx3.fillRect(X + 1, Y, 2, 16);
+      ctx3.fillRect(X + 13, Y, 2, 16);
+      ctx3.fillStyle = mix(P.ai, P.byakugun, 0.35);
+      ctx3.fillRect(X + 3, Y, 10, 16);
+      ctx3.fillStyle = P.gofun;
+      ctx3.fillRect(X + 6, Y, 2.5, 16);
+      ctx3.strokeStyle = P.sumi;
+      ctx3.lineWidth = 0.6;
+      ctx3.strokeRect(X + 3, Y + (up ? 0 : 0.3), 10, 16 - (up ? 0 : 0.3) - (down ? 0 : 0.3));
+      ctx3.fillStyle = P.shu;
+      if (!up) {
+        ctx3.beginPath();
+        ctx3.ellipse(X + 8, Y + 2, 1, 1.2, 0, 0, Math.PI * 2);
+        ctx3.fill();
+      }
+    } else if (area === "A8") {
+      ctx3.fillStyle = "#4a2c62";
+      ctx3.fillRect(X + 1, Y, 14, 16);
+      ctx3.strokeStyle = rgba("#8a66a8", 0.6);
+      ctx3.lineWidth = 0.5;
+      ctx3.beginPath();
+      for (let k = X + 3; k < X + 15; k += 2.5) {
+        ctx3.moveTo(k, Y);
+        ctx3.lineTo(k, Y + 16);
+      }
+      ctx3.stroke();
+      ctx3.strokeStyle = P.sumi;
+      ctx3.lineWidth = 0.9;
+      ctx3.strokeRect(X + 1.4, Y + 0.4, 13.2, 15.2);
+      ctx3.strokeStyle = P.kindei;
+      ctx3.lineWidth = 0.8;
+      ctx3.beginPath();
+      ctx3.moveTo(X + 3, Y + 4);
+      ctx3.lineTo(X + 13, Y + 12);
+      ctx3.moveTo(X + 13, Y + 4);
+      ctx3.lineTo(X + 3, Y + 12);
+      ctx3.stroke();
     } else {
       ctx3.fillStyle = P.hiwada;
       ctx3.fillRect(X + 1, Y, 14, 16);

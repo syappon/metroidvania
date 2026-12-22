@@ -19,7 +19,7 @@ export const AREA_ART: Record<string, { bg: string; body: string; deep: string; 
   A4: { bg: '#1e2e1c', body: '#4f8a5a', deep: '', top: '#a8cfa8', acc: '#a8c050', deepL: 48.5, deep2L: 45 },
   A5: { bg: '#1b1a22', body: '#6a6474', deep: '', top: '#a8adb3', acc: '#e04a3a', deepL: 40, deep2L: 37.5 },
   A6: { bg: '#b89850', body: '#4a3020', deep: '', top: '#e8c766', acc: '#2f4fa0', deepL: 18, deep2L: 13 },
-  A7: { bg: '#c9d6dc', body: '#6e7c88', deep: '', top: '#f4efe2', acc: '#8fb8d0', deepL: 46.5, deep2L: 41.5 },
+  A7: { bg: '#c9d6dc', body: '#737f8b', deep: '', top: '#f4efe2', acc: '#8fb8d0', deepL: 46.5, deep2L: 41.5 },
   A8: { bg: '#0c070c', body: '#6a4688', deep: '', top: '#d23a7a', acc: '#d4ad4a', deepL: 32, deep2L: 29 },
 };
 /** 地の L*（§2.2）。背景の帯 = 地 ±15（§2.4-1 Round 2 改訂） */
@@ -35,7 +35,7 @@ export const AREA_STYLE: Record<string, { dark: boolean; line: string; kasumi: s
   // A6 金地（明るい地・暗い地形）: 霞は金雲＝地の帯の上限 L*79 以下。上縁色の金箔（ΔE ≤ 12）にならないよう彩度を落とす（§2.4-2 Round 3 改訂）
   A6: { dark: false, line: '#6b3f2a', kasumi: '#d0b478', front: '#cdb070', lt: '#6b3f2a', dk: '#1e1a17', silk: false },
   // A7 白霜（明るい地・中間の地形）: 線は銀泥より一段暗い鼠、霞は胡粉でなく白群寄り（上縁の胡粉の雪と ΔE > 12）
-  A7: { dark: false, line: '#7d8a96', kasumi: '#d3e1ea', front: '#d6e2ea', lt: '#a8adb3', dk: '#3c4652', silk: true },
+  A7: { dark: false, line: '#7d8a96', kasumi: '#d3e1ea', front: '#d6e2ea', lt: '#a8adb3', dk: '#525c68', silk: true },
   // A8 綻びの芯（黒紙 L*2）: 線は金泥、霞は裂け目の暗い紫（地 +10 まで）
   A8: { dark: true, line: '#d4ad4a', kasumi: '#24152a', front: '#1e1122', lt: '#8a66a8', dk: '#0c070c', silk: true },
 };
@@ -44,7 +44,7 @@ export const styleOf = (area: string) => AREA_STYLE[area] ?? AREA_STYLE.A1;
 export function rimOf(area: string): string | null { return styleOf(area).dark ? '#d4ad4a' : area === 'A6' ? '#f4efe2' : null; }
 
 // ---------------------------------------------------------------- 切替（既定は新描画。URL #classic か中断メニューで旧描画）
-const ART_AREAS = new Set<AreaId>(['A1', 'A2', 'A3', 'A4', 'A5', 'A6']);
+const ART_AREAS = new Set<AreaId>(['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8']);
 // AD 確認用（描画専用。ゲームの状態は変えない）: hitbox＝当たり判定の重ね描き / overlay＝足場オーバーレイ（立てる面の上辺をシアン、危険物の範囲をマゼンタ）/
 // bgOnly＝背景だけ（L0〜L4・足元霞・deco。地形・アクター・HUD・前霞を描かない）/ noVeil＝足元霞を切る（比較用）
 export const artCfg = { enabled: true, hitbox: false, overlay: false, bgOnly: false, noVeil: false };

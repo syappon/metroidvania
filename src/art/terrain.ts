@@ -282,7 +282,7 @@ export function areaArt(area: string) {
 }
 /** 皴の役のエリア別読み替え（§4.2）: A1＝薄墨の皴、A2＝銀泥の石垣の継ぎ目、A3＝板目、A4＝苔の毛羽、A5＝板壁の継ぎ目と漆喰、A6＝黒漆の木目 */
 const AREA_SHUN: Record<string, 'sumi' | 'stone' | 'wood' | 'moss' | 'plank' | 'lacquer' | 'frost' | 'weave'> = { A1: 'sumi', A2: 'stone', A3: 'wood', A4: 'moss', A5: 'plank', A6: 'lacquer', A7: 'frost', A8: 'weave' };
-const SHUN_COLOR: Record<string, string> = { sumi: mix(P.usuzumi, P.sumi, 0.45), stone: P.gindei, wood: mix(P.hiwada, P.sumi, 0.35), moss: P.byakuroku, plank: mix(P.sumi, P.nibi, 0.3), lacquer: mix(P.hiwada, P.taisha, 0.35), frost: mix(P.sumi, '#3c4652', 0.5), weave: '#2a1838' };
+const SHUN_COLOR: Record<string, string> = { sumi: mix(P.usuzumi, P.sumi, 0.45), stone: P.gindei, wood: mix(P.hiwada, P.sumi, 0.35), moss: P.byakuroku, plank: mix(P.sumi, P.nibi, 0.3), lacquer: mix(P.hiwada, P.taisha, 0.35), frost: mix(P.usuzumi, '#3c4652', 0.5), weave: '#2a1838' };
 
 function bakeRoomCore(r: RoomRT, s: number, key: string): RoomArt {
   const t0 = performance.now();

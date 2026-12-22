@@ -899,10 +899,14 @@ function bgA8(r: RoomRT, s: number, seed: number): Layer[] {
   {
     const f = 1, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 7);
     const avoid: [number, number, number, number][] = []; // x0, x1, y0, y1
-    for (let ty = 1; ty < r.th; ty++) for (let tx = 0; tx < r.tw; tx++) {
-      const c = r.tiles[ty][tx], up = r.tiles[ty - 1][tx];
-      if ('#hxI=rb'.includes(c) && !'#hxI'.includes(up)) avoid.push([tx * TILE - 48, tx * TILE + TILE + 48, ty * TILE - 14, ty * TILE + 14]);
-      if (c === '^' || c === '~') avoid.push([tx * TILE - 8, tx * TILE + TILE + 8, ty * TILE - 52, ty * TILE + TILE]);
+    for (let ty = 1; ty < r.th; ty++) { // 行ごとに連なりへまとめる（判定の回数を減らす）
+      let s0 = -1, h0 = -1;
+      for (let tx = 0; tx <= r.tw; tx++) {
+        const c = tx < r.tw ? r.tiles[ty][tx] : '.', up = tx < r.tw ? r.tiles[ty - 1][tx] : '#';
+        const st = '#hxI=rb'.includes(c) && !'#hxI'.includes(up), hz = c === '^' || c === '~';
+        if (st && s0 < 0) s0 = tx; if (!st && s0 >= 0) { avoid.push([s0 * TILE - 48, tx * TILE + 48, ty * TILE - 14, ty * TILE + 14]); s0 = -1; }
+        if (hz && h0 < 0) h0 = tx; if (!hz && h0 >= 0) { avoid.push([h0 * TILE - 8, tx * TILE + 8, ty * TILE - 52, ty * TILE + TILE]); h0 = -1; }
+      }
     }
     const free = (x0: number, x1: number, y: number) => !avoid.some((a) => x1 > a[0] && x0 < a[1] && y > a[2] && y < a[3]);
     for (let yy = 20 + R() * 30; yy < sz.h; yy += 34 + R() * 40) {

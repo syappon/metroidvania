@@ -30,7 +30,7 @@ const LN = 0.75;
 export function setDecoArea(area: string) {
   if (area === decoArea) return; decoArea = area;
   const st = styleOf(area);
-  BG = (AREA_ART[area] ?? AREA_ART.A1).bg; DARK = st.dark; LINE = st.dark ? st.line : P.sumi; SOFTK = st.dark ? 0.22 : 0;
+  BG = (AREA_ART[area] ?? AREA_ART.A1).bg; DARK = st.dark; LINE = st.dark ? st.line : P.sumi; SOFTK = st.dark ? 0.22 : area === 'A7' ? 0.25 : 0; // A7 の霜の地は淡彩をさらに地へ寄せる（幟・柱の彩度が霜の地で浮かない）
   WOOD = soft(P.hiwada, 0.25); WOOD_L = soft(P.taisha, 0.3);
 }
 /** 茜（A3 の反物）: 朱は危険物専用なので、装飾の赤は蘇芳寄りの茜に読み替える */
@@ -245,6 +245,17 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       break;
     }
     case 'waterfall': { // 滝（遠景の水。群青の淡彩に白群の流れの線。截金の格子は使わない）
+      if (decoArea === 'A7') { // 凍った滝（A7_06）: 地形の柱に掛かる氷。上縁の帯（4px）は覆わない＝立てる面の上辺を隠さない（§2.4-2）。流れは止まっている
+        const y0 = y + 4;
+        ctx.globalAlpha = 0.4; ctx.fillStyle = P.byakugun; ctx.fillRect(x + 1, y0, w - 2, h - 4);
+        ctx.globalAlpha = 0.65; ctx.strokeStyle = P.gofun; ctx.lineWidth = 0.6; ctx.beginPath();
+        for (let k = 3; k < w - 2; k += 4.5) { const L = (h - 8) * (0.5 + ((k * 13) % 7) / 14); ctx.moveTo(x + k, y0 + 2); ctx.quadraticCurveTo(x + k + 1.2, y0 + L / 2, x + k + 0.4, y0 + L); }
+        ctx.stroke();
+        ctx.globalAlpha = 0.5; ctx.strokeStyle = P.usuzumi; ctx.lineWidth = 0.5; ctx.beginPath();
+        for (let k = 5; k < w - 2; k += 9) { ctx.moveTo(x + k, y0 + 6); ctx.lineTo(x + k + 0.8, y0 + (h - 8) * 0.8); }
+        ctx.stroke();
+        break;
+      }
       ctx.globalAlpha = 0.55; ctx.fillStyle = soft(P.gunjo, 0.35); ctx.fillRect(x, y, w, h);
       ctx.globalAlpha = 0.7; ctx.strokeStyle = soft(P.byakugun, 0.1); ctx.lineWidth = 0.6;
       for (let k = 2; k < w; k += 4) {
@@ -414,6 +425,17 @@ export function drawFenceCell(ctx: CanvasRenderingContext2D, area: string, X: nu
     ctx.fillStyle = P.rokusho;
     brush(ctx, [[X + 3, Y + 2], [X + 9, Y + 6], [X + 13, Y + 10], [X + 6, Y + 15]], () => 1.1);
     ctx.fillStyle = P.byakuroku; for (const [px, py] of [[X + 9, Y + 5], [X + 12.5, Y + 11], [X + 5, Y + 14]]) { ctx.beginPath(); ctx.ellipse(px, py, 1.6, 0.9, 0.6, 0, Math.PI * 2); ctx.fill(); }
+  } else if (area === 'A7') { // 幔幕の帳（墨の支柱に白群と藍の縦縞の幕。霜の地に沈まないよう墨の枠）
+    ctx.fillStyle = P.sumi; ctx.fillRect(X + 1, Y, 2, 16); ctx.fillRect(X + 13, Y, 2, 16);
+    ctx.fillStyle = mix(P.ai, P.byakugun, 0.35); ctx.fillRect(X + 3, Y, 10, 16);
+    ctx.fillStyle = P.gofun; ctx.fillRect(X + 6, Y, 2.5, 16);
+    ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.strokeRect(X + 3, Y + (up ? 0 : 0.3), 10, 16 - (up ? 0 : 0.3) - (down ? 0 : 0.3));
+    ctx.fillStyle = P.shu; if (!up) { ctx.beginPath(); ctx.ellipse(X + 8, Y + 2, 1, 1.2, 0, 0, Math.PI * 2); ctx.fill(); } // 朱房（小さく）
+  } else if (area === 'A8') { // 綻びの芯: 紫の織りの板を金泥の糸で綴じた柵
+    ctx.fillStyle = '#4a2c62'; ctx.fillRect(X + 1, Y, 14, 16);
+    ctx.strokeStyle = rgba('#8a66a8', 0.6); ctx.lineWidth = 0.5; ctx.beginPath(); for (let k = X + 3; k < X + 15; k += 2.5) { ctx.moveTo(k, Y); ctx.lineTo(k, Y + 16); } ctx.stroke();
+    ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.9; ctx.strokeRect(X + 1.4, Y + 0.4, 13.2, 15.2);
+    ctx.strokeStyle = P.kindei; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(X + 3, Y + 4); ctx.lineTo(X + 13, Y + 12); ctx.moveTo(X + 13, Y + 4); ctx.lineTo(X + 3, Y + 12); ctx.stroke();
   } else { // A1 柴垣（檜皮の柵）
     ctx.fillStyle = P.hiwada; ctx.fillRect(X + 1, Y, 14, 16);
     ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.8; ctx.strokeRect(X + 1.4, Y + 0.4, 13.2, 15.2);
