@@ -20016,6 +20016,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     cache2.set(key, b);
     return b;
   }
+  function prepDye(r, s) {
+    const T = (x, y) => x < 0 || y < 0 || x >= r.tw || y >= r.th ? "" : r.tiles[y][x];
+    for (let ty = 0; ty < r.th; ty++) for (let tx = 0; tx < r.tw; tx++) {
+      const c = r.tiles[ty][tx];
+      if (c !== "r" && c !== "b") continue;
+      const m = (T(tx, ty - 1) !== c ? 1 : 0) | (T(tx + 1, ty) !== c ? 2 : 0) | (T(tx, ty + 1) !== c ? 4 : 0) | (T(tx - 1, ty) !== c ? 8 : 0);
+      for (const k of ["solid", "ghost", "base", "lat"]) sprite(c, k, m, s);
+    }
+  }
   var sw = { room: null, color: "", t0: -1 };
   var SWITCH = 0.15;
   function drawDyeBlocks(ctx3, r, s, time2, cx, cy) {
@@ -20143,6 +20152,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     if (!roomArt || roomArt.room !== r || roomArt.key !== key) {
       roomArt = bakeRoom(r, s, key);
       perf.baked = true;
+      if (roomArt.hasDye) prepDye(r, s);
       const bk = r.def.id + ":" + s;
       let bgMs = 0;
       if (!bgArt || bgArt.key !== bk) {

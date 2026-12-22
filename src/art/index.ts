@@ -12,7 +12,7 @@ import { drawFigure, drawSlash, poseFromPlayer, basePose, Pose } from './tsumugi
 import { drawFoe, withRim } from './foes';
 import { drawCrusherArt, drawDecoArt, drawDoorArt, drawFenceCell, drawGrainArt, drawItemArt, drawLoreArt, drawProjArt, drawWarpArt, drawWheelArt, setDecoArea } from './props';
 import { drawHudArt } from './hud';
-import { drawDyeBlocks, drawUpdrafts } from './gimmick';
+import { drawDyeBlocks, drawUpdrafts, prepDye } from './gimmick';
 
 export { artOn, drawHudArt, artCfg, setArt };
 
@@ -34,6 +34,7 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   const key = roomKey(r, g.st.brokenWalls.size, s);
   if (!roomArt || roomArt.room !== r || roomArt.key !== key) {
     roomArt = bakeRoom(r, s, key); perf.baked = true;
+    if (roomArt.hasDye) prepDye(r, s);
     const bk = r.def.id + ':' + s;
     let bgMs = 0;
     if (!bgArt || bgArt.key !== bk) { bgArt = bakeBg(r, s, bk); bgMs = bgArt.ms; }

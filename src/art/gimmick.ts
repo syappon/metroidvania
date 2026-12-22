@@ -58,6 +58,16 @@ function sprite(c: 'r' | 'b', kind: Kind, m: number, s: number): Baked {
   return b;
 }
 
+/** 部屋入場の焼き込みと同じフレームで、その部屋で使う形のブロックを先に焼く（初回描画のつかえを避ける） */
+export function prepDye(r: RoomRT, s: number) {
+  const T = (x: number, y: number) => (x < 0 || y < 0 || x >= r.tw || y >= r.th ? '' : r.tiles[y][x]);
+  for (let ty = 0; ty < r.th; ty++) for (let tx = 0; tx < r.tw; tx++) {
+    const c = r.tiles[ty][tx]; if (c !== 'r' && c !== 'b') continue;
+    const m = (T(tx, ty - 1) !== c ? 1 : 0) | (T(tx + 1, ty) !== c ? 2 : 0) | (T(tx, ty + 1) !== c ? 4 : 0) | (T(tx - 1, ty) !== c ? 8 : 0);
+    for (const k of ['solid', 'ghost', 'base', 'lat'] as const) sprite(c, k, m, s);
+  }
+}
+
 const sw = { room: null as RoomRT | null, color: '' as string, t0: -1 };
 const SWITCH = 0.15;
 
