@@ -242,6 +242,13 @@ r.row(15, 10, 11, '='); r.rect(4, 15, 7, 15, '.'); r.row(15, 4, 7, '^')
 r.e('save', 20, 14)
 r.e('lore', 14, 14, text='吊り橋の足場の下は裂け幕の小径。↓とZで降りられる。')
 
+# ---------------------------------------------------------------- Round 3: 主要部屋の装飾（タイル以外の図形）
+R[3].d('roof', 10.5, 3.2, w=16, h=2.8, c='#4a6a30'); R[3].d('lantern', 18, 7, h=1); R[3].d('tree', 27, 11, h=7); R[3].d('roots', 2, 2, w=8, h=2)
+R[6].d('tree', 22, 11, h=8); R[6].d('roots', 4, 12, w=8, h=1.5); R[6].d('flag', 3, 8, h=3, c='#d6f070'); R[6].d('lantern', 15, 2, h=4)
+R[9].d('roof', 9, 2.2, w=12, h=2.5, c='#3a5a28'); R[9].d('lantern', 10, 2, h=5); R[9].d('lantern', 19, 2, h=5); R[9].d('tree', 3, 14, h=6)
+R[24].d('lantern', 22, 9.5, h=1); R[24].d('tree', 5, 14, h=8); R[24].d('roots', 8, 2, w=12, h=2.5); R[24].d('cloth', 2, 2.2, w=5, h=3, c='#e8e0c0')
+R[25].d('roots', 1, 2, w=28, h=3); R[25].d('cloth', 8, 2.2, w=14, h=4, c='#e8e0c0'); R[25].d('tree', 26, 14, h=9)
+
 rooms = [R[i] for i in sorted(R)]
 for r_ in rooms: r_.exits.sort(key=lambda e: 'LRUD'.index(e[0]) * 1000 + e[1])
 emit(rooms, 'ROOMS_A4', '// A4 苔糸の森 — 部屋データ（tools/roomgen/a4.py で生成。ASCIIタイル形式, DESIGN §10.2）\n// タイル: . 空 # 壁 I つるつる壁 = 足場 ^ 棘 x 脆床 h 隠し壁 | 裂け幕 ~ ほつれ水 o 杭 r 朱 b 藍 w 上昇気流')

@@ -2,6 +2,8 @@ export type AreaId = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8';
 export type Side = 'L' | 'R' | 'U' | 'D';
 export interface ExitDef { side: Side; at: number; to: string; toAt: number }
 export interface EntityDef { kind: string; x: number; y: number; props?: Record<string, any> }
+/** 装飾（タイル以外の図形。当たり判定なし）。座標・寸法はタイル単位。k は src/deco.ts の DECO_KINDS */
+export interface DecoDef { k: string; x: number; y: number; w?: number; h?: number; c?: string; fg?: boolean; a?: number; s?: number }
 export interface RoomDef {
   id: string;
   name?: string;
@@ -11,6 +13,7 @@ export interface RoomDef {
   tiles: string[];
   exits: ExitDef[];
   entities: EntityDef[];
+  deco?: DecoDef[];
 }
 export interface AreaMeta {
   id: AreaId; name: string; bg: string; fg: string; acc: string; acc2?: string;

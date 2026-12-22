@@ -17,6 +17,7 @@ class Room:
         self.rect(1, 2, self.tw - 2, self.th - 3, '.')
         self.exits = []
         self.ents = []
+        self.decos = []
     def rect(self, x0, y0, x1, y1, c):
         for y in range(y0, y1 + 1):
             for x in range(x0, x1 + 1):
@@ -34,6 +35,28 @@ class Room:
         d = {'kind': kind, 'x': x, 'y': y}
         if props: d['props'] = props
         self.ents.append(d); return self
+    def d(self, k, x, y, **props):
+        """装飾（タイル以外の図形, src/deco.ts）。x, y, w, h はタイル単位"""
+        dd = {'k': k, 'x': x, 'y': y}; dd.update(props); self.decos.append(dd); return self
+    def redo(self, lines):
+        """部屋のタイルを丸ごと差し替える。縁（出口の開口部）は既存と一致すること"""
+        assert len(lines) == self.th, (self.id, len(lines))
+        for y, ln in enumerate(lines):
+            assert len(ln) == self.tw, (self.id, y, len(ln))
+            for x, c in enumerate(ln):
+                edge = x == 0 or y == 0 or x == self.tw - 1 or y == self.th - 1
+                if edge: assert self.t[y][x] == c, (self.id, 'edge', x, y, self.t[y][x], c)
+        self.t = [list(ln) for ln in lines]
+        return self
+    def clear(self):
+        """中身（縁の内側, 行 2..th-3）を空に戻す。縁と開口部はそのまま"""
+        return self.rect(1, 2, self.tw - 2, self.th - 3, '.')
+    def ent(self, kind, x, y):
+        for d in self.ents:
+            if d['kind'] == kind and d['x'] == x and d['y'] == y: return d
+        raise KeyError((self.id, kind, x, y))
+    def move(self, kind, x, y, nx, ny):
+        d = self.ent(kind, x, y); d['x'], d['y'] = nx, ny; return self
     def ts(self):
         out = []
         out.append('  {')
@@ -50,6 +73,10 @@ class Room:
             if 'props' in d: s += ', props: {' + ', '.join(f'{k}: {json.dumps(v, ensure_ascii=False)}' for k, v in d['props'].items()) + '}'
             out.append(s + '},')
         out.append('    ],')
+        if self.decos:
+            out.append('    deco: [')
+            for dd in self.decos: out.append('      {' + ', '.join(f'{k}: {json.dumps(v, ensure_ascii=False)}' for k, v in dd.items()) + '},')
+            out.append('    ],')
         out.append('  },')
         return '\n'.join(out)
 

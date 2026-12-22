@@ -245,6 +245,13 @@ from lib import carve
 carve(R[8], 'L', 8, 4, 1); R[8].exits.append(('L', 8, 'A1_18', 8))
 R[1].exits.append(('L', 7, 'A1_14', 7)); carve(R[1], 'L', 7, 4, 1)
 
+# ---------------------------------------------------------------- Round 3: 主要部屋の装飾（タイル以外の図形）
+R[3].d('shelf', 1.2, 7, w=4.6, h=3); R[3].d('lantern', 15, 2, h=8); R[3].d('banner', 24, 3, w=2, h=6, c='#c04030'); R[3].d('crate', 20, 13, w=2, h=2)
+R[5].d('gear', 2, 2.5, w=6, s=0.4); R[5].d('gear', 21, 3, w=5, s=-0.5); R[5].d('gear', 7, 7, w=3, s=1.1); R[5].d('chain', 14, 2, h=8); R[5].d('lantern', 25, 2, h=3)
+R[12].d('banner', 3, 3, w=2, h=8, c='#c04030'); R[12].d('lantern', 9, 2, h=4); R[12].d('lantern', 17, 2, h=4); R[12].d('window', 22, 4, w=3, h=5)
+R[24].d('lantern', 15, 2, h=7); R[24].d('furnace', 20, 11, w=4, h=4); R[24].d('shelf', 2, 5, w=5, h=5); R[24].d('cloth', 9, 2.2, w=10, h=2)
+R[25].d('banner', 3, 3, w=2, h=7, c='#802020'); R[25].d('banner', 25, 3, w=2, h=7, c='#802020'); R[25].d('cloth', 8, 2.2, w=14, h=2.5); R[25].d('gear', 12, 2.5, w=6, s=0.2)
+
 rooms = [R[i] for i in sorted(R)]
 for r_ in rooms: r_.exits.sort(key=lambda e: 'LRUD'.index(e[0]) * 1000 + e[1])
 emit(rooms, 'ROOMS_A3', '// A3 茜の工房跡 — 部屋データ（tools/roomgen/a3.py で生成。ASCIIタイル形式, DESIGN §10.2）\n// タイル: . 空 # 壁 I つるつる壁 = 足場 ^ 棘 x 脆床 h 隠し壁 | 裂け幕 ~ ほつれ水 o 杭 r 朱 b 藍 w 上昇気流')

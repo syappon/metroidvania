@@ -7,6 +7,7 @@ import { PLAYER_W, PLAYER_H, TILE } from '../src/constants';
 
 declare const process: { exit(code: number): never; exitCode?: number };
 
+import { DECO_KINDS } from '../src/deco';
 const TILES = new Set('.#I=^xh|~orbw'.split(''));
 const SOLID = new Set('#Ixh'.split(''));
 const KINDS = new Set(['item', 'save', 'warp', 'boss', 'lore', 'door', 'shortcut', 'gate', 'grains', 'crusher']);
@@ -284,6 +285,35 @@ for (const r of ROOM_LIST) {
 }
 
 // --- エリア集計
+// 装飾（deco）: 種類が既知で、部屋の範囲内
+for (const r of ROOM_LIST) for (const d of r.deco ?? []) {
+  if (!(DECO_KINDS as readonly string[]).includes(d.k)) E(`${r.id}: 未知の装飾 ${d.k}`);
+  const tw = r.w * 30, th = r.h * 17;
+  if (d.x < -2 || d.y < -2 || d.x > tw + 2 || d.y > th + 2 || (d.w ?? 1) <= 0 || (d.h ?? 1) <= 0) E(`${r.id}: 装飾 ${d.k} が範囲外 (${d.x},${d.y})`);
+}
+
+// 片道足場の階段（PT R3 §2: 「片道足場の段が続くだけ」の部屋の再発防止）:
+// 片道足場の横の連なりを 1 段とし、「2〜5 行上で、横の隙間が 6 タイル以内」の段へ登れる関係で鎖を作る。鎖が 4 段以上なら警告
+const STAIR_MAX = 3;
+for (const r of ROOM_LIST) {
+  const segs: { y: number; x0: number; x1: number }[] = [];
+  r.tiles.forEach((row, y) => { let x = 0; while (x < row.length) { if (row[x] !== '=') { x++; continue; } let x1 = x; while (x1 + 1 < row.length && row[x1 + 1] === '=') x1++; segs.push({ y, x0: x, x1 }); x = x1 + 1; } });
+  segs.sort((a, b) => b.y - a.y);
+  const len = segs.map(() => 1), prev = segs.map(() => -1);
+  for (let j = 0; j < segs.length; j++) for (let i = 0; i < j; i++) {
+    const a = segs[i], b = segs[j]; const dy = a.y - b.y;
+    if (dy < 2 || dy > 5) continue;
+    const gap = Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1) - 1;
+    if (gap > 6) continue;
+    if (len[i] + 1 > len[j]) { len[j] = len[i] + 1; prev[j] = i; }
+  }
+  let best = -1; for (let j = 0; j < segs.length; j++) if (best < 0 || len[j] > len[best]) best = j;
+  if (best >= 0 && len[best] > STAIR_MAX) {
+    const chain: string[] = []; for (let k = best; k >= 0; k = prev[k]) chain.push(`${segs[k].x0}-${segs[k].x1}@${segs[k].y}`);
+    W(`${r.id}: 片道足場が縦に ${len[best]} 段の階段状（${chain.reverse().join(' → ')}）。部屋固有の地形で作り直す`);
+  }
+}
+
 const byArea: Record<string, { rooms: number; saves: number; warps: number; shortcuts: number; items: number }> = {};
 for (const r of ROOM_LIST) {
   const s = (byArea[r.area] ??= { rooms: 0, saves: 0, warps: 0, shortcuts: 0, items: 0 });

@@ -4,6 +4,7 @@ import { AREAS } from './rooms';
 import { ITEM_BY_ID } from './items';
 import type { Game } from './game';
 import { roundRect } from './player';
+import { drawDecos } from './deco';
 
 function shade(hex: string, k: number): string {
   const n = parseInt(hex.slice(1), 16);
@@ -31,6 +32,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, g: Game, time: number) 
   }
   ctx.save();
   ctx.translate(-cx, -cy);
+  drawDecos(ctx, r.def.deco, false, area, time); // 背景の装飾（梁・樹・溶鉱炉・旗など）
   // タイル
   const x0 = Math.max(0, Math.floor(cx / TILE)), x1 = Math.min(r.tw - 1, Math.floor((cx + VIEW_W) / TILE));
   const y0 = Math.max(0, Math.floor(cy / TILE)), y1 = Math.min(r.th - 1, Math.floor((cy + VIEW_H) / TILE));
@@ -117,6 +119,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, g: Game, time: number) 
   else g.player.draw(ctx, true);
   for (const p of g.particles) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 2, 2); }
   ctx.globalAlpha = 1;
+  drawDecos(ctx, r.def.deco, true, area, time); // 前景の装飾
   ctx.restore();
   if (g.fadeT > 0) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, g.fadeT / 0.2)})`; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
 }

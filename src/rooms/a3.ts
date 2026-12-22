@@ -99,6 +99,12 @@ export const ROOMS_A3: RoomDef[] = [
       {kind: "lore", x: 8, y: 9, props: {text: "詰め所の棚に、女工たちの名札が縫い付けてある。"}},
       {kind: "grains", x: 3, y: 9, props: {n: 6}},
     ],
+    deco: [
+      {k: "shelf", x: 1.2, y: 7, w: 4.6, h: 3},
+      {k: "lantern", x: 15, y: 2, h: 8},
+      {k: "banner", x: 24, y: 3, w: 2, h: 6, c: "#c04030"},
+      {k: "crate", x: 20, y: 13, w: 2, h: 2},
+    ],
   },
   {
     id: 'A3_04', name: '番人の詰所', area: 'A3', gx: 26, gy: 4, w: 2, h: 1,
@@ -165,6 +171,13 @@ export const ROOMS_A3: RoomDef[] = [
       {kind: "shortcut", x: 13, y: 2, props: {id: "A3_sc2", w: 4, h: 3}},
       {kind: "lore", x: 17, y: 14, props: {text: "歯車の間。天井の穴の上には、二つ目の糸車があるらしい。"}},
       {kind: "E2", x: 15, y: 7},
+    ],
+    deco: [
+      {k: "gear", x: 2, y: 2.5, w: 6, s: 0.4},
+      {k: "gear", x: 21, y: 3, w: 5, s: -0.5},
+      {k: "gear", x: 7, y: 7, w: 3, s: 1.1},
+      {k: "chain", x: 14, y: 2, h: 8},
+      {k: "lantern", x: 25, y: 2, h: 3},
     ],
   },
   {
@@ -444,6 +457,12 @@ export const ROOMS_A3: RoomDef[] = [
       {kind: "item", x: 22, y: 28, props: {id: "A03"}},
       {kind: "gate", x: 12, y: 2, props: {req: "A03", type: "shaft", w: 3, h: 4}},
       {kind: "lore", x: 6, y: 31, props: {text: "張り爪の祠。壁に向かって押せば掴まり、跳べば蹴り上がれる。"}},
+    ],
+    deco: [
+      {k: "banner", x: 3, y: 3, w: 2, h: 8, c: "#c04030"},
+      {k: "lantern", x: 9, y: 2, h: 4},
+      {k: "lantern", x: 17, y: 2, h: 4},
+      {k: "window", x: 22, y: 4, w: 3, h: 5},
     ],
   },
   {
@@ -864,6 +883,12 @@ export const ROOMS_A3: RoomDef[] = [
       {kind: "save", x: 12, y: 14},
       {kind: "lore", x: 6, y: 10, props: {text: "杼の番人は、端に着くたび息をつく。その間だけ背が無防備になる。"}},
     ],
+    deco: [
+      {k: "lantern", x: 15, y: 2, h: 7},
+      {k: "furnace", x: 20, y: 11, w: 4, h: 4},
+      {k: "shelf", x: 2, y: 5, w: 5, h: 5},
+      {k: "cloth", x: 9, y: 2.2, w: 10, h: 2},
+    ],
   },
   {
     id: 'A3_25', name: '杼の番人', area: 'A3', gx: 34, gy: 3, w: 1, h: 1,
@@ -892,6 +917,12 @@ export const ROOMS_A3: RoomDef[] = [
     ],
     entities: [
       {kind: "boss", x: 15, y: 14, props: {id: "B3", reward: "A04", lanes: [14, 10, 6]}},
+    ],
+    deco: [
+      {k: "banner", x: 3, y: 3, w: 2, h: 7, c: "#802020"},
+      {k: "banner", x: 25, y: 3, w: 2, h: 7, c: "#802020"},
+      {k: "cloth", x: 8, y: 2.2, w: 14, h: 2.5},
+      {k: "gear", x: 12, y: 2.5, w: 6, s: 0.2},
     ],
   },
   {

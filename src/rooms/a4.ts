@@ -101,6 +101,12 @@ export const ROOMS_A4: RoomDef[] = [
       {kind: "save", x: 18, y: 11},
       {kind: "lore", x: 22, y: 11, props: {text: "苔庵。上の谷には胞子が舞う。"}},
     ],
+    deco: [
+      {k: "roof", x: 10.5, y: 3.2, w: 16, h: 2.8, c: "#4a6a30"},
+      {k: "lantern", x: 18, y: 7, h: 1},
+      {k: "tree", x: 27, y: 11, h: 7},
+      {k: "roots", x: 2, y: 2, w: 8, h: 2},
+    ],
   },
   {
     id: 'A4_04', name: '裂け幕の小径', area: 'A4', gx: 31, gy: 9, w: 2, h: 1,
@@ -200,6 +206,12 @@ export const ROOMS_A4: RoomDef[] = [
       {kind: "grains", x: 15, y: 6, props: {n: 5}},
       {kind: "E2", x: 24, y: 6},
       {kind: "lore", x: 25, y: 11, props: {text: "切り株の下は水に沈んだ参道。蝋を引いた布なら潜れる。"}},
+    ],
+    deco: [
+      {k: "tree", x: 22, y: 11, h: 8},
+      {k: "roots", x: 4, y: 12, w: 8, h: 1.5},
+      {k: "flag", x: 3, y: 8, h: 3, c: "#d6f070"},
+      {k: "lantern", x: 15, y: 2, h: 4},
     ],
   },
   {
@@ -312,6 +324,12 @@ export const ROOMS_A4: RoomDef[] = [
       {kind: "item", x: 17, y: 25, props: {id: "A05"}},
       {kind: "lore", x: 7, y: 28, props: {text: "沼の祠。蝋を引いた外套は、ほつれ水を弾く。祠の池から淵へ潜れる。"}},
       {kind: "E2", x: 4, y: 14},
+    ],
+    deco: [
+      {k: "roof", x: 9, y: 2.2, w: 12, h: 2.5, c: "#3a5a28"},
+      {k: "lantern", x: 10, y: 2, h: 5},
+      {k: "lantern", x: 19, y: 2, h: 5},
+      {k: "tree", x: 3, y: 14, h: 6},
     ],
   },
   {
@@ -845,6 +863,12 @@ export const ROOMS_A4: RoomDef[] = [
       {kind: "save", x: 10, y: 14},
       {kind: "lore", x: 5, y: 14, props: {text: "繭母の糸は、垂れてしばらくは足場になる。繭の頭は上から突け。"}},
     ],
+    deco: [
+      {k: "lantern", x: 22, y: 9.5, h: 1},
+      {k: "tree", x: 5, y: 14, h: 8},
+      {k: "roots", x: 8, y: 2, w: 12, h: 2.5},
+      {k: "cloth", x: 2, y: 2.2, w: 5, h: 3, c: "#e8e0c0"},
+    ],
   },
   {
     id: 'A4_25', name: '繭母の巣', area: 'A4', gx: 35, gy: 12, w: 1, h: 1,
@@ -873,6 +897,11 @@ export const ROOMS_A4: RoomDef[] = [
     ],
     entities: [
       {kind: "boss", x: 15, y: 6, props: {id: "B4", reward: "A06", threadCols: [8, 19], threadRow: 10, rewardX: 15, rewardY: 14}},
+    ],
+    deco: [
+      {k: "roots", x: 1, y: 2, w: 28, h: 3},
+      {k: "cloth", x: 8, y: 2.2, w: 14, h: 4, c: "#e8e0c0"},
+      {k: "tree", x: 26, y: 14, h: 9},
     ],
   },
   {
