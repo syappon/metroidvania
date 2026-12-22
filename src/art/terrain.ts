@@ -1,5 +1,5 @@
 // 地形の焼き込み（§4.2）: 部屋入場時に静的タイルを部屋サイズのオフスクリーン 1 枚へ。料紙の地のパターン（§4.1）
-import { TILE } from '../constants';
+import { TILE, VIEW_H, VIEW_W } from '../constants';
 import type { RoomRT } from '../world';
 import { AREA_ART, Baked, P, atL, bake, brush, harai, hashStr, mix, noise1, rgba, rng, shiftL, styleOf } from './core';
 
@@ -30,7 +30,7 @@ export function paperPattern(ctx: CanvasRenderingContext2D, area: string, s: num
     }
   }
   if (silk) {
-    x.fillStyle = rgba('#000000', 0.035);
+    x.fillStyle = area === 'A8' ? rgba('#8a66a8', 0.05) : rgba('#000000', 0.035); // A8 は黒紙の裏に透ける絹の経緯（紫の糸目、ごく淡く）
     for (let k = 0; k < N; k += 1) { x.fillRect(k, 0, 0.3, N); x.fillRect(0, k, N, 0.3); }
   }
   const pat = ctx.createPattern(b.c, 'repeat')!;
@@ -239,6 +239,34 @@ export interface RoomArt {
   water: { x: number; y: number; w: number; h: number; surf: boolean }[];
   bakeMs: number;
   hasDye: boolean; hasWind: boolean;
+  /** B8 の床（実行時に崩れる・朱藍に張り替わる・消える）: 床だけを別に焼いた帯。毎フレーム、今 '#' の列だけ切り出して置く */
+  dynFloor?: { b: Baked; y: number; floorY: number; cols: number[] };
+}
+/** 実行時に地形が書き換わる部屋（B8 の芯）: 床の行と柱。焼いた地形の鍵（部屋・壊した壁・scale）が変わらないので、床は焼き込みから外す */
+function dynFloorOf(r: RoomRT): { floorY: number; cols: number[] } | null {
+  const e = r.def.entities.find((q) => q.kind === 'boss' && q.props?.id === 'B8');
+  if (!e) return null;
+  const floorY = (e.props!.floorY as number) ?? 26, pillars = ((e.props!.pillars as [number, number][]) ?? []);
+  const cols: number[] = [];
+  for (let tx = 1; tx < r.tw - 1; tx++) if (!pillars.some(([a, b]) => tx >= a && tx <= b)) cols.push(tx);
+  return { floorY, cols };
+}
+export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
+  const dyn = dynFloorOf(r);
+  if (!dyn) return bakeRoomCore(r, s, key);
+  const t0 = performance.now();
+  // 本体: 床の列を空気にして焼く（柱は床の下まで通って最後まで残る）
+  const base = Object.assign(Object.create(Object.getPrototypeOf(r)), r, { tiles: r.tiles.map((row) => row.slice()) }) as RoomRT;
+  for (const tx of dyn.cols) for (let k = 0; k < 2; k++) base.tiles[dyn.floorY + k][tx] = '.';
+  const art = bakeRoomCore(base, s, key);
+  // 床だけの帯（上下 1 行の空気を付けた 4 行の部屋として焼く: 上縁・墨の外縁・層線が床の形で付く）
+  const strip = Object.assign(Object.create(Object.getPrototypeOf(r)), r, { th: 4, ph: 4 * TILE, tiles: [] as string[][] }) as RoomRT;
+  for (let k = -1; k < 3; k++) strip.tiles.push(Array.from({ length: r.tw }, (_, tx) => (tx === 0 || tx === r.tw - 1 ? '#' : k >= 0 && k < 2 ? '#' : '.')));
+  const fl = bakeRoomCore(strip, s, key + ':floor');
+  art.room = r; art.hasDye = true; art.hasWind = true;
+  art.dynFloor = { b: fl.terrain, y: (dyn.floorY - 1) * TILE, floorY: dyn.floorY, cols: dyn.cols };
+  art.bakeMs = performance.now() - t0;
+  return art;
 }
 const SOLID = '#hxI';
 const isSolidC = (c: string) => SOLID.includes(c);
@@ -253,10 +281,10 @@ export function areaArt(area: string) {
   return A as typeof A & { deep2: string | null };
 }
 /** 皴の役のエリア別読み替え（§4.2）: A1＝薄墨の皴、A2＝銀泥の石垣の継ぎ目、A3＝板目、A4＝苔の毛羽、A5＝板壁の継ぎ目と漆喰、A6＝黒漆の木目 */
-const AREA_SHUN: Record<string, 'sumi' | 'stone' | 'wood' | 'moss' | 'plank' | 'lacquer'> = { A1: 'sumi', A2: 'stone', A3: 'wood', A4: 'moss', A5: 'plank', A6: 'lacquer' };
-const SHUN_COLOR: Record<string, string> = { sumi: mix(P.usuzumi, P.sumi, 0.45), stone: P.gindei, wood: mix(P.hiwada, P.sumi, 0.35), moss: P.byakuroku, plank: mix(P.sumi, P.nibi, 0.3), lacquer: mix(P.hiwada, P.taisha, 0.35) };
+const AREA_SHUN: Record<string, 'sumi' | 'stone' | 'wood' | 'moss' | 'plank' | 'lacquer' | 'frost' | 'weave'> = { A1: 'sumi', A2: 'stone', A3: 'wood', A4: 'moss', A5: 'plank', A6: 'lacquer', A7: 'frost', A8: 'weave' };
+const SHUN_COLOR: Record<string, string> = { sumi: mix(P.usuzumi, P.sumi, 0.45), stone: P.gindei, wood: mix(P.hiwada, P.sumi, 0.35), moss: P.byakuroku, plank: mix(P.sumi, P.nibi, 0.3), lacquer: mix(P.hiwada, P.taisha, 0.35), frost: mix(P.sumi, '#3c4652', 0.5), weave: '#2a1838' };
 
-export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
+function bakeRoomCore(r: RoomRT, s: number, key: string): RoomArt {
   const t0 = performance.now();
   const area = r.def.area, A = areaArt(area);
   const W = r.pw, H = r.ph, tw = r.tw, th = r.th;
@@ -427,6 +455,25 @@ export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
       yy += 3 + RW() * 4;
     }
     x.globalAlpha = 1;
+  } else if (shunMode === 'weave') { // A8 紫の織り地: 経緯の糸目（縦横の細線。経糸は胴より明るく、緯糸は暗く。粒より糸目で質感を出す）
+    const RV = rng(seed ^ 0x8a8);
+    const ok2 = (px: number, py: number) => okTile(px, py) && Dat(px, py) >= 2.5;
+    const warp = shiftL(A.body, 7), weft = shiftL(A.body, -9);
+    for (let px = 1 + RV() * 2; px < W; px += 2.6 + RV() * 1.2) { // 経糸（縦）
+      x.fillStyle = warp; x.globalAlpha = 0.18 + RV() * 0.1;
+      let yy = 0; while (yy < H) { const L = 6 + RV() * 18; if (ok2(px, yy) && ok2(px, yy + L)) x.fillRect(px, yy, 0.55, L); yy += L + 1 + RV() * 3; }
+    }
+    for (let yy = 1 + RV() * 2; yy < H; yy += 2.4 + RV() * 1.3) { // 緯糸（横）: 糸の浮き沈みで途切れる
+      x.fillStyle = weft; x.globalAlpha = 0.22 + RV() * 0.1;
+      let px = -RV() * 6; while (px < W) { const L = 3 + RV() * 6; if (ok2(px, yy) && ok2(px + L, yy)) x.fillRect(px, yy, L, 0.6); px += L + 1.5 + RV() * 3; }
+    }
+    // ほつれ（深部に糸の切れ端が少し: 胴より暗い短い曲線）
+    x.fillStyle = SHUN_COLOR.weave;
+    for (let i = 0, n = Math.round(W * H / 5000); i < n; i++) {
+      const px = RV() * W, py = RV() * H; if (!ok2(px, py) || F1at(px, py) < 0.5) continue;
+      x.globalAlpha = 0.3; brush(x, [[px, py], [px + 2 + RV() * 2, py + (RV() - 0.5) * 3], [px + 4 + RV() * 3, py + (RV() - 0.5) * 2]], harai(0.7));
+    }
+    x.globalAlpha = 1;
   } else {
     place(Math.round(deepCells * CELL * CELL / 256 * 1.5), true);
     place(Math.round(bandCells * CELL * CELL / 5 / 32), false);
@@ -480,6 +527,14 @@ export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
     if (!solid(tx, ty) || !inR(tx, ty) || solid(tx, ty - 1) || !inR(tx, ty - 1)) continue;
     x.fillStyle = A.top; x.fillRect(tx * TILE, ty * TILE, TILE, 3);
     x.fillStyle = rgba(mix(A.top, '#000000', 0.3), 0.6); x.fillRect(tx * TILE, ty * TILE + 2.4, TILE, 0.6);
+    // A7: 胡粉の雪（L*95）は霜の地（85）と近いので、上縁の帯の下に墨の線を必ず引く（review-2/3 §5）
+    if (area === 'A7') { x.fillStyle = rgba(P.sumi, 0.85); x.fillRect(tx * TILE, ty * TILE + 3, TILE, 0.9); }
+    // A8: 上縁は紅の糸（帯の中に撚りの斜線と、帯の下に暗い紫の糸）
+    if (area === 'A8') {
+      x.fillStyle = rgba(mix(P.beni, P.sumi, 0.45), 0.7);
+      for (let k = 0; k < TILE; k += 2.2) x.fillRect(tx * TILE + k, ty * TILE + 0.6, 0.6, 1.8);
+      x.fillStyle = rgba(P.sumi, 0.8); x.fillRect(tx * TILE, ty * TILE + 3, TILE, 0.8);
+    }
   }
 
   // 苔点（A1/A4）: 上縁の帯の上と直下に、上縁色の L*−12 の 1.5×1px の点を 16px あたり 2〜4 個、2〜3 個ずつ群に
@@ -711,5 +766,20 @@ export function drawWater(ctx: CanvasRenderingContext2D, ra: RoomArt, time: numb
       ctx.stroke();
     }
     ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(w.x, w.y + 0.3); ctx.lineTo(w.x + w.w, w.y + 0.3); ctx.globalAlpha = 0.5; ctx.stroke(); ctx.globalAlpha = 1;
+  }
+}
+
+/** B8 の床: 今 '#' の列だけ、焼いた床の帯から切り出して置く。崩れた列との境には墨の縁（1px） */
+export function drawDynFloor(ctx: CanvasRenderingContext2D, ra: RoomArt, r: RoomRT, cx: number, cy: number) {
+  const d = ra.dynFloor; if (!d) return;
+  const s = ra.s, y0 = d.floorY * TILE;
+  if (y0 > cy + VIEW_H || y0 + 2 * TILE < cy) return;
+  const isF = (tx: number) => r.tiles[d.floorY][tx] === '#';
+  ctx.fillStyle = P.sumi;
+  for (const tx of d.cols) {
+    const X = tx * TILE; if (X > cx + VIEW_W || X + TILE < cx || !isF(tx)) continue;
+    ctx.drawImage(d.b.c, X * s, TILE * s, TILE * s, 2 * TILE * s, X, y0, TILE, 2 * TILE);
+    if (d.cols.includes(tx - 1) && !isF(tx - 1)) ctx.fillRect(X, y0, 1, 2 * TILE);
+    if (d.cols.includes(tx + 1) && !isF(tx + 1)) ctx.fillRect(X + TILE - 1, y0, 1, 2 * TILE);
   }
 }

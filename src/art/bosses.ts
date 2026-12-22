@@ -421,3 +421,159 @@ export function drawB6(ctx: CanvasRenderingContext2D, e: B6T, g: Game) {
   void r;
   ctx.restore();
 }
+
+// ================================================================ B7 霜縫いの鷺（A7）: 白描の白鷺。胡粉の胴は霜の地に沈むので、墨の外輪郭 1.5 と朱の目・朱の芯で離す（review-2/3 §5）
+// 予告は §2.3 どおり: 氷針の雨＝落下線の丹の破線＋床の墨の影 / 凍結床＝床の上の白群の帯と丹の破線 / 急降下＝嘴の丹の隈
+type B7T = B & { rainX: number[]; iceX0: number; iceX1: number; floorTop: (g: Game) => number };
+function heronBody(ctx: CanvasRenderingContext2D, e: B7T, cx: number, by: number, f: number, warn: boolean) {
+  const st = e.st, t = e.t, ph2 = e.phase === 2;
+  const flying = st === 'fly' || st === 'swoop', stand = !flying;
+  const flap = flying ? Math.sin(t * 14) : 0;
+  const body = '#e9ebe6', shade = mix('#e9ebe6', P.usuzumi, 0.28), frost = mix(P.byakugun, '#e9ebe6', 0.4);
+  ctx.save(); ctx.translate(cx, by); ctx.scale(f, 1); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // 脚（墨の細い 2 本、膝で折れる）
+  if (stand) { ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-3, -10); ctx.lineTo(-2, -4); ctx.lineTo(-3.5, 0); ctx.moveTo(3, -10); ctx.lineTo(4, -4); ctx.lineTo(3, 0); ctx.stroke(); ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(-1, 0); ctx.moveTo(1, 0); ctx.lineTo(6, 0); ctx.stroke(); }
+  else { ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(-6, -12); ctx.lineTo(-17, -9); ctx.moveTo(-6, -11); ctx.lineTo(-16, -7); ctx.stroke(); } // 飛ぶ時は後ろへ流す
+  // 奥の翼
+  const wingUp = flying ? -14 - flap * 9 : -4;
+  ctx.beginPath(); ctx.moveTo(-2, -18); ctx.quadraticCurveTo(-8, -26 + wingUp * 0.6, -18, -22 + wingUp); ctx.quadraticCurveTo(-12, -16, -8, -12); ctx.closePath();
+  ctx.fillStyle = shade; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.stroke();
+  // 胴（卵形、尾は下へ細く）
+  ctx.beginPath(); ctx.moveTo(10, -19); ctx.bezierCurveTo(8, -26, -6, -26, -11, -19); ctx.quadraticCurveTo(-17, -13, -19, -9); ctx.quadraticCurveTo(-8, -9, -2, -10); ctx.bezierCurveTo(6, -11, 11, -14, 10, -19); ctx.closePath();
+  ctx.fillStyle = ph2 ? mix(body, P.byakugun, 0.18) : body; ctx.fill();
+  ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.5; ctx.stroke();
+  // 手前の翼（羽の重なりを薄墨の線で。第 2 段階は霜＝白群の羽先）
+  const wu = flying ? -12 - flap * 10 : 0;
+  ctx.beginPath(); ctx.moveTo(6, -19); ctx.quadraticCurveTo(-2, -24 + wu * 0.5, -14, -20 + wu); ctx.quadraticCurveTo(-18, -15 + wu * 0.3, -20, -10); ctx.quadraticCurveTo(-8, -12, 4, -14); ctx.closePath();
+  ctx.fillStyle = body; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.strokeStyle = rgba(P.usuzumi, 0.75); ctx.lineWidth = 0.5; ctx.beginPath();
+  for (let k = 0; k < 4; k++) { const u = k / 4; ctx.moveTo(2 - u * 14, -17 + u * 2 + wu * u * 0.6); ctx.quadraticCurveTo(-6 - u * 10, -14 + wu * u * 0.5, -10 - u * 9, -11 + wu * u * 0.2); }
+  ctx.stroke();
+  if (ph2) { ctx.fillStyle = frost; for (let k = 0; k < 4; k++) { const u = k / 4; ctx.beginPath(); ctx.ellipse(-12 - u * 7, -12 + wu * (0.4 - u * 0.3), 2.2, 1, 0.5, 0, Math.PI * 2); ctx.fill(); } }
+  // 首（S 字）と頭
+  const hx = st === 'swoop' ? 15 : 9, hy = st === 'swoop' ? -20 : st === 'recover' ? -18 : -31;
+  ctx.fillStyle = P.sumi; brush(ctx, [[6, -20], [10, -24 + (hy + 31) * 0.4], [5, -28 + (hy + 31) * 0.6], [hx, hy]], () => 2.6);
+  ctx.fillStyle = body; brush(ctx, [[6, -20], [10, -24 + (hy + 31) * 0.4], [5, -28 + (hy + 31) * 0.6], [hx, hy]], () => 1.7);
+  ctx.beginPath(); ctx.ellipse(hx, hy, 3.4, 2.7, 0, 0, Math.PI * 2); ctx.fillStyle = body; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.2; ctx.stroke();
+  // 冠羽（墨の細い 2 本。第 2 段階は長く）
+  ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(hx - 2, hy - 1.5); ctx.quadraticCurveTo(hx - 7, hy - 3, hx - (ph2 ? 12 : 9), hy + 1); ctx.moveTo(hx - 2, hy - 0.5); ctx.quadraticCurveTo(hx - 6, hy - 1, hx - (ph2 ? 11 : 8), hy + 3); ctx.stroke();
+  // 嘴（黄土に墨の輪郭。急降下の予告は嘴の周りに丹の隈）
+  const bl = st === 'swoop' ? 13 : 10;
+  if (warn) { ctx.fillStyle = rgba(P.ni, 0.85); ctx.beginPath(); ctx.ellipse(hx + bl * 0.6, hy + 0.5, bl * 0.75, 4.2, 0, 0, Math.PI * 2); ctx.fill(); }
+  ctx.beginPath(); ctx.moveTo(hx + 2.4, hy - 1.4); ctx.lineTo(hx + 2.4 + bl, hy + 0.6); ctx.lineTo(hx + 2.4, hy + 1.4); ctx.closePath();
+  ctx.fillStyle = P.odo; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.8; ctx.stroke();
+  // 目（墨の輪に朱）
+  ctx.fillStyle = P.sumi; ctx.beginPath(); ctx.ellipse(hx + 0.8, hy - 0.6, 1.4, 1.1, 0, 0, Math.PI * 2); ctx.fill();
+  eye(ctx, hx + 0.8, hy - 0.6, 0.8);
+  // 胸の朱の芯（霜を縫う糸の結び。地から離す朱の点）
+  ctx.fillStyle = P.shu; ctx.beginPath(); ctx.ellipse(6, -15, 1.5, 1.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.5; ctx.stroke();
+  ctx.restore();
+}
+export function drawB7(ctx: CanvasRenderingContext2D, e: B7T, g: Game) {
+  const { x, y, w, h } = e.b, f = e.facing || 1, fl = e.floorTop(g);
+  const blink = Math.floor(e.stT * 12) % 2 === 0;
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // 氷針の雨: 落下線（天井から床まで丹の破線、点滅）＋床の墨の影
+  if (e.st === 'rainWarn') {
+    ctx.globalAlpha = blink ? 1 : 0.45;
+    for (const rx of e.rainX) dashLine(ctx, rx, 2 * TILE + 6, rx, fl - 6, P.ni, 1.1);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = rgba(P.sumi, blink ? 0.55 : 0.32);
+    for (const rx of e.rainX) { ctx.beginPath(); ctx.ellipse(rx, fl - 0.5, 7, 2.2, 0, 0, Math.PI * 2); ctx.fill(); }
+  }
+  // 凍結床の予告: 床の上に白群の薄い帯と、その上に丹の破線（点滅）
+  if (e.st === 'freezeWarn') {
+    const X0 = e.iceX0 * TILE, X1 = (e.iceX1 + 1) * TILE;
+    ctx.globalAlpha = blink ? 0.75 : 0.35; ctx.fillStyle = P.byakugun; ctx.fillRect(X0, fl - 1, X1 - X0, 3); ctx.globalAlpha = blink ? 1 : 0.45;
+    dashLine(ctx, X0, fl - 5, X1, fl - 5, P.ni, 1.2);
+    ctx.globalAlpha = 1;
+  }
+  const warn = (e.st === 'swoopWarn' || e.st === 'rainWarn' || e.st === 'freezeWarn') && blink;
+  if (e.flash > 0) ctx.globalAlpha = 0.6;
+  heronBody(ctx, e, x + w / 2, y + h, f, warn && e.st === 'swoopWarn');
+  ctx.globalAlpha = 1;
+  if (e.st === 'recover') stun(ctx, x + w / 2 + f * 9, y + 4, e.t);
+  ctx.restore();
+}
+
+// ================================================================ B8 ほどく者（A8）: ほどけた糸の塊。芯は墨の輪に紅と金泥、目は朱。暗い地なので金泥の縁（§2.4-6）
+// 予告: 崩れる床＝紅の点滅（毛羽の縁）/ 第 2 段階の色の切替＝消える側の床に胡粉の洗いと截金の破線＋頭上に次の色の色紙（A5 の約束）/
+// 床が消える＝紅の点滅 / 核の移動先の柱＝金泥の破線 / 狙い撃ち＝金泥の破線 / 8 方向の針＝芯の丹の隈
+type B8T = B & { stage: number; transT: number; floorY: number; pillars: [number, number][]; crumbling: { x: number; t: number }[]; colorT: number; diveT: number; aim: { x: number; y: number } | null; coreIdx: number; atkT: number; isPillar: (tx: number) => boolean };
+function unravelBody(ctx: CanvasRenderingContext2D, e: B8T, cx: number, cy: number, roomColor: 'r' | 'b', flash: boolean, tele: boolean) {
+  const t = e.t, st3 = e.stage === 3, R = st3 ? 12 : 16, n = st3 ? 7 : 15;
+  // ほどけた糸（墨の下塗り＋色）。紅・紫・金泥。第 2 段階は部屋の色（朱/藍）の糸が混じる
+  const cols = e.stage === 2 ? [P.beni, roomColor === 'r' ? P.shuBlock : P.aiBlock, P.kindei] : [P.beni, mix(P.murasaki, P.gofun, 0.25), P.kindei];
+  for (let i = 0; i < n; i++) {
+    const a = t * (0.7 + i * 0.06) + i * 2.1, rr = (st3 ? 15 : 23) + Math.sin(t * 2 + i) * 4;
+    const p1x = cx + Math.cos(a) * rr * 1.3, p1y = cy + Math.sin(a * 1.3) * rr, p2x = cx + Math.cos(a + 1) * rr * 1.7, p2y = cy + Math.sin(a + 1) * rr * 1.5;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.quadraticCurveTo(p1x, p1y, p2x, p2y);
+    ctx.strokeStyle = P.sumi; ctx.lineWidth = 2.1; ctx.stroke();
+    ctx.strokeStyle = cols[i % 3]; ctx.lineWidth = 1.1; ctx.stroke();
+    // 糸の先のほつれ
+    ctx.beginPath(); ctx.moveTo(p2x, p2y); ctx.lineTo(p2x + Math.cos(a + 1.4) * 3, p2y + Math.sin(a + 1.4) * 3); ctx.moveTo(p2x, p2y); ctx.lineTo(p2x + Math.cos(a + 0.6) * 3.5, p2y + Math.sin(a + 0.6) * 3.5); ctx.lineWidth = 0.6; ctx.stroke();
+  }
+  // 芯（糸玉）: 中間明度の紫紅の玉＋巻いた糸の筋。第 2 段階は部屋の色のベタ＋截金（A5 の色影と同じ約束）
+  const core = e.stage === 2 ? (roomColor === 'r' ? P.shuBlock : P.aiBlock) : mix(P.beni, P.murasaki, 0.45);
+  const kin = e.stage === 2 && roomColor === 'b' ? P.gindei : P.kindei;
+  if (tele) { ctx.fillStyle = rgba(P.ni, 0.8); ctx.beginPath(); ctx.arc(cx, cy, R + 5, 0, Math.PI * 2); ctx.fill(); }
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+  ctx.fillStyle = flash ? P.gofun : core; ctx.fill();
+  ctx.save(); ctx.clip();
+  ctx.strokeStyle = flash ? core : rgba(P.sumi, 0.45); ctx.lineWidth = flash ? 3 : 0.7; // 点滅中も色の輪郭は残す
+  if (flash) { ctx.beginPath(); ctx.arc(cx, cy, R - 1.2, 0, Math.PI * 2); ctx.stroke(); }
+  else { ctx.beginPath(); for (let k = -R; k < R; k += 3) { ctx.moveTo(cx - R, cy + k + Math.sin(t + k) * 1.5); ctx.quadraticCurveTo(cx, cy + k - 4, cx + R, cy + k + 2); } ctx.stroke(); }
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.strokeStyle = kin; ctx.lineWidth = 2.4; ctx.stroke(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.5; ctx.stroke();
+  // 目（墨の瞳に朱の虹彩）
+  const er = st3 ? 4.2 : 5.2;
+  ctx.fillStyle = P.sumi; ctx.beginPath(); ctx.ellipse(cx, cy, er + 1.2, er * 0.75 + 1, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = P.shu; ctx.beginPath(); ctx.ellipse(cx, cy, er, er * 0.7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = P.sumi; ctx.beginPath(); ctx.ellipse(cx, cy, 1.4, er * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+}
+/** 紅の点滅（崩れの予告）: 床の列を紅で洗い、上下の縁に毛羽 */
+function crumbleWarn(ctx: CanvasRenderingContext2D, X: number, Y: number, W: number, H: number, seed: number) {
+  ctx.fillStyle = rgba(P.beni, 0.55); ctx.fillRect(X, Y, W, H);
+  ctx.strokeStyle = P.beni; ctx.lineWidth = 0.6; ctx.beginPath();
+  for (let k = 1; k < W; k += 2.5) { const h0 = ((k * 7 + seed) % 5) * 0.6; ctx.moveTo(X + k, Y); ctx.quadraticCurveTo(X + k + 1, Y - 1.5 - h0 * 0.5, X + k - 0.5, Y - 3 - h0); }
+  ctx.stroke();
+}
+export function drawB8(ctx: CanvasRenderingContext2D, e: B8T, g: Game) {
+  const r = g.room, T = TILE, t = e.t;
+  const blink = Math.floor(t * 12) % 2 === 0;
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // 崩れる列の予告（第 1 段階）: 紅の点滅
+  if (blink) for (const c of e.crumbling) crumbleWarn(ctx, c.x * T, e.floorY * T, T, 2 * T, c.x);
+  // 第 2 段階: 次に消える色の床（今の部屋の色の床）に胡粉の洗い＋截金の破線（点滅）
+  if (e.stage === 2 && e.transT <= 0 && e.colorT >= 4.4) {
+    ctx.globalAlpha = blink ? 1 : 0.4;
+    ctx.fillStyle = rgba(P.gofun, 0.35);
+    const kin = r.color === 'r' ? P.kindei : P.gindei;
+    ctx.setLineDash([2, 2]); ctx.strokeStyle = kin; ctx.lineWidth = 0.8;
+    for (let tx = 1; tx < r.tw - 1; tx++) if (r.raw(tx, e.floorY) === r.color) { ctx.fillRect(tx * T, e.floorY * T, T, 2 * T); ctx.strokeRect(tx * T + 1.5, e.floorY * T + 1.5, T - 3, 2 * T - 3); }
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+  }
+  // 第 3 段階の予告（床が消える）: 紅の点滅
+  if (e.stage === 3 && e.transT > 0 && blink) for (let tx = 1; tx < r.tw - 1; tx++) if (!e.isPillar(tx) && r.raw(tx, e.floorY) !== '.') crumbleWarn(ctx, tx * T, e.floorY * T, T, 2 * T, tx);
+  // 第 3 段階: 核の移動先の柱（金泥の破線、点滅）
+  if (e.stage === 3 && e.st === 'core' && e.stT >= 4.2) {
+    ctx.globalAlpha = blink ? 1 : 0.45;
+    for (let i = 0; i < e.pillars.length; i++) if (i !== e.coreIdx) { const [a, b] = e.pillars[i]; dashLine(ctx, a * T, e.floorY * T - 3, (b + 1) * T, e.floorY * T - 3, P.kindei, 1.4); dashLine(ctx, (a + b + 1) / 2 * T, e.floorY * T - 8, (a + b + 1) / 2 * T, 13 * T, P.kindei, 0.8); }
+    ctx.globalAlpha = 1;
+  }
+  // 狙い撃ちの予告線（金泥の破線、点滅）
+  if (e.aim) { ctx.globalAlpha = blink ? 1 : 0.45; dashLine(ctx, e.b.x + e.b.w / 2, e.b.y + e.b.h / 2, e.aim.x, e.aim.y, P.kindei, 1.1); ctx.globalAlpha = 1; }
+  const { x, y, w, h } = e.b, cx = x + w / 2, cy = y + h / 2;
+  const flash = (e.transT > 0 || (e.stage === 2 && e.diveT >= 3.8 && e.diveT < 4.4)) && blink;
+  const tele = e.stage === 3 && e.atkT >= 2.7 && blink; // 8 方向の針の 0.5 秒前
+  if (e.flash > 0) ctx.globalAlpha = 0.6;
+  withRim(ctx, cx, cy, (c) => unravelBody(c, e, cx, cy, r.color, flash, tele), P.kindei);
+  ctx.globalAlpha = 1;
+  // 第 2 段階の色の切替の予兆: 頭上に次の色の色紙（B5 と同じ）
+  if (e.stage === 2 && e.transT <= 0 && e.colorT >= 4.4) {
+    const nc = r.color === 'r' ? P.aiBlock : P.shuBlock, bx = cx - 4, by = y - 14;
+    ctx.fillStyle = nc; ctx.fillRect(bx, by, 8, 8); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.strokeRect(bx + 0.5, by + 0.5, 7, 7);
+    ctx.strokeStyle = P.kindei; ctx.lineWidth = 0.6; ctx.strokeRect(bx - 1, by - 1, 10, 10);
+  }
+  ctx.restore();
+}

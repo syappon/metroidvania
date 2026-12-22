@@ -3,7 +3,7 @@ import { VIEW_H, VIEW_W } from '../constants';
 import { AREAS } from '../rooms';
 import { ITEMS } from '../items';
 import type { Game } from '../game';
-import { Baked, MINCHO, P, bake, hashStr, put, rgba, rng, scaleOf, styleOf, sunago, textM } from './core';
+import { artCfg, Baked, MINCHO, P, bake, hashStr, put, rgba, rng, scaleOf, styleOf, sunago, textM } from './core';
 import { drawItemArt, knot } from './props';
 
 const cache = new Map<string, Baked>();
@@ -28,6 +28,7 @@ function paperBand(x: CanvasRenderingContext2D, w: number, h: number, alpha: num
 const open = { loreAt: -1, lore: '' };
 
 export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number) {
+  if (artCfg.bgOnly) return; // AD 確認用の「背景だけ」
   const st = g.st, s = scaleOf(ctx);
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   // ---- 左上の短冊: 体力（朱の結び）と糸量（糸巻きから伸びる金泥の糸）

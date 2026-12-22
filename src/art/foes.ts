@@ -2,7 +2,7 @@
 import type { Enemy } from '../enemies';
 import type { Game } from '../game';
 import { P, brush, harai, mix, rgba, rimOf } from './core';
-import { drawB2, drawB3, drawB4, drawB5, drawB6 } from './bosses';
+import { drawB2, drawB3, drawB4, drawB5, drawB6, drawB7, drawB8 } from './bosses';
 
 const NEZU = '#8c8378';   // 鼠色（L≈55）
 const ODO_D = '#a88442';  // 黄土の陰
@@ -418,6 +418,32 @@ function drawE9(ctx: CanvasRenderingContext2D, e: Enemy, g: Game) {
   ctx.restore();
 }
 
+// E10 霜の薄絹: 宙に垂れた薄絹（白群を差した胡粉）。墨 1px の輪郭と朱の目で地から離す。撃つ 0.4 秒前は絹の裾に丹の隈（§2.3）
+function drawE10(ctx: CanvasRenderingContext2D, e: Enemy) {
+  const cx = e.cx, y = e.b.y, t = e.t, tele = e.st === 'tele';
+  const wob = Math.sin(t * 6) * 1.6, wob2 = Math.cos(t * 5) * 1.4;
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (tele && Math.floor(e.stT * 12) % 2 === 0) { ctx.fillStyle = rgba(P.ni, 0.85); ctx.beginPath(); ctx.ellipse(cx, y + 11, 8, 7, 0, 0, Math.PI * 2); ctx.fill(); }
+  // 吊り糸（銀泥）
+  ctx.strokeStyle = rgba(P.usuzumi, 0.8); ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(cx, y - 6); ctx.lineTo(cx, y + 1); ctx.stroke();
+  // 薄絹（上は細く、裾は広がって波打つ。3 枚の重ね）
+  const sil = mix(P.gofun, P.byakugun, 0.35);
+  for (const [k, col, a] of [[1, mix(sil, P.usuzumi, 0.25), 0.9], [0, sil, 1]] as const) {
+    ctx.beginPath(); ctx.moveTo(cx - 1.5, y);
+    ctx.quadraticCurveTo(cx - 5 - k * 2, y + 7, cx - 7 - wob - k * 2, y + 18);
+    ctx.quadraticCurveTo(cx - 3.5, y + 16 + wob2, cx, y + 18.5); ctx.quadraticCurveTo(cx + 3.5, y + 16 - wob2, cx + 7 + wob + k * 2, y + 18);
+    ctx.quadraticCurveTo(cx + 5 + k * 2, y + 7, cx + 1.5, y); ctx.closePath();
+    ctx.globalAlpha = a; ctx.fillStyle = col; ctx.fill(); ctx.globalAlpha = 1;
+    ctx.strokeStyle = P.sumi; ctx.lineWidth = k ? 0.6 : 1; ctx.stroke();
+  }
+  // 絹の襞（薄墨）と霜の点
+  ctx.strokeStyle = rgba(P.usuzumi, 0.7); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(cx - 1, y + 4); ctx.quadraticCurveTo(cx - 3, y + 11, cx - 3.5 - wob * 0.5, y + 16); ctx.moveTo(cx + 1, y + 4); ctx.quadraticCurveTo(cx + 2.5, y + 11, cx + 3 + wob * 0.5, y + 16); ctx.stroke();
+  // 目（墨の隈に朱の点を 2 つ）
+  ctx.fillStyle = P.sumi; ctx.beginPath(); ctx.ellipse(cx - 1.8, y + 7.5, 1.3, 1, 0, 0, Math.PI * 2); ctx.ellipse(cx + 1.8, y + 7.5, 1.3, 1, 0, 0, Math.PI * 2); ctx.fill();
+  eye(ctx, cx - 1.8, y + 7.5, 0.75); eye(ctx, cx + 1.8, y + 7.5, 0.75);
+  ctx.restore();
+}
+
 // ---------------------------------------------------------------- 暗い地の金泥の縁（§2.4-6: 墨の輪郭の外側に金泥 0.5px）
 let rimC: HTMLCanvasElement | null = null, rimX: CanvasRenderingContext2D | null = null, rimS = 0;
 const RIM_W = 160, RIM_H = 120;
@@ -445,6 +471,8 @@ export function drawFoe(ctx: CanvasRenderingContext2D, e: Enemy, g: Game): boole
   else if (boss.bossId === 'B4') { drawB4(ctx, e as any, g); return true; }
   else if (boss.bossId === 'B5') { drawB5(ctx, e as any, g); return true; }
   else if (boss.bossId === 'B6') { drawB6(ctx, e as any, g); return true; }
+  else if (boss.bossId === 'B7') { drawB7(ctx, e as any, g); return true; }
+  else if (boss.bossId === 'B8') { drawB8(ctx, e as any, g); return true; }
   else if (e.kind === 'E1') fn = drawE1;
   else if (e.kind === 'E2') fn = drawE2;
   else if (e.kind === 'E3') fn = drawE3;
@@ -454,6 +482,7 @@ export function drawFoe(ctx: CanvasRenderingContext2D, e: Enemy, g: Game): boole
   else if (e.kind === 'E7') fn = drawE7;
   else if (e.kind === 'E8') fn = drawE8;
   else if (e.kind === 'E9') fn = drawE9;
+  else if (e.kind === 'E10') fn = drawE10;
   if (!fn) return false;
   ctx.save();
   if (e.flash > 0) ctx.globalAlpha = 0.55;

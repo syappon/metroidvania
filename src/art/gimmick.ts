@@ -68,6 +68,11 @@ export function prepDye(r: RoomRT, s: number) {
   }
 }
 
+/** B8 の芯: 床が実行時に朱/藍へ張り替わるので、形の全通り（16 × 2 色 × 4 種）を入場時に焼いておく */
+export function prepDyeAll(s: number) {
+  for (const c of ['r', 'b'] as const) for (let m = 0; m < 16; m++) for (const k of ['solid', 'ghost', 'base', 'lat'] as const) sprite(c, k, m, s);
+}
+
 const sw = { room: null as RoomRT | null, color: '' as string, t0: -1 };
 const SWITCH = 0.15;
 
@@ -102,7 +107,7 @@ function draw(ctx: CanvasRenderingContext2D, b: Baked, X: number, Y: number) { c
 export function drawUpdrafts(ctx: CanvasRenderingContext2D, r: RoomRT, area: string, time: number, cx: number, cy: number) {
   const tx0 = Math.max(0, Math.floor(cx / TILE)), tx1 = Math.min(r.tw - 1, Math.floor((cx + VIEW_W) / TILE));
   const ty0 = Math.max(0, Math.floor(cy / TILE)), ty1 = Math.min(r.th - 1, Math.floor((cy + VIEW_H) / TILE) + 1);
-  const gold = area === 'A6';
+  const gold = area === 'A6' || area === 'A7'; // 明るい地（金地・霜の地）は胡粉を濃くし、細い線を添える
   const segs: number[] = [];
   for (let tx = tx0; tx <= tx1; tx++) {
     // 列ごとに縦の連なりを見て、連なりの中だけに筋を流す（壁へはみ出さない）
@@ -134,9 +139,73 @@ export function drawUpdrafts(ctx: CanvasRenderingContext2D, r: RoomRT, area: str
     ctx.fill();
   }
   if (gold) { // 金地: 筋の片側に檜皮の髪の毛ほどの線（胡粉が金に沈まないように）
-    ctx.fillStyle = rgba(P.hiwada, 0.45); ctx.beginPath();
+    ctx.fillStyle = rgba(area === 'A7' ? P.usuzumi : P.hiwada, 0.45); ctx.beginPath();
     for (let i = 0; i < segs.length; i += 3) { const x = segs[i], y0 = segs[i + 1], y1 = segs[i + 2]; ctx.rect(x + 1, y0 + (y1 - y0) * 0.3, 0.5, (y1 - y0) * 0.7); }
     ctx.fill();
   }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- A8 の金砂子（上へゆっくり流れる。またたかない＝α一定・大きさ一定）
+const DUST_N = 46;
+export function drawGoldDust(ctx: CanvasRenderingContext2D, cx: number, cy: number, time: number) {
+  const W = VIEW_W + 24, H = VIEW_H + 24;
+  ctx.save(); ctx.fillStyle = rgba(P.kindei, 0.55);
+  ctx.beginPath();
+  for (let i = 0; i < DUST_N; i++) {
+    const h = Math.imul(i + 1, 2654435761) >>> 0, fx = (h % 1000) / 1000, fy = ((h >>> 10) % 1000) / 1000, sp = 5 + (h % 7); // 5〜11px/秒
+    const par = 0.35 + ((h >>> 20) % 4) * 0.1; // 視差（遠い砂子ほど遅い）
+    const x = ((fx * W - cx * par + Math.sin(time * 0.3 + i) * 4) % W + W) % W - 12;
+    const y = ((fy * H - cy * par - time * sp) % H + H) % H - 12;
+    const d = i % 5 === 0 ? 1.4 : 0.9;
+    ctx.rect(x, y, d, d);
+  }
+  ctx.fill(); ctx.restore();
+}
+
+// ---------------------------------------------------------------- 凍結床（B7）: 白群の氷の膜（厚さ 3px）＋墨の下縁＋斜めの光。溶ける 0.5 秒は膜が薄くなって点滅
+export function drawIce(ctx: CanvasRenderingContext2D, ice: { x0: number; x1: number; y: number; t: number }[], time: number) {
+  ctx.save();
+  for (const ic of ice) {
+    const X = ic.x0 * TILE, W = (ic.x1 - ic.x0 + 1) * TILE, Y = ic.y * TILE;
+    const melt = ic.t < 0.5 && Math.floor(ic.t * 12) % 2 === 1;
+    ctx.globalAlpha = melt ? 0.45 : 0.95;
+    ctx.fillStyle = P.byakugun; ctx.fillRect(X, Y - 1, W, 4);
+    ctx.fillStyle = P.sumi; ctx.fillRect(X, Y + 3, W, 0.8); ctx.fillRect(X, Y - 1.6, W, 0.6); // 膜の上下に墨（胡粉の雪の上縁と分ける）
+    ctx.fillStyle = rgba('#ffffff', 0.85); // 斜めの光（止まった筋。またたかない）
+    for (let k = X + 5; k < X + W - 3; k += 11) { ctx.beginPath(); ctx.moveTo(k, Y + 2.6); ctx.lineTo(k + 2.4, Y - 0.6); ctx.lineTo(k + 3.4, Y - 0.6); ctx.lineTo(k + 1, Y + 2.6); ctx.closePath(); ctx.fill(); }
+  }
+  void time;
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- 芯の門（A7_13, knots: 7）: 紫の織りの扉に紅の糸を縦に通し、結び目 7 つ。撃破済みの数だけ結び目が金に灯る（静止、またたかない）
+export function drawKnotGate(ctx: CanvasRenderingContext2D, e: { x: number; y: number; h: number; def: { props?: Record<string, any> } }, lit: number, time: number) {
+  const n = (e.def.props?.knots as number) ?? 7, x = e.x + 1, w = 14, y = e.y, h = e.h, cx = e.x + 8;
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // 扉の織り地（紫）と枠
+  ctx.fillStyle = '#4a2c62'; ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = rgba('#8a66a8', 0.55); ctx.lineWidth = 0.5; ctx.beginPath();
+  for (let k = x + 2; k < x + w; k += 2.5) { ctx.moveTo(k, y + 1); ctx.lineTo(k, y + h - 1); }
+  ctx.stroke();
+  ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.2; ctx.strokeRect(x, y, w, h);
+  ctx.fillStyle = P.sumi; ctx.fillRect(x - 1.5, y - 2, w + 3, 2.5); ctx.fillRect(x - 1.5, y + h - 0.5, w + 3, 2.5); // 冠木・地覆（墨）
+  // 縦に通した糸（蘇芳＝暗い紅。結び目の間で少し撓む）
+  const step = (h - 12) / Math.max(1, n - 1);
+  ctx.strokeStyle = P.suou; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(cx, y + 1);
+  for (let i = 0; i < n; i++) { const ky = y + 6 + i * step; ctx.quadraticCurveTo(cx + (i % 2 ? 1.5 : -1.5), ky - step / 2, cx, ky); }
+  ctx.lineTo(cx, y + h - 1); ctx.stroke();
+  // 結び目（8 の字の結び。灯ったものは金泥＋胡粉の芯、未だのものは墨の輪だけ）
+  for (let i = 0; i < n; i++) {
+    const ky = y + 6 + i * step, on = i < lit;
+    ctx.beginPath(); ctx.ellipse(cx - 1.6, ky, 1.9, 1.5, 0.5, 0, Math.PI * 2); ctx.ellipse(cx + 1.6, ky, 1.9, 1.5, -0.5, 0, Math.PI * 2);
+    if (on) {
+      ctx.fillStyle = P.kinpaku; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.7; ctx.stroke();
+      ctx.fillStyle = P.gofun; ctx.fillRect(cx - 0.6, ky - 0.6, 1.2, 1.2);
+    } else {
+      ctx.fillStyle = '#2a1838'; ctx.fill(); ctx.strokeStyle = rgba(P.gindei, 0.7); ctx.lineWidth = 0.6; ctx.stroke();
+    }
+  }
+  void time;
   ctx.restore();
 }

@@ -6,13 +6,15 @@ import { RoomRT } from '../world';
 import type { DecoDef } from '../rooms/types';
 import { drawDecos } from '../deco';
 import { AREA_ART, P, artCfg, artOn, brush, harai, rgba, rimOf, scaleOf, setArt, styleOf } from './core';
-import { RoomArt, bakeParts, bakeRoom, drawWater, paperPattern, roomKey } from './terrain';
+import { RoomArt, bakeParts, bakeRoom, drawDynFloor, drawWater, paperPattern, roomKey } from './terrain';
 import { BgArt, bakeBg, drawBgLayers, drawFrontKasumi, isInterior } from './bg';
 import { drawFigure, drawSlash, poseFromPlayer, basePose, Pose } from './tsumugi';
 import { drawFoe, withRim } from './foes';
 import { drawCrusherArt, drawDecoArt, drawDoorArt, drawFenceCell, drawGrainArt, drawItemArt, drawLoreArt, drawProjArt, drawWarpArt, drawWheelArt, setDecoArea } from './props';
 import { drawHudArt } from './hud';
-import { drawDyeBlocks, drawUpdrafts, prepDye } from './gimmick';
+import { drawDyeBlocks, drawGoldDust, drawIce, drawKnotGate, drawUpdrafts, prepDye, prepDyeAll } from './gimmick';
+import { bakeVeil, drawFootingOverlay } from './footing';
+import type { Baked } from './core';
 
 export { artOn, drawHudArt, artCfg, setArt };
 
@@ -22,8 +24,12 @@ export function recordFrame(ms: number) { perf.frames++; perf.sum += ms; if (ms 
 
 let roomArt: RoomArt | null = null;
 let bgArt: BgArt | null = null;
+let veil: { key: string; b: Baked } | null = null;
 let decoSplit: { room: unknown; art: DecoDef[]; old: DecoDef[] } | null = null;
-const ART_DECO = new Set(['beam', 'post', 'flag', 'tree', 'lantern', 'roof', 'window', 'barrel', 'cart', 'keys', 'roots', 'banner', 'crate', 'arch', 'cloth', 'chain', 'rope', 'pipe', 'waterfall', 'furnace', 'gear', 'shelf', 'abacus', 'globe', 'plumb', 'bell']);
+const ART_DECO = new Set(['beam', 'post', 'flag', 'tree', 'lantern', 'roof', 'window', 'barrel', 'cart', 'keys', 'roots', 'banner', 'crate', 'arch', 'cloth', 'chain', 'rope', 'pipe', 'waterfall', 'furnace', 'gear', 'shelf', 'abacus', 'globe', 'plumb', 'bell', 'icicle', 'tent', 'snow', 'threads']);
+
+/** 足元霞の濃さ（霞の中で背景の辺の明度差が 8 を大きく割る濃さ） */
+const VEIL_A = 0.8;
 
 export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   const r = g.room, area = AREAS[r.def.area], s = scaleOf(ctx);
@@ -35,9 +41,11 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   if (!roomArt || roomArt.room !== r || roomArt.key !== key) {
     roomArt = bakeRoom(r, s, key); perf.baked = true;
     if (roomArt.hasDye) prepDye(r, s);
+    if (roomArt.dynFloor) prepDyeAll(s);
     const bk = r.def.id + ':' + s;
     let bgMs = 0;
     if (!bgArt || bgArt.key !== bk) { bgArt = bakeBg(r, s, bk); bgMs = bgArt.ms; }
+    if (!veil || veil.key !== bk) { const t1 = performance.now(); veil = { key: bk, b: bakeVeil(r, s, (x) => paperPattern(x, AREA_ART[r.def.area] ? r.def.area : 'A1', s, styleOf(r.def.area).silk), VEIL_A) }; bgMs += performance.now() - t1; }
     perf.bakeMs.push({ room: r.def.id, terrain: Math.round(roomArt.bakeMs * 10) / 10, bg: Math.round(bgMs * 10) / 10 });
     if (perf.bakeMs.length > 60) perf.bakeMs.shift();
   }
@@ -54,6 +62,8 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   ctx.restore();
   // L1〜L4
   drawBgLayers(ctx, bga, cx, cy);
+  // A8: 金砂子が上へゆっくり流れる（またたかない。§2.4-7）
+  if (r.def.area === 'A8') drawGoldDust(ctx, cx, cy, time);
 
   ctx.save();
   ctx.translate(-cx, -cy);
@@ -61,10 +71,18 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   setDecoArea(r.def.area);
   for (const d of decoSplit.art) if (!d.fg) drawDecoArt(ctx, d, time, interior);
   if (decoSplit.old.length) drawDecos(ctx, decoSplit.old, false, area, time);
+  // 足元霞（§2.4-2）: 立てる面の高さと危険物の真上の背景・装飾を、料紙の地の霞で切る（部屋に固定）
+  if (veil && !artCfg.noVeil) ctx.drawImage(veil.b.c, cx * s, cy * s, VIEW_W * s, VIEW_H * s, cx, cy, VIEW_W, VIEW_H);
+  if (artCfg.bgOnly) { // AD 確認用: 背景だけ（L0〜L4・足元霞・deco）
+    for (const d of decoSplit.art) if (d.fg) drawDecoArt(ctx, d, time, interior);
+    if (decoSplit.old.length) drawDecos(ctx, decoSplit.old, true, area, time);
+    ctx.restore(); return;
+  }
 
   // 地形（焼いた 1 枚から画面分を切り出す）
   ctx.drawImage(ra.terrain.c, cx * s, cy * s, VIEW_W * s, VIEW_H * s, cx, cy, VIEW_W, VIEW_H);
   drawWater(ctx, ra, time, cx, cx + VIEW_W, cy, cy + VIEW_H);
+  if (ra.dynFloor) drawDynFloor(ctx, ra, r, cx, cy); // B8 の床（崩れる・張り替わる・消える）
   // 状態の変わるタイル（朱/藍のブロック・上昇気流）は毎フレーム（焼いた部品を置くだけ）
   if (ra.hasDye) drawDyeBlocks(ctx, r, s, time, cx, cy);
   if (ra.hasWind) drawUpdrafts(ctx, r, r.def.area, time, cx, cy);
@@ -80,6 +98,8 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
       drawFenceCell(ctx, r.def.area, X, Y, r.override.has(k - r.tw) && !doorCells.has(k - r.tw), r.override.has(k + r.tw) && !doorCells.has(k + r.tw), time);
     }
   }
+  // 凍結床（B7。§6.2 摩擦 0.2）: 白群の氷の膜＋墨の縁と斜めの光。上縁の胡粉の雪と明度で分ける
+  if (g.ice.length) drawIce(ctx, g.ice, time);
   // 設置物
   // 信号の帯（§2.4-1）: 暗い地では扉・糸車・渡し機・圧搾機を墨＋金泥の縁で地から離す
   const rim = rimOf(r.def.area);
@@ -90,6 +110,7 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
     else if (e.kind === 'warp') sig(e.x + 8, e.y + 4, (c) => drawWarpArt(c, e.x + 8, e.y + 4, time, g.st.warps.has(r.def.area)));
     else if (e.kind === 'lore') drawLoreArt(ctx, e, g, time);
     else if (e.kind === 'door' && !e.open && !e.def.props?.knots) sig(e.x + 8, e.y + e.h / 2, (c) => drawDoorArt(c, e));
+    else if (e.kind === 'door' && !e.open) drawKnotGate(ctx, e, g.knotCount(), time);
   }
   for (const e of g.ents) if (e.kind === 'crusher') sig(e.x + e.w / 2, e.y + e.h / 2, (c) => drawCrusherArt(c, e, r.def.area));
   for (const gr of g.grains) drawGrainArt(ctx, gr.x, gr.y);
@@ -105,6 +126,7 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   ctx.globalAlpha = 1;
   for (const d of decoSplit.art) if (d.fg) drawDecoArt(ctx, d, time, interior);
   if (decoSplit.old.length) drawDecos(ctx, decoSplit.old, true, area, time);
+  if (artCfg.overlay) drawFootingOverlay(ctx, r, r.color);
   ctx.restore();
   // L5 前霞（上下端 24px、α ≤ 0.25）
   drawFrontKasumi(ctx, bga, cx);
@@ -249,7 +271,7 @@ function warm() {
   };
   step(0);
 }
-const WARM_ROOMS = ['A1_02', 'A2_02', 'A3_02', 'A4_02', 'A5_02', 'A6_02'];
+const WARM_ROOMS = ['A1_02', 'A2_02', 'A3_02', 'A4_02', 'A5_02', 'A6_02', 'A7_02', 'A8_02'];
 if (typeof window !== 'undefined') setTimeout(warm, 50);
 
 /** 計測用: 今の部屋を n 回焼き直して内訳の平均を返す（描画専用） */

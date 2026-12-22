@@ -19,9 +19,11 @@ export const AREA_ART: Record<string, { bg: string; body: string; deep: string; 
   A4: { bg: '#1e2e1c', body: '#4f8a5a', deep: '', top: '#a8cfa8', acc: '#a8c050', deepL: 48.5, deep2L: 45 },
   A5: { bg: '#1b1a22', body: '#6a6474', deep: '', top: '#a8adb3', acc: '#e04a3a', deepL: 40, deep2L: 37.5 },
   A6: { bg: '#b89850', body: '#4a3020', deep: '', top: '#e8c766', acc: '#2f4fa0', deepL: 18, deep2L: 13 },
+  A7: { bg: '#c9d6dc', body: '#6e7c88', deep: '', top: '#f4efe2', acc: '#8fb8d0', deepL: 46.5, deep2L: 41.5 },
+  A8: { bg: '#0c070c', body: '#6a4688', deep: '', top: '#d23a7a', acc: '#d4ad4a', deepL: 32, deep2L: 29 },
 };
 /** 地の L*（§2.2）。背景の帯 = 地 ±15（§2.4-1 Round 2 改訂） */
-export const BG_L: Record<string, number> = { A1: 79, A2: 15, A3: 14, A4: 17, A5: 10, A6: 64 };
+export const BG_L: Record<string, number> = { A1: 79, A2: 15, A3: 14, A4: 17, A5: 10, A6: 64, A7: 85, A8: 2 };
 /** エリアの画材の読み替え: 暗い地（紺紙金泥の要領）・背景の線色・霞の色・粒の寄せ色 */
 export const AREA_STYLE: Record<string, { dark: boolean; line: string; kasumi: string; front: string; lt: string; dk: string; silk: boolean }> = {
   A1: { dark: false, line: '#5b544c', kasumi: '#f4efe2', front: '#f4efe2', lt: '#c19a4b', dk: '#6b3f2a', silk: false },
@@ -30,8 +32,12 @@ export const AREA_STYLE: Record<string, { dark: boolean; line: string; kasumi: s
   A3: { dark: true, line: '#d4ad4a', kasumi: '#4e3a33', front: '#45302a', lt: '#c19a4b', dk: '#3a1a14', silk: false },
   A4: { dark: true, line: '#d4ad4a', kasumi: '#3c5238', front: '#34492f', lt: '#a8c050', dk: '#1e2e1c', silk: true },
   A5: { dark: true, line: '#a8adb3', kasumi: '#3a3844', front: '#302e3a', lt: '#a8adb3', dk: '#1b1a22', silk: false },
-  // A6 金地（明るい地・暗い地形）: 霞は金雲＝地の帯の上限 L*79 以下の金箔寄りの色
-  A6: { dark: false, line: '#6b3f2a', kasumi: '#d9bd6e', front: '#d4b868', lt: '#6b3f2a', dk: '#1e1a17', silk: false },
+  // A6 金地（明るい地・暗い地形）: 霞は金雲＝地の帯の上限 L*79 以下。上縁色の金箔（ΔE ≤ 12）にならないよう彩度を落とす（§2.4-2 Round 3 改訂）
+  A6: { dark: false, line: '#6b3f2a', kasumi: '#d0b478', front: '#cdb070', lt: '#6b3f2a', dk: '#1e1a17', silk: false },
+  // A7 白霜（明るい地・中間の地形）: 線は銀泥より一段暗い鼠、霞は胡粉でなく白群寄り（上縁の胡粉の雪と ΔE > 12）
+  A7: { dark: false, line: '#7d8a96', kasumi: '#d3e1ea', front: '#d6e2ea', lt: '#a8adb3', dk: '#3c4652', silk: true },
+  // A8 綻びの芯（黒紙 L*2）: 線は金泥、霞は裂け目の暗い紫（地 +10 まで）
+  A8: { dark: true, line: '#d4ad4a', kasumi: '#24152a', front: '#1e1122', lt: '#8a66a8', dk: '#0c070c', silk: true },
 };
 export const styleOf = (area: string) => AREA_STYLE[area] ?? AREA_STYLE.A1;
 /** 信号の帯の縁（§2.4-1/§2.4-6）: 暗い地は金泥、A6 の金地は胡粉（金の上の金は沈む）。明るい和紙の A1 は縁なし */
@@ -39,7 +45,9 @@ export function rimOf(area: string): string | null { return styleOf(area).dark ?
 
 // ---------------------------------------------------------------- 切替（既定は新描画。URL #classic か中断メニューで旧描画）
 const ART_AREAS = new Set<AreaId>(['A1', 'A2', 'A3', 'A4', 'A5', 'A6']);
-export const artCfg = { enabled: true, hitbox: false }; // hitbox: AD 確認用の当たり判定の重ね描き（描画専用）
+// AD 確認用（描画専用。ゲームの状態は変えない）: hitbox＝当たり判定の重ね描き / overlay＝足場オーバーレイ（立てる面の上辺をシアン、危険物の範囲をマゼンタ）/
+// bgOnly＝背景だけ（L0〜L4・足元霞・deco。地形・アクター・HUD・前霞を描かない）/ noVeil＝足元霞を切る（比較用）
+export const artCfg = { enabled: true, hitbox: false, overlay: false, bgOnly: false, noVeil: false };
 function readHash() { artCfg.enabled = !/classic/i.test(location.hash); }
 if (typeof location !== 'undefined') { readHash(); window.addEventListener('hashchange', readHash); }
 export function artOn(area: AreaId | undefined | null): boolean { return artCfg.enabled && !!area && ART_AREAS.has(area); }
@@ -130,8 +138,19 @@ export function inBand(c: string, area: string, m0?: number): string {
   const m = Math.min(m0 ?? 13, BAND_M[area] ?? 99);
   const k = c + area + m; const hit = bandCache.get(k); if (hit) return hit;
   const B = BG_L[area] ?? 79, [L, a, b] = toLab(c), L2 = Math.max(B - m, Math.min(B + m, L));
-  const out = L2 === L ? c : fromLab(L2, a, b); bandCache.set(k, out); return out;
+  let out = L2 === L ? c : fromLab(L2, a, b);
+  // §2.4-2（Round 3 改訂）素材: 背景・装飾の面に上縁色と `=` の檜皮（ΔE ≤ 12）を使わない。近い色は彩度を落とす（足りなければ明度もずらす）
+  const tops = [TOP_OF[area] ?? P.rokusho, P.hiwada].map(toLab);
+  for (let i = 0; i < 8; i++) {
+    const q = toLab(out), near = tops.find((t) => Math.hypot(q[0] - t[0], q[1] - t[1], q[2] - t[2]) <= 14);
+    if (!near) break;
+    const dl = q[0] >= near[0] ? 3 : -3, nl = Math.max(B - m, Math.min(B + m, q[0] + (i >= 3 ? dl : 0)));
+    out = fromLab(nl, q[1] * 0.7, q[2] * 0.7);
+  }
+  bandCache.set(k, out); return out;
 }
+/** エリアの上縁色（§2.2）。背景・装飾の面に使わない色 */
+const TOP_OF: Record<string, string> = { A1: '#3f8a6a', A2: '#8fb8d0', A3: '#c19a4b', A4: '#a8cfa8', A5: '#a8adb3', A6: '#e8c766', A7: '#f4efe2', A8: '#d23a7a' };
 export function rgba(hex: string, a: number): string {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
