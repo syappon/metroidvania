@@ -198,7 +198,7 @@ export function drawTitleArt(ctx: CanvasRenderingContext2D, time: number, v: Tit
     if (v.confirm) {
       ctx.fillStyle = rgba(P.gofun, 0.45); ctx.fillRect(X0, Y0, SW, SH);
       const pw = 210, ph = 62, px = VIEW_W / 2 - pw / 2 - 40, py = my - 30;
-      put(ctx, cachedUI('confirm', pw, ph, s, (x) => { kotobaBand(x, pw, ph, 404); textM(x, 'セーブを上書きしますか？', pw / 2, 24, P.sumi, 'center', 11); }), px, py);
+      put(ctx, cachedUI('confirm', pw, ph, s, (x) => { kotobaBand(x, pw, ph, 404, 1); textM(x, 'セーブを上書きしますか？', pw / 2, 24, P.sumi, 'center', 11); }), px, py);
       ['はい', 'いいえ'].forEach((o, i) => {
         const xx = px + pw / 2 + (i === 0 ? -38 : 38), on = v.confirmSel === i;
         textM(ctx, o, xx, py + 47, on ? P.sumi : P.usuzumi, 'center', 11, on);

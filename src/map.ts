@@ -4,6 +4,8 @@ import { AREAS, ROOM_LIST } from './rooms';
 import { TOTAL_ITEMS } from './items';
 import type { Game } from './game';
 import { text } from './render';
+import { artCfg } from './art/core';
+import { drawMapArt } from './art/ui';
 
 // 1画面あたりのセル寸法（px）は表示する部屋の範囲から決める（30:17 の比を保つ。全体が収まるまで縮める: PT R3 バグ4）
 let CW = 12, CH = 7;
@@ -43,6 +45,8 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   const fits = (gx1 - gx0) * CW <= availW && (gy1 - gy0) * CH <= availH;
   const ccx = fits ? (gx0 + gx1) / 2 : cur.gx + cur.w / 2, ccy = fits ? (gy0 + gy1) / 2 : cur.gy + cur.h / 2;
   const ox = Math.round(VIEW_W / 2 - ccx * CW), oy = Math.round(top + availH / 2 - ccy * CH);
+  // 絵巻の地図（§8 絵図）。配置の計算は上と同じ値を渡すだけ
+  if (artCfg.enabled) { drawMapArt(ctx, g, time, { ox, oy, CW, CH, top, availH }, TOTAL_ITEMS, fmtTime(st.playTimeSec)); return; }
   const warpSel = g.mapWarp ? g.warpList()[g.mapSel] : undefined;
   ctx.save(); ctx.beginPath(); ctx.rect(4, top - 4, VIEW_W - 8, availH + 8); ctx.clip();
   for (const r of ROOM_LIST) {
