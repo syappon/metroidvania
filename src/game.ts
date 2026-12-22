@@ -22,7 +22,7 @@ export const TILE_GATES: Record<string, { type: string; req: string }> = {
   w: { type: 'updraft', req: 'A08' }, I: { type: 'slick', req: 'A09' },
 };
 
-export interface GateRT { id: string; type: string; req: string; x: number; y: number; w: number; h: number; char?: string; explicit: boolean; passed: boolean; cells?: Set<number>; up?: boolean }
+export interface GateRT { id: string; type: string; req: string; x: number; y: number; w: number; h: number; char?: string; explicit: boolean; passed: boolean; cells?: Set<number>; up?: boolean; inside?: boolean; fromBelow?: boolean }
 export interface RtEnt { def: EntityDef; kind: string; x: number; y: number; w: number; h: number; id: string; open?: boolean; taken?: boolean; ext?: number }
 
 /** 圧搾機（A3 H05 の罠）の周期。t は位相込みの経過時間。戻り値 0..1 = 下りている割合 */
@@ -436,8 +436,14 @@ export class Game {
     }
     // 明示ゲート通過
     for (const g of this.gates) {
-      // up: 上向きに動いている時だけ通過（A09 の I シャフト: 上の部屋から落ちて抜けた時に数えない）
-      if (g.explicit && !g.passed && (!g.up || p.b.vy < 0) && overlap(g.x, g.y, g.w, g.h, p.b.x, p.b.y, p.b.w, p.b.h)) this.passGate(g);
+      if (!g.explicit || g.passed) continue;
+      const ov = overlap(g.x, g.y, g.w, g.h, p.b.x, p.b.y, p.b.w, p.b.h);
+      if (!g.up) { if (ov) this.passGate(g); continue; }
+      // up: 下（D 出口側）から矩形に入り、上向きに動いている時だけ通過（A09 の I シャフト）。
+      // 上の部屋から穴へ落ちた後に二段ジャンプしても、入った時の足元がゲート下端より上なので数えない（review art-1 重-1）
+      if (ov && !g.inside) g.fromBelow = p.b.y + p.b.h > g.y + g.h;
+      g.inside = ov;
+      if (ov && g.fromBelow && p.b.vy < 0) this.passGate(g);
     }
     // 調べる（↑）
     if (inp.pressed('up') && p.b.onGround) {
