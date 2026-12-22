@@ -199,9 +199,54 @@ export function sunago(ctx: CanvasRenderingContext2D, R: () => number, x: number
 }
 
 // ---------------------------------------------------------------- 文字（明朝系。外部フォントは読み込まない: §8）
-export const MINCHO = '"Hiragino Mincho ProN","Yu Mincho","YuMincho","Noto Serif JP","Noto Serif CJK JP","IPAMincho","IPAexMincho",serif';
+/** 明朝のスタック（ローカルのみ。Google Fonts 等は読み込まない）。macOS → Windows → Linux/Android の順。
+ *  どれも無い環境では generic の serif に落ちる（日本語は端末の既定の書体＝ゴシックのことがある）。その時は hasMincho() が false */
+const MINCHO_NAMES = ['Hiragino Mincho ProN', 'Hiragino Mincho Pro', 'ヒラギノ明朝 ProN', 'Yu Mincho', 'YuMincho', '游明朝', '游明朝体',
+  'BIZ UDPMincho', 'BIZ UDMincho', 'Noto Serif JP', 'Noto Serif CJK JP', 'Source Han Serif JP', 'Source Han Serif', 'IPAexMincho', 'IPAMincho', 'IPAPMincho',
+  'Sawarabi Mincho', 'MS PMincho', 'MS Mincho', 'Kozuka Mincho Pr6N', 'Kozuka Mincho Pro'];
+export const MINCHO = MINCHO_NAMES.map((n) => `"${n}"`).join(',') + ',serif';
+let minchoHit: boolean | null = null;
+/** 明朝が 1 つでも入っているか（最初の 1 回だけ測る: 名前付きの書体と monospace の字幅の差） */
+export function hasMincho(): boolean {
+  if (minchoHit !== null) return minchoHit;
+  try {
+    const x = document.createElement('canvas').getContext('2d')!;
+    const probe = '綻び織りのツムギ永あ1';
+    x.font = '32px monospace'; const base = x.measureText(probe).width;
+    minchoHit = MINCHO_NAMES.some((n) => { x.font = `32px "${n}",monospace`; return Math.abs(x.measureText(probe).width - base) > 0.5; });
+  } catch { minchoHit = true; }
+  return minchoHit;
+}
+/** 明朝が無い時: ゴシックの太字は様式を崩すので太字をやめ、字をわずかに細く見せる（大きい字は 1 段小さく） */
+export function fontM(size: number, bold = false): string {
+  const m = hasMincho();
+  return `${bold && m ? '600 ' : ''}${m || size < 13 ? size : Math.round(size * 0.94)}px ${MINCHO}`;
+}
 export function textM(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, color: string, align: CanvasTextAlign = 'left', size = 10, bold = false) {
-  ctx.font = `${bold ? '600 ' : ''}${size}px ${MINCHO}`;
+  ctx.font = fontM(size, bold);
   ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = color; ctx.fillText(s, x, y);
+}
+/** 縦書き（1 字ずつ下へ。句読点は右上へ寄せる）。y は 1 字目の上端 */
+export function textV(ctx: CanvasRenderingContext2D, s: string, x: number, y: number, color: string, size = 10, gap = 1.08, bold = false) {
+  ctx.font = fontM(size, bold); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = color;
+  let yy = y + size / 2;
+  for (const ch of s) {
+    if ('、。'.includes(ch)) ctx.fillText(ch, x + size * 0.55, yy - size * 0.45);
+    else if ('ー―－'.includes(ch)) { ctx.save(); ctx.translate(x, yy); ctx.rotate(Math.PI / 2); ctx.fillText(ch, 0, 0); ctx.restore(); }
+    else ctx.fillText(ch, x, yy);
+    yy += size * gap;
+  }
+  ctx.textBaseline = 'alphabetic';
+}
+/** 幅 maxW で折り返した行（1 字単位。行頭の句読点は前の行へ送る） */
+export function wrapM(ctx: CanvasRenderingContext2D, s: string, maxW: number, size: number): string[] {
+  ctx.font = fontM(size);
+  const out: string[] = []; let line = '';
+  for (const ch of s) {
+    if (line && ctx.measureText(line + ch).width > maxW && !'、。）」'.includes(ch)) { out.push(line); line = ''; }
+    line += ch;
+  }
+  if (line) out.push(line);
+  return out;
 }

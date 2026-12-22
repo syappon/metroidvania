@@ -8,6 +8,7 @@ import { initAudio, setSound, sfx, soundOn } from './audio';
 import { ITEMS, ITEM_BY_ID } from './items';
 import { ROOM_LIST, ROOMS } from './rooms';
 import { artCfg, setArt, recordFrame } from './art';
+import { drawTitleArt, drawPauseArt, drawEndingArt } from './art/ui';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -64,7 +65,15 @@ function pauseStep() {
   }
 }
 
+const KEYS_HELP = '←→移動 Z跳 X攻撃 C疾走 V鉤糸 F染め替え R縫い直し ↑調べる M地図 Esc中断';
+const artNote = () => `絵: ${artCfg.enabled ? '絵巻（Esc 中断メニュー / URL #classic で旧描画）' : '旧描画（中断メニューで絵巻に戻す）'}`;
 function drawTitle(time: number) {
+  if (artCfg.enabled) { // 絵巻のタイトル（§8）。項目・順序・選択は同じ値を渡すだけ
+    const ci = saveClearInfo();
+    drawTitleArt(ctx, time, { options: titleOptions(), sel: titleSel, confirm, confirmSel, artNote: artNote(), keys: KEYS_HELP,
+      clear: ci ? { time: fmtTime(ci.time), collected: ci.collected, deaths: ci.deaths, now: ci.now, total: ITEMS.length } : null });
+    return;
+  }
   ctx.fillStyle = '#1a1410'; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   ctx.strokeStyle = 'rgba(216,200,160,0.15)';
   for (let i = 0; i < 30; i++) { ctx.beginPath(); ctx.moveTo(i * 17, 0); ctx.lineTo(i * 17 + Math.sin(time + i) * 6, VIEW_H); ctx.stroke(); }
@@ -80,12 +89,18 @@ function drawTitle(time: number) {
     text(ctx, 'セーブを上書きしますか？', VIEW_W / 2, 162, '#ffe0c0', 'center', 11);
     text(ctx, (confirmSel === 0 ? '▶はい' : '　はい') + '　　' + (confirmSel === 1 ? '▶いいえ' : '　いいえ'), VIEW_W / 2, 186, '#ffffff', 'center', 11);
   }
-  text(ctx, '←→移動 Z跳 X攻撃 C疾走 V鉤糸 F染め替え R縫い直し ↑調べる M地図 Esc中断', VIEW_W / 2, VIEW_H - 14, '#807060', 'center', 8);
-  text(ctx, `絵: ${artCfg.enabled ? '絵巻（Esc 中断メニュー / URL #classic で旧描画）' : '旧描画（中断メニューで絵巻に戻す）'}`, VIEW_W / 2, VIEW_H - 28, '#807060', 'center', 8);
+  text(ctx, KEYS_HELP, VIEW_W / 2, VIEW_H - 14, '#807060', 'center', 8);
+  text(ctx, artNote(), VIEW_W / 2, VIEW_H - 28, '#807060', 'center', 8);
 }
 /** エンディング: 白い閃光 → 左右から布が閉じ、縫い目に結び目 8 つが灯る → 記録（プレイ時間・収集率・死亡回数） */
 function drawEnding() {
   const t = g.endingT, W = VIEW_W, H = VIEW_H;
+  if (artCfg.enabled) { // 絵巻のエンディング（§8）: 布が閉じ、絵巻が巻き取られ、奥書と朱の方印
+    const st = g.endingStats;
+    drawEndingArt(ctx, { t, prompt: 'Z でタイトルへ（つづきからは最後の糸車から、残りの収集へ）',
+      stats: [`プレイ時間\t${fmtTime(st.time)}`, `収集率\t${st.collected} / ${ITEMS.length}（${Math.round(st.collected / ITEMS.length * 100)}%）`, `死亡回数\t${st.deaths}`] });
+    return;
+  }
   if (t < 1.5) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, t / 1.2)})`; ctx.fillRect(0, 0, W, H); return; }
   ctx.fillStyle = '#0a020a'; ctx.fillRect(0, 0, W, H);
   const k = Math.min(1, (t - 1.5) / 3); const e = 1 - (1 - k) * (1 - k);
@@ -124,9 +139,10 @@ function drawEnding() {
   }
 }
 function drawPause() {
+  const opts = ['再開', `音: ${soundOn ? 'ON' : 'OFF'}`, `絵: ${artCfg.enabled ? '絵巻' : '旧描画'}`, 'タイトルへ戻る'];
+  if (artCfg.enabled) { drawPauseArt(ctx, { options: opts, sel: pauseSel, stats: `収集率 ${g.st.collected}/${ITEMS.length}　プレイ時間 ${fmtTime(g.st.playTimeSec)}　死亡 ${g.st.deaths}` }); return; }
   ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   text(ctx, '― 中断 ―', VIEW_W / 2, 90, '#f0e0c0', 'center', 14);
-  const opts = ['再開', `音: ${soundOn ? 'ON' : 'OFF'}`, `絵: ${artCfg.enabled ? '絵巻' : '旧描画'}`, 'タイトルへ戻る'];
   opts.forEach((o, i) => text(ctx, (i === pauseSel ? '▶ ' : '　') + o, VIEW_W / 2 - 40, 124 + i * 18, i === pauseSel ? '#ffe8a0' : '#c0b090', 'left', 11));
   text(ctx, `収集率 ${g.st.collected}/${ITEMS.length}   プレイ時間 ${fmtTime(g.st.playTimeSec)}   死亡 ${g.st.deaths}`, VIEW_W / 2, 210, '#a09080', 'center', 9);
 }
