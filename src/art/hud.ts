@@ -3,7 +3,8 @@ import { VIEW_H, VIEW_W } from '../constants';
 import { AREAS } from '../rooms';
 import { ITEMS } from '../items';
 import type { Game } from '../game';
-import { artCfg, Baked, MINCHO, P, bake, hashStr, put, rgba, rng, scaleOf, styleOf, sunago, textM } from './core';
+import { artCfg, Baked, P, bake, fontM, hashStr, put, rgba, rng, scaleOf, styleOf, sunago, textM, wrapM } from './core';
+import { kotobaBand, kotobaToast, paperBand } from './ui';
 import { drawItemArt, knot } from './props';
 
 const cache = new Map<string, Baked>();
@@ -13,19 +14,15 @@ function cached(key: string, w: number, h: number, s: number, draw: (x: CanvasRe
   if (!b) { b = bake(w, h, s); draw(b.x); cache.set(k, b); if (cache.size > 80) cache.delete(cache.keys().next().value as string); }
   return b;
 }
-/** 料紙の帯（鳥の子 α、墨の枠、両端に金砂子） */
-function paperBand(x: CanvasRenderingContext2D, w: number, h: number, alpha: number, seed: number, frame = true) {
-  const R = rng(seed);
-  x.globalAlpha = alpha; x.fillStyle = P.torinoko; x.fillRect(0.5, 0.5, w - 1, h - 1); x.globalAlpha = 1;
-  // 繊維
-  x.lineWidth = 0.4;
-  for (let i = 0; i < w * h / 60; i++) { const px = R() * w, py = R() * h; x.strokeStyle = rgba(R() < 0.5 ? '#ffffff' : '#7a6440', 0.12); x.beginPath(); x.moveTo(px, py); x.lineTo(px + 2 + R() * 4, py + (R() - 0.5) * 2); x.stroke(); }
-  const ew = Math.min(18, w * 0.18);
-  sunago(x, R, 1, 1, ew, h - 2, 6, 0.95); sunago(x, R, w - ew - 1, 1, ew, h - 2, 6, 0.95);
-  if (frame) { x.strokeStyle = P.sumi; x.lineWidth = 1; x.strokeRect(0.5, 0.5, w - 1, h - 1); }
-}
-
 const open = { loreAt: -1, lore: '' };
+const loreCache = new Map<string, string[]>();
+let probe: CanvasRenderingContext2D | null = null;
+/** 刺繍文の行（文言ごとに 1 回だけ折り返しを計算） */
+function loreLines(t: string): string[] {
+  let l = loreCache.get(t);
+  if (!l) { l = wrapM(probe ??= bake(1, 1, 1).x, t, VIEW_W - 80 - 32, 10); loreCache.set(t, l); }
+  return l;
+}
 
 export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   if (artCfg.bgOnly) return; // AD 確認用の「背景だけ」
@@ -58,7 +55,7 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
   // ---- 右上: 色紙形の部屋名（角に金泥）
   const area = AREAS[g.room.def.area];
   const label = `${area.name}　${g.room.def.name ?? ''}`;
-  ctx.font = `10px ${MINCHO}`;
+  ctx.font = fontM(10);
   const lw = Math.ceil(ctx.measureText(label).width) + 16, lh = 17, lx = VIEW_W - lw - 5, ly = 5;
   const darkA = styleOf(g.room.def.area).dark;
   put(ctx, cached('shikishi:' + (darkA ? 'kon:' : '') + label, lw, lh, s, (x) => {
@@ -90,10 +87,19 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
     }
     ctx.restore();
   }
-  // ---- ボス HP: 画面下の巻物の帯（両端に軸、朱の中身が左から減る）
+  // ---- ボス HP: 画面下の巻物の帯（両端に軸、朱の中身が左から減る）。名札は帯の左に同じ高さで並べ、床と予兆（床の上 ~32px）に掛けない
+  //      帯は画面の最下段（論理 y 259〜269）に置き、全体を α0.88 で（床の土坡が透けて、床の上の予兆の線とは離れる）
   if (g.boss && g.bossActive && !g.boss.dead) {
-    const b = g.boss, bw = 200, bx = VIEW_W / 2 - bw / 2, by = VIEW_H - 17;
-    put(ctx, cached('scroll', bw + 16, 12, s, (x) => {
+    const b = g.boss, bw = 176, by = VIEW_H - 11;
+    ctx.font = fontM(9); const nw = Math.ceil(ctx.measureText(b.name).width + 14);
+    const total = nw + 4 + bw + 16, bx = Math.round(VIEW_W / 2 - total / 2 + nw + 4 + 8);
+    // ツムギかボスが帯のすぐ上まで来たら（落ちる床・下段の穴など）帯を薄くして、足元と予兆を隠さない
+    const x0 = bx - 12 - nw - 10, x1 = bx + bw + 18;
+    const under = (bx0: number, by1: number, bw0: number) => by1 - g.cam.y > by - 26 && bx0 + bw0 - g.cam.x > x0 && bx0 - g.cam.x < x1;
+    const near = under(g.player.b.x, g.player.b.y + g.player.b.h, g.player.b.w) || under(b.b.x, b.b.y + b.b.h, b.b.w);
+    ctx.save(); ctx.globalAlpha = near ? 0.4 : 0.88;
+    put(ctx, cached('bname2:' + b.name, nw, 12, s, (x) => { kotobaBand(x, nw, 12, 41, 0.95, false); textM(x, b.name, nw / 2, 9, P.sumi, 'center', 9); }), bx - 8 - 4 - nw, by - 3);
+    put(ctx, cached('scroll2', bw + 16, 12, s, (x) => {
       paperBand(x, bw + 16, 12, 0.95, 31, false);
       x.fillStyle = P.sumi; x.fillRect(8, 2.5, bw, 7);
       for (const ax of [1, bw + 10]) { x.fillStyle = P.hiwada; x.fillRect(ax, 0, 5, 12); x.strokeStyle = P.sumi; x.lineWidth = 0.8; x.strokeRect(ax + 0.4, 0.4, 4.2, 11.2); x.fillStyle = P.kindei; x.fillRect(ax, 0, 5, 1.6); x.fillRect(ax, 10.4, 5, 1.6); }
@@ -102,8 +108,7 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
     ctx.fillStyle = P.torinoko; ctx.fillRect(bx + 0.5, by + 0.5, bw - 1, 6);
     ctx.fillStyle = P.shu; ctx.fillRect(bx + 0.5 + (bw - 1) * (1 - ratio), by + 0.5, (bw - 1) * ratio, 6);
     ctx.strokeStyle = rgba(P.kindei, 0.9); ctx.lineWidth = 0.4; ctx.beginPath(); for (let k = 10; k < bw; k += 10) { ctx.moveTo(bx + k, by + 1); ctx.lineTo(bx + k, by + 6); } ctx.stroke();
-    ctx.font = `9px ${MINCHO}`; const nw = ctx.measureText(b.name).width + 12;
-    put(ctx, cached('bname:' + b.name, Math.ceil(nw), 13, s, (x) => { paperBand(x, Math.ceil(nw), 13, 0.9, 41); textM(x, b.name, nw / 2, 10, P.sumi, 'center', 9); }), VIEW_W / 2 - nw / 2, by - 17);
+    ctx.restore();
   }
   // ---- 開幕のボス名: 詞書の帯（料紙＋金砂子、墨の大きな明朝）
   if (g.bossBannerT > 0 && g.boss) {
@@ -111,8 +116,7 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
     ctx.globalAlpha = Math.max(0, Math.min(1, a));
     const t = `結び目 ― ${g.boss.name}`;
     put(ctx, cached('kotoba:' + t, 300, 40, s, (x) => {
-      paperBand(x, 300, 40, 0.94, hashStr(t));
-      x.strokeStyle = P.kindei; x.lineWidth = 0.8; x.beginPath(); x.moveTo(24, 6); x.lineTo(276, 6); x.moveTo(24, 34); x.lineTo(276, 34); x.stroke();
+      kotobaBand(x, 300, 40, hashStr(t), 0.95);
       textM(x, t, 150, 27, P.sumi, 'center', 18, true);
     }), VIEW_W / 2 - 150, 100);
     ctx.globalAlpha = 1;
@@ -124,7 +128,7 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
       const k = g.freezeT > 0 ? Math.min(1, (0.8 - g.freezeT) / 0.2 + 0.2) : Math.min(1, (3.2 - b.t) / 0.3); // 帯が開いて、最後に薄れる
       ctx.globalAlpha = k;
       put(ctx, cached('get:' + b.title + b.desc, 270, 54, s, (x) => {
-        paperBand(x, 270, 54, 0.95, hashStr(b.title));
+        kotobaBand(x, 270, 54, hashStr(b.title), 0.95);
         x.strokeStyle = P.kindei; x.lineWidth = 0.8; x.beginPath(); x.moveTo(48, 31); x.lineTo(256, 31); x.stroke();
         textM(x, b.title, 152, 25, P.sumi, 'center', 15, true);
         textM(x, b.desc, 152, 45, P.usuzumi, 'center', 9);
@@ -133,20 +137,21 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
       if (id) drawItemArt(ctx, id, VIEW_W / 2 - 110, bY + 27, time, 1.25);
       ctx.globalAlpha = 1;
     }
-    if (b.tutorial && b.t > 0.8 && b.t < 4.0) {
-      const by = b.low ? VIEW_H - 46 : 44;
-      put(ctx, cached('tut:' + b.tutorial, 244, 20, s, (x) => { paperBand(x, 244, 20, 0.9, 7); textM(x, b.tutorial!, 122, 14, P.sumi, 'center', 10); }), VIEW_W / 2 - 122, by);
+    if (b.tutorial && b.t > 0.8 && b.t < 4.0) { // 案内文: 詞書の帯。文の長さに合わせて幅を決め、画面の内に収まらなければ 2 行に
+      const tb = kotobaToast(s, 'tut', b.tutorial, 10, 244);
+      put(ctx, tb, Math.round(VIEW_W / 2 - tb.w / 2), b.low ? VIEW_H - 26 - tb.h : 44);
     }
   }
-  if (g.toast) {
-    const tt = g.toast.text;
-    put(ctx, cached('toast:' + tt, 284, 18, s, (x) => { paperBand(x, 284, 18, 0.9, 5); textM(x, tt, 142, 13, P.sumi, 'center', 9); }), VIEW_W / 2 - 142, 40);
+  if (g.toast) { // トースト（B6 の「風切りの塔…」のような長い文も画面の内に収める）
+    const tb = kotobaToast(s, 'toast', g.toast.text, 9, 200);
+    put(ctx, tb, Math.round(VIEW_W / 2 - tb.w / 2), 40);
   }
   // ---- 刺繍文: 生成り絹の布切れ（端がほつれた）、糸色の文字＋縫い目の破線。布が下りてくる
   if (g.mode === 'lore' && g.loreText) {
     if (open.lore !== g.loreText || open.loreAt < 0 || time < open.loreAt) { open.lore = g.loreText; open.loreAt = time; }
     const k = Math.min(1, (time - open.loreAt) / 0.22), e = 1 - (1 - k) * (1 - k);
-    const W = VIEW_W - 80, H = 64;
+    const W = VIEW_W - 80;
+    const lines = loreLines(g.loreText), H = Math.max(64, 26 + lines.length * 14);
     const panel = cached('lore:' + g.loreText, W, H + 6, s, (x) => {
       const R = rng(hashStr(g.loreText!));
       x.fillStyle = P.kinu; x.beginPath(); x.moveTo(0, 0); x.lineTo(W, 0);
@@ -165,10 +170,6 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
       x.fillStyle = P.hiwada; x.fillRect(-0, 0, W, 3); x.strokeStyle = P.sumi; x.lineWidth = 0.6; x.strokeRect(0.3, 0.3, W - 0.6, 2.6);
       textM(x, '― 刺繍文 ―', W / 2, 14, P.taisha, 'center', 8);
       // 本文（藍の糸）と各行の縫い目
-      x.font = `10px ${MINCHO}`;
-      const lines: string[] = []; let line = '';
-      for (const ch of g.loreText!) { if (x.measureText(line + ch).width > W - 32) { lines.push(line); line = ''; } line += ch; }
-      if (line) lines.push(line);
       lines.forEach((ln, i) => {
         const yy = 32 + i * 14;
         textM(x, ln, 16, yy, P.ai, 'left', 10);
@@ -176,8 +177,10 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
         x.beginPath(); x.moveTo(16, yy + 3.5); x.lineTo(16 + x.measureText(ln).width, yy + 3.5); x.stroke(); x.setLineDash([]);
       });
     });
-    const py = 178 - (1 - e) * 40;
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 175, VIEW_W, VIEW_H - 175); ctx.clip();
+    // 布は画面の下端から 4px 上で止める（行が多い時は上へ伸ばす）
+    const top = Math.min(178, VIEW_H - 4 - (H + 6));
+    const py = top - (1 - e) * 40;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, top - 3, VIEW_W, VIEW_H - top + 3); ctx.clip();
     put(ctx, panel, 40, py);
     ctx.restore();
   } else open.loreAt = -1;
