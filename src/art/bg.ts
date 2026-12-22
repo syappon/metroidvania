@@ -26,7 +26,7 @@ function layerSize(r: RoomRT, f: number) {
 }
 
 /** すやり霞（横長の帯。両端は丸く、下辺はわずかに波打つ）。端は 3 段の淡い縁でぼかす（キャッシュ前提） */
-export function kasumi(x: CanvasRenderingContext2D, R: () => number, cx: number, cy: number, len: number, hgt: number, color: string, alpha: number, gold = true) {
+export function kasumi(x: CanvasRenderingContext2D, R: () => number, cx: number, cy: number, len: number, hgt: number, color: string, alpha: number, gold = true, edge: string | null = null) {
   const shape = (grow: number) => {
     const l = cx - len / 2 - grow, rr = cx + len / 2 + grow, t = cy - hgt / 2 - grow, b = cy + hgt / 2 + grow, rad = (b - t) / 2;
     x.beginPath();
@@ -45,6 +45,8 @@ export function kasumi(x: CanvasRenderingContext2D, R: () => number, cx: number,
   for (const [g, a] of [[3, 0.18], [1.5, 0.35]] as const) { x.globalAlpha = alpha * a; shape(g); x.fill(); }
   x.globalAlpha = alpha; shape(0); x.fill();
   x.globalAlpha = 1;
+  // 金雲（A6）: 縁の金泥線（下に檜皮の淡い線を敷いて金地の上でも縁が切れない）
+  if (edge) { shape(0); x.strokeStyle = rgba(P.hiwada, 0.28); x.lineWidth = 1.3; x.stroke(); x.strokeStyle = edge; x.lineWidth = 0.6; x.stroke(); }
   // 暗い地では金砂子を疎らに（霞の窓の平均を背景の帯に収める: §2.4-1）
   if (gold) sunago(x, R, cx - len / 2 + hgt * 0.3, cy - hgt / 2 + 2, len - hgt * 0.6, hgt - 4, styleOf(CUR).dark ? 120 : 40, styleOf(CUR).dark ? 0.7 : 0.85);
 }
@@ -84,8 +86,8 @@ export function bakeBg(r: RoomRT, s: number, key: string): BgArt {
   const layers: Layer[] = [];
   const under = UNDERGROUND.has(id);
   const area = r.def.area;
-  if (area === 'A2' || area === 'A3' || area === 'A4') {
-    const L = area === 'A2' ? bgA2(r, s, seed) : area === 'A3' ? bgA3(r, s, seed) : bgA4(r, s, seed);
+  if (area === 'A2' || area === 'A3' || area === 'A4' || area === 'A5' || area === 'A6') {
+    const L = area === 'A2' ? bgA2(r, s, seed) : area === 'A3' ? bgA3(r, s, seed) : area === 'A4' ? bgA4(r, s, seed) : area === 'A5' ? bgA5(r, s, seed) : bgA6(r, s, seed);
     layers.push(...L);
   }
   // 色（背景模様は地から ΔL* ≤ 15: §2.4-1）
@@ -313,12 +315,12 @@ function ridge(x: CanvasRenderingContext2D, R: () => number, w: number, h: numbe
   }
   return pts;
 }
-function kasumiRow(x: CanvasRenderingContext2D, R: () => number, w: number, y: number, color: string, alpha: number, hMin: number, hVar: number, stack = 0.5, gold = true) {
+function kasumiRow(x: CanvasRenderingContext2D, R: () => number, w: number, y: number, color: string, alpha: number, hMin: number, hVar: number, stack = 0.5, gold = true, edge: string | null = null) {
   let px = -60;
   while (px < w + 60) {
     const len = 150 + R() * 230, cy = y + (R() - 0.5) * 14;
-    kasumi(x, R, px + len / 2, cy, len, hMin + R() * hVar, color, alpha, gold);
-    if (R() < stack) kasumi(x, R, px + len * (0.55 + R() * 0.3), cy - 9 - R() * 6, len * (0.4 + R() * 0.2), hMin * 0.7 + R() * 6, color, alpha * 0.9, gold);
+    kasumi(x, R, px + len / 2, cy, len, hMin + R() * hVar, color, alpha, gold, edge);
+    if (R() < stack) kasumi(x, R, px + len * (0.55 + R() * 0.3), cy - 9 - R() * 6, len * (0.4 + R() * 0.2), hMin * 0.7 + R() * 6, color, alpha * 0.9, gold, edge);
     px += len * (0.7 + R() * 0.5);
   }
 }
@@ -558,6 +560,186 @@ function bgA4(r: RoomRT, s: number, seed: number): Layer[] {
   {
     const f = 0.6, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 4);
     kasumiRow(x, R, sz.w, sz.h * 0.85, K(st.kasumi), 0.5, 12, 14, 0.5);
+    out.push({ b, f });
+  }
+  return out;
+}
+
+// ================================================================ A5 鈍色の地下蔵（黒紙・銀泥の線描。霞は少なく暗さを保つ）
+// 反物は背景の帯（L* ≤ 23）に沈め、ブロックの素材（矩形の截金格子・破線の輪郭）は使わない（§2.4-4・review-2 §5）
+function bgA5(r: RoomRT, s: number, seed: number): Layer[] {
+  const bg = AREA_ART.A5.bg, st = styleOf('A5'), out: Layer[] = [];
+  const line = rgba(P.gindei, 0.36), lineF = rgba(P.gindei, 0.22);
+  // L1 遠景: 蔵の大壁と鬼瓦の並ぶ屋根の稜線（ごく淡く）
+  {
+    const f = 0.2, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 1);
+    let px = -20 + R() * 30;
+    while (px < sz.w) {
+      const w = 60 + R() * 50, top = sz.h * (0.2 + R() * 0.18), base = sz.h * 0.9;
+      x.fillStyle = M(bg, P.nibi, 0.32); x.fillRect(px, top, w, base - top);
+      x.strokeStyle = lineF; x.lineWidth = 0.6; x.strokeRect(px, top, w, base - top);
+      // 屋根（反りのある庇と鬼瓦の小さな丸）
+      x.fillStyle = M(bg, P.sumi, 0.2);
+      x.beginPath(); x.moveTo(px - 8, top + 2); x.quadraticCurveTo(px + w / 2, top - 6, px + w + 8, top + 2); x.lineTo(px + w + 4, top - 6); x.quadraticCurveTo(px + w / 2, top - 14, px - 4, top - 6); x.closePath(); x.fill();
+      x.strokeStyle = line; x.lineWidth = 0.6; x.stroke();
+      x.beginPath(); x.arc(px - 4, top - 7, 2.2, 0, Math.PI * 2); x.arc(px + w + 4, top - 7, 2.2, 0, Math.PI * 2); x.stroke();
+      // 腰板（下 1/3 の縦板。間隔は不揃い）
+      const kz = base - (base - top) * 0.34;
+      x.strokeStyle = lineF; x.lineWidth = 0.5; x.beginPath(); x.moveTo(px, kz); x.lineTo(px + w, kz);
+      for (let bx = px + 4 + R() * 4; bx < px + w - 2; bx += 5 + R() * 4) { x.moveTo(bx, kz); x.lineTo(bx, base); }
+      x.stroke();
+      x.fillStyle = M(bg, P.sumi, 0.1); x.fillRect(px, kz, w, base - kz);
+      x.strokeStyle = line; x.lineWidth = 0.6;
+      // 鉢巻（壁の帯）と小窓（丸窓。矩形の格子にしない）
+      x.beginPath(); x.moveTo(px, top + 8); x.lineTo(px + w, top + 8); x.stroke();
+      if (R() < 0.7) { x.beginPath(); x.arc(px + w * (0.3 + R() * 0.4), top + 22 + R() * 10, 4, 0, Math.PI * 2); x.stroke(); }
+      px += w + 20 + R() * 40;
+    }
+    out.push({ b, f });
+  }
+  // L2 遠霞（少なく、低く）
+  {
+    const f = 0.3, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 2);
+    kasumiRow(x, R, sz.w, sz.h * 0.7, K(st.kasumi), 0.32, 10, 8, 0.25, false);
+    out.push({ b, f });
+  }
+  // L3 中景: 蔵の棚（吹抜屋台の斜投影）・唐櫃・几帳・巻いた反物（木口の円で描く）
+  {
+    const f = 0.5, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 3);
+    const DX = 0.8, DY = -0.5, fy = sz.h * 0.86;
+    const wood = M(bg, P.hiwada, 0.4), woodT = M(bg, P.hiwada, 0.55);
+    const roll = [M(bg, P.shuBlock, 0.32), M(bg, P.aiBlock, 0.4), M(bg, P.nibi, 0.5), M(bg, P.kindei, 0.22)];
+    const plinth = (X0: number, Y0: number, w: number, dd: number, hgt: number, col: string) => {
+      const ox = dd * DX, oy = dd * DY;
+      x.fillStyle = col; x.beginPath(); x.moveTo(X0, Y0); x.lineTo(X0 + w, Y0); x.lineTo(X0 + w, Y0 - hgt); x.lineTo(X0, Y0 - hgt); x.closePath(); x.fill(); x.strokeStyle = line; x.lineWidth = 0.5; x.stroke();
+      x.fillStyle = M(col, '#ffffff', 0.12); x.beginPath(); x.moveTo(X0, Y0 - hgt); x.lineTo(X0 + w, Y0 - hgt); x.lineTo(X0 + w + ox, Y0 - hgt + oy); x.lineTo(X0 + ox, Y0 - hgt + oy); x.closePath(); x.fill(); x.stroke();
+      x.fillStyle = M(col, '#000000', 0.1); x.beginPath(); x.moveTo(X0 + w, Y0); x.lineTo(X0 + w + ox, Y0 + oy); x.lineTo(X0 + w + ox, Y0 - hgt + oy); x.lineTo(X0 + w, Y0 - hgt); x.closePath(); x.fill(); x.stroke();
+    };
+    let px = 6 + R() * 30;
+    while (px < sz.w - 20) {
+      const k = R();
+      if (k < 0.55) { // 棚（3〜4 段、斜めに奥へ）
+        const w = 54 + R() * 30, dd = 14, hgt = 60 + R() * 30, n = 3 + Math.floor(R() * 2);
+        x.strokeStyle = line; x.lineWidth = 0.6;
+        for (const sx of [px, px + w]) { x.beginPath(); x.moveTo(sx, fy); x.lineTo(sx, fy - hgt); x.lineTo(sx + dd * DX, fy - hgt + dd * DY); x.stroke(); }
+        x.beginPath(); x.moveTo(px + w + dd * DX, fy + dd * DY); x.lineTo(px + w + dd * DX, fy - hgt + dd * DY); x.stroke();
+        for (let i = 0; i <= n; i++) {
+          const yy = fy - hgt * i / n;
+          x.fillStyle = woodT; x.beginPath(); x.moveTo(px, yy); x.lineTo(px + w, yy); x.lineTo(px + w + dd * DX, yy + dd * DY); x.lineTo(px + dd * DX, yy + dd * DY); x.closePath(); x.fill(); x.stroke();
+          if (i === n) break;
+          // 段の上: 巻いた反物（木口の円を並べる。円なのでブロックの矩形と混ざらない）
+          const rr = 3.2 + R() * 0.8;
+          for (let cx = px + rr + 2; cx < px + w - rr; cx += rr * 2 + 0.6) {
+            if (R() < 0.18) continue;
+            const stack = R() < 0.4 ? 2 : 1;
+            for (let j = 0; j < stack; j++) {
+              const cy = yy - rr - j * rr * 1.7 - 0.5;
+              x.fillStyle = roll[Math.floor(R() * roll.length)]; x.beginPath(); x.arc(cx + j * rr, cy, rr, 0, Math.PI * 2); x.fill();
+              x.strokeStyle = lineF; x.lineWidth = 0.4; x.stroke(); x.beginPath(); x.arc(cx + j * rr, cy, rr * 0.35, 0, Math.PI * 2); x.stroke();
+            }
+          }
+          x.strokeStyle = line; x.lineWidth = 0.6;
+        }
+      } else if (k < 0.8) { // 唐櫃（脚付きの箱）を 1〜2 段
+        const w = 26 + R() * 10;
+        plinth(px, fy, w, 10, 12, wood);
+        x.strokeStyle = line; x.lineWidth = 0.5; x.beginPath(); for (const lx of [px + 3, px + w - 3]) { x.moveTo(lx, fy); x.lineTo(lx, fy + 3); } x.stroke();
+        if (R() < 0.6) plinth(px + 4, fy - 12, w - 8, 9, 10, M(bg, P.hiwada, 0.32));
+      } else { // 几帳（帳は鈍色と淡い藍。野筋は朱を細く）
+        const w = 28 + R() * 10, hgt = 40 + R() * 10;
+        x.strokeStyle = line; x.lineWidth = 0.7;
+        x.beginPath(); x.moveTo(px, fy); x.lineTo(px, fy - hgt); x.moveTo(px + w, fy); x.lineTo(px + w, fy - hgt); x.moveTo(px - 1, fy - hgt); x.lineTo(px + w + 1, fy - hgt); x.stroke();
+        const cols = [M(bg, P.nibi, 0.5), M(bg, P.aiBlock, 0.35), M(bg, P.nibi, 0.4)];
+        for (let i = 0; i < 4; i++) {
+          const c0 = px + 1 + i * (w - 2) / 4, cw = (w - 2) / 4 - 0.6;
+          x.fillStyle = cols[i % 3]; x.beginPath(); x.moveTo(c0, fy - hgt + 1); x.lineTo(c0 + cw, fy - hgt + 1); x.lineTo(c0 + cw + 0.5, fy - 3 - (i % 2)); x.lineTo(c0 - 0.3, fy - 3 - (i % 2)); x.closePath(); x.fill();
+          x.strokeStyle = lineF; x.lineWidth = 0.4; x.stroke();
+          x.strokeStyle = M(bg, P.shuBlock, 0.4); x.beginPath(); x.moveTo(c0 + cw / 2, fy - hgt + 2); x.lineTo(c0 + cw / 2, fy - 6); x.stroke();
+        }
+      }
+      px += 40 + R() * 60 + (k < 0.55 ? 60 : 20);
+    }
+    // 床の線（板の継ぎ目は奥へ）
+    x.strokeStyle = lineF; x.lineWidth = 0.5; x.beginPath(); x.moveTo(0, fy); x.lineTo(sz.w, fy); for (let xx = 0; xx < sz.w; xx += 26) { x.moveTo(xx, fy); x.lineTo(xx + 10 * DX, fy + 10 * DY); } x.stroke();
+    out.push({ b, f });
+  }
+  // L4 近霞（床際だけ薄く）
+  {
+    const f = 0.6, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 4);
+    kasumiRow(x, R, sz.w, sz.h * 0.9, K(st.kasumi), 0.35, 10, 10, 0.3, false);
+    out.push({ b, f });
+  }
+  return out;
+}
+
+// ================================================================ A6 金糸の高楼（金地。楼閣の各階を吹抜屋台で縦に重ね、金雲を大きく）
+// 背景の帯は L* 51〜77（地 64 ±13）。朱の柱は細く頭を平らに（尖らせない: §2.4-3）
+function bgA6(r: RoomRT, s: number, seed: number): Layer[] {
+  const bg = AREA_ART.A6.bg, st = styleOf('A6'), out: Layer[] = [];
+  const line = rgba(P.hiwada, 0.42), lineF = rgba(P.hiwada, 0.26);
+  const cloud = K(st.kasumi), edge = rgba(P.kindei, 0.9);
+  /** 楼閣の一層（屋根＋高欄＋柱）。roofC は群青/白緑を地に寄せた色 */
+  const storey = (x: CanvasRenderingContext2D, R: () => number, X: number, Y: number, w: number, h: number, roofC: string, pillar: string, ln: string, detail: number) => {
+    // 床と高欄
+    x.fillStyle = M(bg, P.hiwada, 0.28); x.fillRect(X - 4, Y - 3, w + 8, 3);
+    x.strokeStyle = ln; x.lineWidth = 0.6; x.strokeRect(X - 4, Y - 3, w + 8, 3);
+    x.beginPath(); x.moveTo(X - 4, Y - 9); x.lineTo(X + w + 4, Y - 9);
+    for (let k = X - 4; k <= X + w + 4; k += 6) { x.moveTo(k, Y - 3); x.lineTo(k, Y - 9); }
+    x.stroke();
+    // 柱（細い朱、頭は平ら）
+    x.fillStyle = pillar;
+    for (let k = 0; k <= 3; k++) { const px = X + (w - 2) * k / 3; x.fillRect(px, Y - h, 2, h - 3); }
+    // 内部（吹抜屋台: 奥の壁に淡い障子の割付は描かず、御簾は使わない。几帳の影と人の居ない畳）
+    if (detail) { x.fillStyle = M(bg, P.byakuroku, 0.25); x.fillRect(X + 3, Y - 7, w - 6, 3); x.strokeStyle = lineF; x.lineWidth = 0.4; x.strokeRect(X + 3, Y - 7, w - 6, 3); }
+    // 屋根（反りのある入母屋。群青/白緑の瓦、棟に金具の小さな点）
+    const ry = Y - h;
+    x.fillStyle = roofC; x.beginPath(); x.moveTo(X - 12, ry + 2); x.quadraticCurveTo(X + w / 2, ry - 4, X + w + 12, ry + 2); x.lineTo(X + w - 2, ry - 10); x.lineTo(X + 2, ry - 10); x.closePath(); x.fill();
+    x.strokeStyle = ln; x.lineWidth = 0.6; x.stroke();
+    x.beginPath(); for (let k = 1; k < 3; k++) { const t = k / 3; x.moveTo(X - 12 + 14 * t, ry + 2 - 12 * t); x.lineTo(X + w + 12 - 14 * t, ry + 2 - 12 * t); } x.globalAlpha *= 0.6; x.stroke(); x.globalAlpha /= 0.6;
+    x.fillStyle = M(bg, P.kinpaku, 0.6); x.fillRect(X + 1, ry - 11, w - 2, 1.2);
+    void R;
+  };
+  // L1 遠景: 遠い楼閣の群れ（淡く、地に溶ける）
+  {
+    const f = 0.2, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 1);
+    let px = -10 + R() * 40;
+    while (px < sz.w) {
+      const w = 26 + R() * 16, n = 2 + Math.floor(R() * 3); let y = sz.h * (0.85 + R() * 0.08);
+      for (let i = 0; i < n; i++) { const h = 16 + R() * 6; storey(x, R, px, y, w - i * 3, h, M(bg, R() < 0.5 ? P.gunjo : P.byakuroku, 0.25), M(bg, P.shu, 0.2), lineF, 0); y -= h + 10; px += 1.5; }
+      px += w + 30 + R() * 60;
+    }
+    out.push({ b, f });
+  }
+  // L2 金雲（大きく。縁の金泥線と砂子）
+  {
+    const f = 0.3, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 2);
+    for (const [yy, a, hm] of [[0.2, 0.75, 16], [0.52, 0.8, 20], [0.82, 0.8, 18]] as const) {
+      let px = -60 + R() * 40;
+      while (px < sz.w + 60) {
+        const len = 140 + R() * 220, cy = sz.h * yy + (R() - 0.5) * 20;
+        kasumi(x, R, px + len / 2, cy, len, hm + R() * 14, cloud, a, true, edge);
+        if (R() < 0.55) kasumi(x, R, px + len * (0.55 + R() * 0.3), cy - 12 - R() * 6, len * (0.4 + R() * 0.2), hm * 0.7 + R() * 6, cloud, a, true, edge);
+        px += len + 40 + R() * 120;
+      }
+    }
+    out.push({ b, f });
+  }
+  // L3 中景: 楼閣（各階を縦に重ねる）と吊り灯籠の影、金雲の切れ間から覗く
+  {
+    const f = 0.5, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 3);
+    let px = 10 + R() * 40;
+    while (px < sz.w - 30) {
+      const w = 54 + R() * 26, n = 2 + Math.floor(R() * 4); let y = sz.h * (0.95 + R() * 0.04);
+      const roofC = M(bg, R() < 0.5 ? P.gunjo : P.byakuroku, 0.42);
+      for (let i = 0; i < n && y > 40; i++) { const h = 26 + R() * 10; storey(x, R, px + i * 2, y, w - i * 4, h, roofC, M(bg, P.shu, 0.5), line, 1); y -= h + 12; }
+      px += w + 60 + R() * 90;
+    }
+    out.push({ b, f });
+  }
+  // L4 金雲（中景の足元を切る）
+  {
+    const f = 0.6, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 4);
+    kasumiRow(x, R, sz.w, sz.h * 0.86, cloud, 0.8, 14, 14, 0.5, true, edge);
     out.push({ b, f });
   }
   return out;

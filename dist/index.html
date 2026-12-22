@@ -10587,8 +10587,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
           if (this.stT >= 0.6) this.setState("sweep");
           break;
         case "sweep": {
-          const sw = this.sweep;
-          const y = sw.high ? r.ph - 2 * TILE - 64 : r.ph - 2 * TILE - 20;
+          const sw2 = this.sweep;
+          const y = sw2.high ? r.ph - 2 * TILE - 64 : r.ph - 2 * TILE - 20;
           if (overlap(0, y, r.pw, 16, p.b.x, p.b.y, p.b.w, p.b.h)) g2.damagePlayer(1, "B4", this.cx);
           if (this.stT >= 0.25) {
             this.sweep = null;
@@ -12964,18 +12964,18 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         break;
       }
       case "plumb": {
-        const sw = Math.sin(time2 * 1.2) * 4;
+        const sw2 = Math.sin(time2 * 1.2) * 4;
         ctx3.strokeStyle = "#d0c8b0";
         ctx3.lineWidth = 1;
         ctx3.beginPath();
         ctx3.moveTo(x + 8, y);
-        ctx3.lineTo(x + 8 + sw, y + h);
+        ctx3.lineTo(x + 8 + sw2, y + h);
         ctx3.stroke();
         ctx3.fillStyle = "#c0a040";
         ctx3.beginPath();
-        ctx3.moveTo(x + 4 + sw, y + h);
-        ctx3.lineTo(x + 12 + sw, y + h);
-        ctx3.lineTo(x + 8 + sw, y + h + 10);
+        ctx3.moveTo(x + 4 + sw2, y + h);
+        ctx3.lineTo(x + 12 + sw2, y + h);
+        ctx3.lineTo(x + 8 + sw2, y + h + 10);
         ctx3.closePath();
         ctx3.fill();
         break;
@@ -13038,18 +13038,18 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         ctx3.fillStyle = WOOD_D;
         ctx3.fillRect(x, y, w, 4);
         for (let k = 6; k < w - 4; k += 10) {
-          const sw = Math.sin(time2 * 2 + k) * 1.5;
+          const sw2 = Math.sin(time2 * 2 + k) * 1.5;
           ctx3.strokeStyle = "#d0b050";
           ctx3.lineWidth = 1;
           ctx3.beginPath();
           ctx3.moveTo(x + k, y + 4);
-          ctx3.lineTo(x + k + sw, y + 10);
+          ctx3.lineTo(x + k + sw2, y + 10);
           ctx3.stroke();
           ctx3.fillStyle = "#d0b050";
           ctx3.beginPath();
-          ctx3.arc(x + k + sw, y + 13, 3, 0, Math.PI * 2);
+          ctx3.arc(x + k + sw2, y + 13, 3, 0, Math.PI * 2);
           ctx3.fill();
-          ctx3.fillRect(x + k + sw - 1, y + 15, 2, 6);
+          ctx3.fillRect(x + k + sw2 - 1, y + 15, 2, 6);
         }
         break;
       }
@@ -13260,7 +13260,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     A6: { dark: false, line: "#6b3f2a", kasumi: "#d9bd6e", front: "#d4b868", lt: "#6b3f2a", dk: "#1e1a17", silk: false }
   };
   var styleOf = (area) => AREA_STYLE[area] ?? AREA_STYLE.A1;
-  var ART_AREAS = /* @__PURE__ */ new Set(["A1", "A2", "A3", "A4"]);
+  function rimOf(area) {
+    return styleOf(area).dark ? "#d4ad4a" : area === "A6" ? "#f4efe2" : null;
+  }
+  var ART_AREAS = /* @__PURE__ */ new Set(["A1", "A2", "A3", "A4", "A5", "A6"]);
   var artCfg = { enabled: true, hitbox: false };
   function readHash() {
     artCfg.enabled = !/classic/i.test(location.hash);
@@ -13378,7 +13381,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     return fromLab(Math.max(0, Math.min(100, L)), a, b);
   }
   var bandCache = /* @__PURE__ */ new Map();
-  function inBand(c, area, m = 13) {
+  var BAND_M = { A5: 9 };
+  function inBand(c, area, m0) {
+    const m = Math.min(m0 ?? 13, BAND_M[area] ?? 99);
     const k = c + area + m;
     const hit = bandCache.get(k);
     if (hit) return hit;
@@ -14202,7 +14207,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     bakeParts[bakeParts.length - 1].rest = +(performance.now() - tE).toFixed(1);
     if (bakeParts.length > 40) bakeParts.shift();
-    return { room: r, key, s, terrain: tb, water, bakeMs: performance.now() - t0 };
+    const flat = r.tiles.map((row) => row.join("")).join("");
+    return { room: r, key, s, terrain: tb, water, bakeMs: performance.now() - t0, hasDye: /[rb]/.test(flat), hasWind: flat.includes("w") };
   }
   function inkOutline(x, r, solid, inR, seed) {
     const tw = r.tw, th = r.th, VW = tw + 1;
@@ -14399,7 +14405,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   function layerSize(r, f) {
     return { w: Math.ceil(VIEW_W + Math.max(0, r.pw - VIEW_W) * f) + 2, h: Math.ceil(VIEW_H + Math.max(0, r.ph - VIEW_H) * f) + 2 };
   }
-  function kasumi(x, R, cx, cy, len, hgt, color, alpha, gold = true) {
+  function kasumi(x, R, cx, cy, len, hgt, color, alpha, gold = true, edge = null) {
     const shape = (grow) => {
       const l = cx - len / 2 - grow, rr = cx + len / 2 + grow, t = cy - hgt / 2 - grow, b = cy + hgt / 2 + grow, rad = (b - t) / 2;
       x.beginPath();
@@ -14424,6 +14430,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     shape(0);
     x.fill();
     x.globalAlpha = 1;
+    if (edge) {
+      shape(0);
+      x.strokeStyle = rgba(P.hiwada, 0.28);
+      x.lineWidth = 1.3;
+      x.stroke();
+      x.strokeStyle = edge;
+      x.lineWidth = 0.6;
+      x.stroke();
+    }
     if (gold) sunago(x, R, cx - len / 2 + hgt * 0.3, cy - hgt / 2 + 2, len - hgt * 0.6, hgt - 4, styleOf(CUR).dark ? 120 : 40, styleOf(CUR).dark ? 0.7 : 0.85);
   }
   function akikusa(x, R, bx, by, sc, col2, flower) {
@@ -14486,8 +14501,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     const layers = [];
     const under = UNDERGROUND.has(id);
     const area = r.def.area;
-    if (area === "A2" || area === "A3" || area === "A4") {
-      const L = area === "A2" ? bgA2(r, s, seed) : area === "A3" ? bgA3(r, s, seed) : bgA4(r, s, seed);
+    if (area === "A2" || area === "A3" || area === "A4" || area === "A5" || area === "A6") {
+      const L = area === "A2" ? bgA2(r, s, seed) : area === "A3" ? bgA3(r, s, seed) : area === "A4" ? bgA4(r, s, seed) : area === "A5" ? bgA5(r, s, seed) : bgA6(r, s, seed);
       layers.push(...L);
     }
     const mtn = M(bg, P.byakuroku, 0.55), mtn2 = M(bg, P.byakuroku, 0.35);
@@ -14928,12 +14943,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     return pts;
   }
-  function kasumiRow(x, R, w, y, color, alpha, hMin, hVar, stack = 0.5, gold = true) {
+  function kasumiRow(x, R, w, y, color, alpha, hMin, hVar, stack = 0.5, gold = true, edge = null) {
     let px = -60;
     while (px < w + 60) {
       const len = 150 + R() * 230, cy = y + (R() - 0.5) * 14;
-      kasumi(x, R, px + len / 2, cy, len, hMin + R() * hVar, color, alpha, gold);
-      if (R() < stack) kasumi(x, R, px + len * (0.55 + R() * 0.3), cy - 9 - R() * 6, len * (0.4 + R() * 0.2), hMin * 0.7 + R() * 6, color, alpha * 0.9, gold);
+      kasumi(x, R, px + len / 2, cy, len, hMin + R() * hVar, color, alpha, gold, edge);
+      if (R() < stack) kasumi(x, R, px + len * (0.55 + R() * 0.3), cy - 9 - R() * 6, len * (0.4 + R() * 0.2), hMin * 0.7 + R() * 6, color, alpha * 0.9, gold, edge);
       px += len * (0.7 + R() * 0.5);
     }
   }
@@ -15355,6 +15370,328 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     return out;
   }
+  function bgA5(r, s, seed) {
+    const bg = AREA_ART.A5.bg, st = styleOf("A5"), out = [];
+    const line = rgba(P.gindei, 0.36), lineF = rgba(P.gindei, 0.22);
+    {
+      const f = 0.2, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 1);
+      let px = -20 + R() * 30;
+      while (px < sz.w) {
+        const w = 60 + R() * 50, top = sz.h * (0.2 + R() * 0.18), base = sz.h * 0.9;
+        x.fillStyle = M(bg, P.nibi, 0.32);
+        x.fillRect(px, top, w, base - top);
+        x.strokeStyle = lineF;
+        x.lineWidth = 0.6;
+        x.strokeRect(px, top, w, base - top);
+        x.fillStyle = M(bg, P.sumi, 0.2);
+        x.beginPath();
+        x.moveTo(px - 8, top + 2);
+        x.quadraticCurveTo(px + w / 2, top - 6, px + w + 8, top + 2);
+        x.lineTo(px + w + 4, top - 6);
+        x.quadraticCurveTo(px + w / 2, top - 14, px - 4, top - 6);
+        x.closePath();
+        x.fill();
+        x.strokeStyle = line;
+        x.lineWidth = 0.6;
+        x.stroke();
+        x.beginPath();
+        x.arc(px - 4, top - 7, 2.2, 0, Math.PI * 2);
+        x.arc(px + w + 4, top - 7, 2.2, 0, Math.PI * 2);
+        x.stroke();
+        const kz = base - (base - top) * 0.34;
+        x.strokeStyle = lineF;
+        x.lineWidth = 0.5;
+        x.beginPath();
+        x.moveTo(px, kz);
+        x.lineTo(px + w, kz);
+        for (let bx = px + 4 + R() * 4; bx < px + w - 2; bx += 5 + R() * 4) {
+          x.moveTo(bx, kz);
+          x.lineTo(bx, base);
+        }
+        x.stroke();
+        x.fillStyle = M(bg, P.sumi, 0.1);
+        x.fillRect(px, kz, w, base - kz);
+        x.strokeStyle = line;
+        x.lineWidth = 0.6;
+        x.beginPath();
+        x.moveTo(px, top + 8);
+        x.lineTo(px + w, top + 8);
+        x.stroke();
+        if (R() < 0.7) {
+          x.beginPath();
+          x.arc(px + w * (0.3 + R() * 0.4), top + 22 + R() * 10, 4, 0, Math.PI * 2);
+          x.stroke();
+        }
+        px += w + 20 + R() * 40;
+      }
+      out.push({ b, f });
+    }
+    {
+      const f = 0.3, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 2);
+      kasumiRow(x, R, sz.w, sz.h * 0.7, K(st.kasumi), 0.32, 10, 8, 0.25, false);
+      out.push({ b, f });
+    }
+    {
+      const f = 0.5, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 3);
+      const DX = 0.8, DY = -0.5, fy = sz.h * 0.86;
+      const wood = M(bg, P.hiwada, 0.4), woodT = M(bg, P.hiwada, 0.55);
+      const roll = [M(bg, P.shuBlock, 0.32), M(bg, P.aiBlock, 0.4), M(bg, P.nibi, 0.5), M(bg, P.kindei, 0.22)];
+      const plinth = (X0, Y0, w, dd, hgt, col2) => {
+        const ox = dd * DX, oy = dd * DY;
+        x.fillStyle = col2;
+        x.beginPath();
+        x.moveTo(X0, Y0);
+        x.lineTo(X0 + w, Y0);
+        x.lineTo(X0 + w, Y0 - hgt);
+        x.lineTo(X0, Y0 - hgt);
+        x.closePath();
+        x.fill();
+        x.strokeStyle = line;
+        x.lineWidth = 0.5;
+        x.stroke();
+        x.fillStyle = M(col2, "#ffffff", 0.12);
+        x.beginPath();
+        x.moveTo(X0, Y0 - hgt);
+        x.lineTo(X0 + w, Y0 - hgt);
+        x.lineTo(X0 + w + ox, Y0 - hgt + oy);
+        x.lineTo(X0 + ox, Y0 - hgt + oy);
+        x.closePath();
+        x.fill();
+        x.stroke();
+        x.fillStyle = M(col2, "#000000", 0.1);
+        x.beginPath();
+        x.moveTo(X0 + w, Y0);
+        x.lineTo(X0 + w + ox, Y0 + oy);
+        x.lineTo(X0 + w + ox, Y0 - hgt + oy);
+        x.lineTo(X0 + w, Y0 - hgt);
+        x.closePath();
+        x.fill();
+        x.stroke();
+      };
+      let px = 6 + R() * 30;
+      while (px < sz.w - 20) {
+        const k = R();
+        if (k < 0.55) {
+          const w = 54 + R() * 30, dd = 14, hgt = 60 + R() * 30, n = 3 + Math.floor(R() * 2);
+          x.strokeStyle = line;
+          x.lineWidth = 0.6;
+          for (const sx of [px, px + w]) {
+            x.beginPath();
+            x.moveTo(sx, fy);
+            x.lineTo(sx, fy - hgt);
+            x.lineTo(sx + dd * DX, fy - hgt + dd * DY);
+            x.stroke();
+          }
+          x.beginPath();
+          x.moveTo(px + w + dd * DX, fy + dd * DY);
+          x.lineTo(px + w + dd * DX, fy - hgt + dd * DY);
+          x.stroke();
+          for (let i = 0; i <= n; i++) {
+            const yy = fy - hgt * i / n;
+            x.fillStyle = woodT;
+            x.beginPath();
+            x.moveTo(px, yy);
+            x.lineTo(px + w, yy);
+            x.lineTo(px + w + dd * DX, yy + dd * DY);
+            x.lineTo(px + dd * DX, yy + dd * DY);
+            x.closePath();
+            x.fill();
+            x.stroke();
+            if (i === n) break;
+            const rr = 3.2 + R() * 0.8;
+            for (let cx = px + rr + 2; cx < px + w - rr; cx += rr * 2 + 0.6) {
+              if (R() < 0.18) continue;
+              const stack = R() < 0.4 ? 2 : 1;
+              for (let j = 0; j < stack; j++) {
+                const cy = yy - rr - j * rr * 1.7 - 0.5;
+                x.fillStyle = roll[Math.floor(R() * roll.length)];
+                x.beginPath();
+                x.arc(cx + j * rr, cy, rr, 0, Math.PI * 2);
+                x.fill();
+                x.strokeStyle = lineF;
+                x.lineWidth = 0.4;
+                x.stroke();
+                x.beginPath();
+                x.arc(cx + j * rr, cy, rr * 0.35, 0, Math.PI * 2);
+                x.stroke();
+              }
+            }
+            x.strokeStyle = line;
+            x.lineWidth = 0.6;
+          }
+        } else if (k < 0.8) {
+          const w = 26 + R() * 10;
+          plinth(px, fy, w, 10, 12, wood);
+          x.strokeStyle = line;
+          x.lineWidth = 0.5;
+          x.beginPath();
+          for (const lx of [px + 3, px + w - 3]) {
+            x.moveTo(lx, fy);
+            x.lineTo(lx, fy + 3);
+          }
+          x.stroke();
+          if (R() < 0.6) plinth(px + 4, fy - 12, w - 8, 9, 10, M(bg, P.hiwada, 0.32));
+        } else {
+          const w = 28 + R() * 10, hgt = 40 + R() * 10;
+          x.strokeStyle = line;
+          x.lineWidth = 0.7;
+          x.beginPath();
+          x.moveTo(px, fy);
+          x.lineTo(px, fy - hgt);
+          x.moveTo(px + w, fy);
+          x.lineTo(px + w, fy - hgt);
+          x.moveTo(px - 1, fy - hgt);
+          x.lineTo(px + w + 1, fy - hgt);
+          x.stroke();
+          const cols = [M(bg, P.nibi, 0.5), M(bg, P.aiBlock, 0.35), M(bg, P.nibi, 0.4)];
+          for (let i = 0; i < 4; i++) {
+            const c0 = px + 1 + i * (w - 2) / 4, cw = (w - 2) / 4 - 0.6;
+            x.fillStyle = cols[i % 3];
+            x.beginPath();
+            x.moveTo(c0, fy - hgt + 1);
+            x.lineTo(c0 + cw, fy - hgt + 1);
+            x.lineTo(c0 + cw + 0.5, fy - 3 - i % 2);
+            x.lineTo(c0 - 0.3, fy - 3 - i % 2);
+            x.closePath();
+            x.fill();
+            x.strokeStyle = lineF;
+            x.lineWidth = 0.4;
+            x.stroke();
+            x.strokeStyle = M(bg, P.shuBlock, 0.4);
+            x.beginPath();
+            x.moveTo(c0 + cw / 2, fy - hgt + 2);
+            x.lineTo(c0 + cw / 2, fy - 6);
+            x.stroke();
+          }
+        }
+        px += 40 + R() * 60 + (k < 0.55 ? 60 : 20);
+      }
+      x.strokeStyle = lineF;
+      x.lineWidth = 0.5;
+      x.beginPath();
+      x.moveTo(0, fy);
+      x.lineTo(sz.w, fy);
+      for (let xx = 0; xx < sz.w; xx += 26) {
+        x.moveTo(xx, fy);
+        x.lineTo(xx + 10 * DX, fy + 10 * DY);
+      }
+      x.stroke();
+      out.push({ b, f });
+    }
+    {
+      const f = 0.6, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 4);
+      kasumiRow(x, R, sz.w, sz.h * 0.9, K(st.kasumi), 0.35, 10, 10, 0.3, false);
+      out.push({ b, f });
+    }
+    return out;
+  }
+  function bgA6(r, s, seed) {
+    const bg = AREA_ART.A6.bg, st = styleOf("A6"), out = [];
+    const line = rgba(P.hiwada, 0.42), lineF = rgba(P.hiwada, 0.26);
+    const cloud = K(st.kasumi), edge = rgba(P.kindei, 0.9);
+    const storey = (x, R, X, Y, w, h, roofC, pillar, ln, detail) => {
+      x.fillStyle = M(bg, P.hiwada, 0.28);
+      x.fillRect(X - 4, Y - 3, w + 8, 3);
+      x.strokeStyle = ln;
+      x.lineWidth = 0.6;
+      x.strokeRect(X - 4, Y - 3, w + 8, 3);
+      x.beginPath();
+      x.moveTo(X - 4, Y - 9);
+      x.lineTo(X + w + 4, Y - 9);
+      for (let k = X - 4; k <= X + w + 4; k += 6) {
+        x.moveTo(k, Y - 3);
+        x.lineTo(k, Y - 9);
+      }
+      x.stroke();
+      x.fillStyle = pillar;
+      for (let k = 0; k <= 3; k++) {
+        const px = X + (w - 2) * k / 3;
+        x.fillRect(px, Y - h, 2, h - 3);
+      }
+      if (detail) {
+        x.fillStyle = M(bg, P.byakuroku, 0.25);
+        x.fillRect(X + 3, Y - 7, w - 6, 3);
+        x.strokeStyle = lineF;
+        x.lineWidth = 0.4;
+        x.strokeRect(X + 3, Y - 7, w - 6, 3);
+      }
+      const ry = Y - h;
+      x.fillStyle = roofC;
+      x.beginPath();
+      x.moveTo(X - 12, ry + 2);
+      x.quadraticCurveTo(X + w / 2, ry - 4, X + w + 12, ry + 2);
+      x.lineTo(X + w - 2, ry - 10);
+      x.lineTo(X + 2, ry - 10);
+      x.closePath();
+      x.fill();
+      x.strokeStyle = ln;
+      x.lineWidth = 0.6;
+      x.stroke();
+      x.beginPath();
+      for (let k = 1; k < 3; k++) {
+        const t = k / 3;
+        x.moveTo(X - 12 + 14 * t, ry + 2 - 12 * t);
+        x.lineTo(X + w + 12 - 14 * t, ry + 2 - 12 * t);
+      }
+      x.globalAlpha *= 0.6;
+      x.stroke();
+      x.globalAlpha /= 0.6;
+      x.fillStyle = M(bg, P.kinpaku, 0.6);
+      x.fillRect(X + 1, ry - 11, w - 2, 1.2);
+      void R;
+    };
+    {
+      const f = 0.2, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 1);
+      let px = -10 + R() * 40;
+      while (px < sz.w) {
+        const w = 26 + R() * 16, n = 2 + Math.floor(R() * 3);
+        let y = sz.h * (0.85 + R() * 0.08);
+        for (let i = 0; i < n; i++) {
+          const h = 16 + R() * 6;
+          storey(x, R, px, y, w - i * 3, h, M(bg, R() < 0.5 ? P.gunjo : P.byakuroku, 0.25), M(bg, P.shu, 0.2), lineF, 0);
+          y -= h + 10;
+          px += 1.5;
+        }
+        px += w + 30 + R() * 60;
+      }
+      out.push({ b, f });
+    }
+    {
+      const f = 0.3, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 2);
+      for (const [yy, a, hm] of [[0.2, 0.75, 16], [0.52, 0.8, 20], [0.82, 0.8, 18]]) {
+        let px = -60 + R() * 40;
+        while (px < sz.w + 60) {
+          const len = 140 + R() * 220, cy = sz.h * yy + (R() - 0.5) * 20;
+          kasumi(x, R, px + len / 2, cy, len, hm + R() * 14, cloud, a, true, edge);
+          if (R() < 0.55) kasumi(x, R, px + len * (0.55 + R() * 0.3), cy - 12 - R() * 6, len * (0.4 + R() * 0.2), hm * 0.7 + R() * 6, cloud, a, true, edge);
+          px += len + 40 + R() * 120;
+        }
+      }
+      out.push({ b, f });
+    }
+    {
+      const f = 0.5, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 3);
+      let px = 10 + R() * 40;
+      while (px < sz.w - 30) {
+        const w = 54 + R() * 26, n = 2 + Math.floor(R() * 4);
+        let y = sz.h * (0.95 + R() * 0.04);
+        const roofC = M(bg, R() < 0.5 ? P.gunjo : P.byakuroku, 0.42);
+        for (let i = 0; i < n && y > 40; i++) {
+          const h = 26 + R() * 10;
+          storey(x, R, px + i * 2, y, w - i * 4, h, roofC, M(bg, P.shu, 0.5), line, 1);
+          y -= h + 12;
+        }
+        px += w + 60 + R() * 90;
+      }
+      out.push({ b, f });
+    }
+    {
+      const f = 0.6, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 4);
+      kasumiRow(x, R, sz.w, sz.h * 0.86, cloud, 0.8, 14, 14, 0.5, true, edge);
+      out.push({ b, f });
+    }
+    return out;
+  }
 
   // src/art/tsumugi.ts
   var basePose = (t = 0) => ({
@@ -15537,8 +15874,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   }
   function hairStrand(ctx3, p) {
     const seg = 3.3 * p.hairLen;
-    const sw = Math.sin(p.t * Math.PI * 2 / 2.4) * 0.08;
-    const a1 = p.hair * 0.75 + sw * 0.5, a2 = p.hair + sw, a3 = p.hair * 1.15 + sw * 1.6;
+    const sw2 = Math.sin(p.t * Math.PI * 2 / 2.4) * 0.08;
+    const a1 = p.hair * 0.75 + sw2 * 0.5, a2 = p.hair + sw2, a3 = p.hair * 1.15 + sw2 * 1.6;
     const v = (a) => [Math.sin(a) * -seg, Math.cos(a) * seg];
     const p0 = [-3, -18.2];
     const d1 = v(a1), d2 = v(a2), d3 = v(a3);
@@ -15837,10 +16174,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     } else {
       mode = "idle";
       p.bob = Math.sin(time2 * Math.PI * 2 / 1.6) * 0.25;
-      const sw = Math.sin(time2 * Math.PI * 2 / 2.4);
-      sFT = -0.12 + sw * 0.07;
-      sBT = 0.12 + sw * 0.07;
-      hairT = 0.12 + sw * 0.06;
+      const sw2 = Math.sin(time2 * Math.PI * 2 / 2.4);
+      sFT = -0.12 + sw2 * 0.07;
+      sBT = 0.12 + sw2 * 0.07;
+      hairT = 0.12 + sw2 * 0.06;
     }
     const k = 1 - Math.pow(0.75, dt * 60);
     const fast = mode === "attack" || mode === "dash" || mode === "kick" || mode === "hurt";
@@ -16438,6 +16775,367 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     ctx3.restore();
     void harai;
+  }
+  function tailorBody(ctx3, e, x, y, w, h, outer, inner, kin, snip) {
+    const cx = x + w / 2, base = y + h, f = e.facing || 1, t = e.t;
+    ctx3.save();
+    ctx3.translate(cx, base);
+    ctx3.scale(f, 1);
+    ctx3.lineJoin = "round";
+    ctx3.lineCap = "round";
+    const sway = Math.sin(t * 2) * 0.6;
+    const robe = (k) => {
+      const g2 = k * 1.6;
+      ctx3.beginPath();
+      ctx3.moveTo(-4.5, -h + 13);
+      ctx3.quadraticCurveTo(-9.5 - g2 * 0.3, -h + 18, -10.5 - g2 + sway, -4);
+      ctx3.quadraticCurveTo(-12.5 - g2 + sway, 0, -11 - g2, 0);
+      ctx3.lineTo(11 + g2, 0);
+      ctx3.quadraticCurveTo(12.5 + g2 + sway, -1, 10.5 + g2 + sway, -4);
+      ctx3.quadraticCurveTo(9.5 + g2 * 0.3, -h + 18, 4.5, -h + 13);
+      ctx3.closePath();
+    };
+    ctx3.fillStyle = mix(inner, P.sumi, 0.18);
+    robe(2);
+    ctx3.fill();
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 1;
+    ctx3.stroke();
+    ctx3.fillStyle = inner;
+    robe(1);
+    ctx3.fill();
+    ctx3.stroke();
+    ctx3.fillStyle = outer;
+    robe(0);
+    ctx3.fill();
+    ctx3.lineWidth = 1.5;
+    ctx3.stroke();
+    ctx3.strokeStyle = kin;
+    ctx3.lineWidth = 0.5;
+    ctx3.beginPath();
+    ctx3.moveTo(-9.6, -3.2);
+    ctx3.quadraticCurveTo(0, -5.6, 9.6, -3.2);
+    ctx3.moveTo(-3.8, -h + 14);
+    ctx3.quadraticCurveTo(0, -h + 21, 3.8, -h + 14);
+    ctx3.moveTo(0, -h + 20);
+    ctx3.lineTo(0.6, -5);
+    ctx3.stroke();
+    ctx3.fillStyle = P.odo;
+    ctx3.fillRect(-7.2, -h + 22, 14.4, 3);
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 0.6;
+    ctx3.strokeRect(-7.2, -h + 22, 14.4, 3);
+    ctx3.beginPath();
+    ctx3.moveTo(-6, -h + 15);
+    ctx3.quadraticCurveTo(-14, -h + 18, -13.5, -h + 27);
+    ctx3.lineTo(-8, -h + 27);
+    ctx3.quadraticCurveTo(-8, -h + 20, -5, -h + 18);
+    ctx3.closePath();
+    ctx3.fillStyle = outer;
+    ctx3.fill();
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 1;
+    ctx3.stroke();
+    ctx3.fillStyle = inner;
+    ctx3.fillRect(-13.5, -h + 25.4, 5.5, 1.6);
+    ctx3.beginPath();
+    ctx3.ellipse(0.5, -h + 8.5, 5, 5.6, 0, 0, Math.PI * 2);
+    ctx3.fillStyle = mix(P.kinu, P.usuzumi, 0.45);
+    ctx3.fill();
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 1;
+    ctx3.stroke();
+    ctx3.beginPath();
+    ctx3.moveTo(-4.4, -h + 5.4);
+    ctx3.quadraticCurveTo(-3, -h - 3, 3.4, -h - 2.2);
+    ctx3.quadraticCurveTo(5.2, -h + 1, 4.8, -h + 5);
+    ctx3.closePath();
+    ctx3.fillStyle = P.sumi;
+    ctx3.fill();
+    eye(ctx3, 3, -h + 8.6, 1.05);
+    const hx = 7, hy = -h + 20;
+    ctx3.beginPath();
+    ctx3.moveTo(4, -h + 15);
+    ctx3.quadraticCurveTo(9, -h + 15, hx + 1, hy);
+    ctx3.lineTo(hx - 2.4, hy + 1.6);
+    ctx3.quadraticCurveTo(5, -h + 19, 2.5, -h + 18);
+    ctx3.closePath();
+    ctx3.fillStyle = outer;
+    ctx3.fill();
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 1;
+    ctx3.stroke();
+    const op = 0.1 + snip * 0.5;
+    for (const sg of [-1, 1]) {
+      ctx3.save();
+      ctx3.translate(hx + 2, hy);
+      ctx3.rotate(sg * op - 0.15);
+      ctx3.beginPath();
+      ctx3.moveTo(-3, 0);
+      ctx3.ellipse(-4.6, 0, 2.2, 1.6, 0, 0, Math.PI * 2);
+      ctx3.strokeStyle = P.sumi;
+      ctx3.lineWidth = 1.6;
+      ctx3.stroke();
+      ctx3.strokeStyle = P.kindei;
+      ctx3.lineWidth = 0.8;
+      ctx3.stroke();
+      ctx3.beginPath();
+      ctx3.moveTo(-1.5, -1.3 * sg);
+      ctx3.quadraticCurveTo(9, -1.8 * sg, 19, -0.3 * sg);
+      ctx3.quadraticCurveTo(19.6, 0.2 * sg, 19, 0.5 * sg);
+      ctx3.lineTo(-1.5, 1.4 * sg);
+      ctx3.closePath();
+      ctx3.fillStyle = P.kinpaku;
+      ctx3.fill();
+      ctx3.strokeStyle = P.sumi;
+      ctx3.lineWidth = 0.9;
+      ctx3.stroke();
+      ctx3.strokeStyle = rgba(P.gofun, 0.8);
+      ctx3.lineWidth = 0.5;
+      ctx3.beginPath();
+      ctx3.moveTo(2, -0.2 * sg);
+      ctx3.lineTo(16, 0);
+      ctx3.stroke();
+      ctx3.restore();
+    }
+    ctx3.beginPath();
+    ctx3.arc(hx + 2, hy, 0.9, 0, Math.PI * 2);
+    ctx3.fillStyle = P.sumi;
+    ctx3.fill();
+    ctx3.restore();
+  }
+  function drawB5(ctx3, e, g2) {
+    const { x, y, w, h } = e.b, r = g2.room, t = e.t;
+    ctx3.save();
+    ctx3.lineJoin = "round";
+    ctx3.lineCap = "round";
+    if (e.st === "clothWarn") {
+      ctx3.globalAlpha = Math.floor(e.stT * 12) % 2 ? 1 : 0.45;
+      dashLine(ctx3, TILE, e.clothY - 1.5, r.pw - TILE, e.clothY - 1.5, P.kindei, 1.4);
+      dashLine(ctx3, TILE, e.clothY - 7, r.pw - TILE, e.clothY - 7, P.kindei, 1);
+      ctx3.globalAlpha = 1;
+    }
+    if (e.st === "cloth") {
+      const k = Math.min(1, e.stT / 0.15), x0 = 16, x1 = 16 + (r.pw - 32) * k, top = e.clothY - 5;
+      ctx3.beginPath();
+      ctx3.moveTo(x0, e.clothY);
+      for (let xx = x0; xx <= x1; xx += 3) ctx3.lineTo(xx, top + Math.sin(xx * 0.35 + t * 9) * 0.9);
+      ctx3.lineTo(x1, e.clothY);
+      ctx3.closePath();
+      ctx3.fillStyle = P.shuBlock;
+      ctx3.fill();
+      ctx3.strokeStyle = P.sumi;
+      ctx3.lineWidth = 1;
+      ctx3.stroke();
+      ctx3.fillStyle = rgba(P.gofun, 0.8);
+      for (let xx = x0 + 3; xx < x1 - 2; xx += 5) ctx3.fillRect(xx + xx / 5 % 2 * 2, top + 2.4, 0.9, 0.9);
+      ctx3.strokeStyle = P.gofun;
+      ctx3.lineWidth = 0.5;
+      ctx3.beginPath();
+      for (let xx = x0; xx <= x1; xx += 3) {
+        const yy = top + 1.2 + Math.sin(xx * 0.35 + t * 9) * 0.9;
+        if (xx === x0) ctx3.moveTo(xx, yy);
+        else ctx3.lineTo(xx, yy);
+      }
+      ctx3.stroke();
+    }
+    const warn = e.colorT > e.switchPeriod - 0.6 && Math.floor(t * 12) % 2 === 0;
+    const c = warn ? e.color === "r" ? "b" : "r" : e.color;
+    const outer = c === "r" ? P.shuBlock : P.aiBlock, inner = c === "r" ? P.aiBlock : P.shuBlock, kin = c === "r" ? P.kindei : P.gindei;
+    const vuln = r.color !== e.color;
+    const snip = e.st === "xWarn" ? Math.min(1, e.stT / 0.3) : e.st === "xSlash" ? 0 : 0.15 + Math.sin(t * 3) * 0.1;
+    if (e.flash > 0) ctx3.globalAlpha = 0.6;
+    if (vuln) withRim(ctx3, x + w / 2, y + h / 2, (cc) => tailorBody(cc, e, x, y, w, h, outer, inner, kin, snip), Math.floor(t * 4) % 2 ? P.kinpaku : P.kindei);
+    else tailorBody(ctx3, e, x, y, w, h, outer, inner, kin, snip);
+    ctx3.globalAlpha = 1;
+    if (e.colorT > e.switchPeriod - 0.6) {
+      const nc = e.color === "r" ? P.aiBlock : P.shuBlock, bx = x + w / 2 - 4, by = y - 12;
+      ctx3.fillStyle = nc;
+      ctx3.fillRect(bx, by, 8, 8);
+      ctx3.strokeStyle = P.sumi;
+      ctx3.lineWidth = 1;
+      ctx3.strokeRect(bx + 0.5, by + 0.5, 7, 7);
+      ctx3.strokeStyle = P.kindei;
+      ctx3.lineWidth = 0.6;
+      ctx3.strokeRect(bx - 1, by - 1, 10, 10);
+    }
+    if (e.st === "xWarn" || e.st === "xSlash" && e.stT < 0.18) {
+      const R = 96, { x: cx, y: cy } = e.xc;
+      if (e.st === "xWarn") {
+        ctx3.globalAlpha = Math.floor(e.stT * 12) % 2 ? 1 : 0.45;
+        dashLine(ctx3, cx - R, cy - R, cx + R, cy + R, P.kindei, 1.4);
+        dashLine(ctx3, cx + R, cy - R, cx - R, cy + R, P.kindei, 1.4);
+        ctx3.globalAlpha = 1;
+      } else {
+        const k = e.stT / 0.18;
+        ctx3.globalAlpha = 1 - k * 0.6;
+        for (const [x0, y0, x1, y1] of [[cx - R, cy - R, cx + R, cy + R], [cx + R, cy - R, cx - R, cy + R]]) {
+          ctx3.beginPath();
+          ctx3.moveTo(x0, y0);
+          ctx3.lineTo(x1, y1);
+          ctx3.strokeStyle = P.sumi;
+          ctx3.lineWidth = 5;
+          ctx3.stroke();
+          ctx3.strokeStyle = P.gofun;
+          ctx3.lineWidth = 3;
+          ctx3.stroke();
+          ctx3.strokeStyle = P.shu;
+          ctx3.lineWidth = 1;
+          ctx3.stroke();
+        }
+        ctx3.globalAlpha = 1;
+      }
+    }
+    ctx3.restore();
+  }
+  function kiteBody(ctx3, e, cx, cy, w, h, warn, pulled) {
+    const t = e.t, f = e.facing || 1, ph2 = e.phase === 2;
+    ctx3.save();
+    ctx3.translate(cx, cy);
+    ctx3.lineJoin = "round";
+    ctx3.lineCap = "round";
+    ctx3.rotate((pulled ? 0.25 : Math.sin(t * 1.8) * 0.06) * f);
+    const flap = pulled ? -0.3 : Math.sin(t * 3.2) * 0.12;
+    for (const sd of [-1, 1]) {
+      ctx3.save();
+      ctx3.scale(sd, 1);
+      ctx3.rotate(flap * sd * -1);
+      ctx3.beginPath();
+      ctx3.moveTo(4, -6);
+      ctx3.quadraticCurveTo(w * 0.5, -h * 0.55, w * 0.62 + 4, -h * 0.2);
+      ctx3.quadraticCurveTo(w * 0.68 + 4, -h * 0.02, w * 0.6 + 2, h * 0.1);
+      ctx3.quadraticCurveTo(w * 0.35, h * 0.2, 4, 6);
+      ctx3.closePath();
+      ctx3.fillStyle = P.gunjo;
+      ctx3.fill();
+      ctx3.strokeStyle = P.sumi;
+      ctx3.lineWidth = 1.5;
+      ctx3.stroke();
+      for (let k = 0; k < 4; k++) {
+        const u = 0.38 + k * 0.08, px = w * u + 2, py = h * (0.05 + k * 0.02);
+        ctx3.beginPath();
+        ctx3.ellipse(px, py, 4.2, 2.1, 0.5 + k * 0.1, 0, Math.PI * 2);
+        ctx3.fillStyle = k % 2 ? P.shu : mix(P.shu, P.suou, 0.35);
+        ctx3.fill();
+        ctx3.strokeStyle = P.sumi;
+        ctx3.lineWidth = 0.7;
+        ctx3.stroke();
+      }
+      ctx3.strokeStyle = P.byakuroku;
+      ctx3.lineWidth = 0.8;
+      ctx3.beginPath();
+      ctx3.moveTo(6, -4);
+      ctx3.quadraticCurveTo(w * 0.45, -h * 0.4, w * 0.6, -h * 0.16);
+      ctx3.stroke();
+      ctx3.strokeStyle = rgba(P.sumi, 0.8);
+      ctx3.lineWidth = 0.6;
+      ctx3.beginPath();
+      ctx3.moveTo(2, 0);
+      ctx3.lineTo(w * 0.6, -h * 0.05);
+      ctx3.stroke();
+      ctx3.restore();
+    }
+    ctx3.beginPath();
+    ctx3.moveTo(0, -h * 0.62);
+    ctx3.quadraticCurveTo(7, -h * 0.25, 8, 0);
+    ctx3.quadraticCurveTo(6, h * 0.35, 0, h * 0.55);
+    ctx3.quadraticCurveTo(-6, h * 0.35, -8, 0);
+    ctx3.quadraticCurveTo(-7, -h * 0.25, 0, -h * 0.62);
+    ctx3.closePath();
+    ctx3.fillStyle = warn ? P.ni : ph2 ? mix(P.kinu, P.ni, 0.3) : P.kinu;
+    ctx3.fill();
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 1.5;
+    ctx3.stroke();
+    ctx3.strokeStyle = P.gunjo;
+    ctx3.lineWidth = 0.9;
+    ctx3.beginPath();
+    ctx3.moveTo(0, -h * 0.45);
+    ctx3.lineTo(5.6, 0);
+    ctx3.lineTo(0, h * 0.4);
+    ctx3.lineTo(-5.6, 0);
+    ctx3.closePath();
+    ctx3.stroke();
+    ctx3.save();
+    ctx3.scale(f, 1);
+    ctx3.beginPath();
+    ctx3.ellipse(2.5, -h * 0.62 - 2, 4, 3.2, -0.3, 0, Math.PI * 2);
+    ctx3.fillStyle = P.gunjo;
+    ctx3.fill();
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 1;
+    ctx3.stroke();
+    ctx3.beginPath();
+    ctx3.moveTo(5.8, -h * 0.62 - 3);
+    ctx3.lineTo(11, -h * 0.62 - 1.6);
+    ctx3.lineTo(5.6, -h * 0.62 - 0.6);
+    ctx3.closePath();
+    ctx3.fillStyle = P.sumi;
+    ctx3.fill();
+    ctx3.beginPath();
+    ctx3.arc(3.4, -h * 0.62 - 2.6, 1.5, 0, Math.PI * 2);
+    ctx3.fillStyle = P.kinu;
+    ctx3.fill();
+    eye(ctx3, 3.6, -h * 0.62 - 2.6, 0.95);
+    ctx3.restore();
+    ctx3.restore();
+  }
+  function drawB6(ctx3, e, g2) {
+    const { x, y, w, h } = e.b, r = g2.room, t = e.t, f = e.facing || 1;
+    const cx = x + w / 2, cy = y + h / 2;
+    ctx3.save();
+    ctx3.lineJoin = "round";
+    ctx3.lineCap = "round";
+    if (e.phase === 2 && e.winds.length) {
+      if (e.windT > 2.4) {
+        const nw = e.winds[(e.windIdx + 1) % e.winds.length];
+        const ys = Math.min(...nw.cells.map((c) => c[1])) * TILE, ye = (Math.max(...nw.cells.map((c) => c[1])) + 1) * TILE;
+        ctx3.globalAlpha = Math.floor(t * 12) % 2 ? 1 : 0.45;
+        for (const xx of [nw.x0 * TILE + 1.5, (nw.x1 + 1) * TILE - 1.5]) dashLine(ctx3, xx, ys, xx, ye, P.ni, 1.6);
+        ctx3.globalAlpha = 1;
+      }
+      if (e.windOff >= 0) {
+        const ow = e.winds[e.windOff];
+        const ys = Math.min(...ow.cells.map((c) => c[1])) * TILE, ye = (Math.max(...ow.cells.map((c) => c[1])) + 1) * TILE;
+        ctx3.save();
+        ctx3.setLineDash([2, 6]);
+        ctx3.strokeStyle = rgba(P.hiwada, 0.45);
+        ctx3.lineWidth = 0.7;
+        ctx3.beginPath();
+        for (let xx = ow.x0 * TILE + 4; xx < (ow.x1 + 1) * TILE; xx += 8) {
+          ctx3.moveTo(xx, ys);
+          ctx3.lineTo(xx, ye);
+        }
+        ctx3.stroke();
+        ctx3.restore();
+      }
+    }
+    for (const [k, col2] of [[0, P.gunjo], [1, P.byakuroku]]) {
+      const pts = [];
+      for (let i = 0; i <= 8; i++) {
+        const u = i / 8;
+        pts.push([cx - f * (k ? 3 : -1) - f * u * 12 + Math.sin(t * 4 + u * 5 + k) * u * 6, y + h + 6 + u * 34]);
+      }
+      ctx3.fillStyle = P.sumi;
+      brush(ctx3, pts, (u) => 2.2 * (1 - u) + 0.9);
+      ctx3.fillStyle = col2;
+      brush(ctx3, pts, (u) => 1.6 * (1 - u) + 0.4);
+    }
+    const pg = e.pegPos();
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 0.8;
+    ctx3.beginPath();
+    ctx3.moveTo(cx, y + h - 2);
+    ctx3.lineTo(pg ? pg.x : cx, pg ? pg.y - 4 : y + h + 4);
+    ctx3.stroke();
+    const warn = e.st === "dartWarn" && Math.floor(e.stT * 12) % 2 === 0, pulled = e.st === "pulled";
+    if (e.flash > 0) ctx3.globalAlpha = 0.6;
+    withRim(ctx3, cx, cy, (c) => kiteBody(c, e, cx, cy, w, h, warn, pulled), P.gofun);
+    ctx3.globalAlpha = 1;
+    if (pg) giboshi(ctx3, pg.x, pg.y);
+    if (pulled) stun(ctx3, cx, y - 6, t);
+    void r;
+    ctx3.restore();
   }
 
   // src/art/foes.ts
@@ -17152,12 +17850,175 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     eye(ctx3, 1.8, -6.2, 0.8);
     ctx3.restore();
   }
+  var shadeP = null;
+  function shadePath() {
+    if (shadeP) return shadeP;
+    const p = new Path2D();
+    p.moveTo(-1.5, -24.2);
+    p.bezierCurveTo(2.6, -24.6, 5.2, -21.8, 4.6, -18.4);
+    p.quadraticCurveTo(4.2, -16.6, 3, -15.6);
+    p.quadraticCurveTo(6.8, -14.4, 7.6, -10.2);
+    p.quadraticCurveTo(8.4, -7.6, 6.6, -6.4);
+    p.quadraticCurveTo(5.4, -5.8, 5, -7);
+    p.quadraticCurveTo(5.6, -3.2, 7.4, 0);
+    p.lineTo(-7.6, 0);
+    p.quadraticCurveTo(-6.4, -3, -5.6, -6.6);
+    p.quadraticCurveTo(-8.6, -7.4, -8.4, -10.6);
+    p.quadraticCurveTo(-7.6, -14.6, -3.6, -15.8);
+    p.quadraticCurveTo(-5.4, -18, -4.8, -20.6);
+    p.quadraticCurveTo(-4.2, -23.6, -1.5, -24.2);
+    p.closePath();
+    return shadeP = p;
+  }
+  function drawE8(ctx3, e, g2) {
+    const { x, y, w, h } = e.b, f = e.facing || 1;
+    const solid = e.tangible(g2), col2 = e.color === "r" ? P.shuBlock : P.aiBlock, kin = e.color === "r" ? P.kindei : P.gindei;
+    const blink = solid && e.matT > 0 && Math.floor(e.matT * 16) % 2 === 0;
+    const path = shadePath();
+    ctx3.save();
+    ctx3.translate(x + w / 2, y + h);
+    ctx3.scale(f, 1);
+    ctx3.lineJoin = "round";
+    ctx3.lineCap = "round";
+    if (!solid) {
+      ctx3.globalAlpha *= 0.25;
+      ctx3.fillStyle = col2;
+      ctx3.fill(path);
+      ctx3.globalAlpha /= 0.25;
+      ctx3.setLineDash([2, 2]);
+      ctx3.strokeStyle = kin;
+      ctx3.lineWidth = 0.75;
+      ctx3.stroke(path);
+      ctx3.setLineDash([]);
+      ctx3.globalAlpha *= 0.5;
+      eye(ctx3, 2.2, -19.6, 0.8);
+      ctx3.restore();
+      return;
+    }
+    ctx3.strokeStyle = kin;
+    ctx3.lineWidth = 2.3;
+    ctx3.stroke(path);
+    ctx3.fillStyle = blink ? P.gofun : col2;
+    ctx3.fill(path);
+    ctx3.save();
+    ctx3.clip(path);
+    ctx3.strokeStyle = col2;
+    ctx3.lineWidth = 3.4;
+    ctx3.stroke(path);
+    ctx3.fillStyle = blink ? mix(P.gofun, col2, 0.25) : mix(col2, P.sumi, 0.25);
+    ctx3.beginPath();
+    ctx3.moveTo(-8, 0);
+    ctx3.quadraticCurveTo(0, -3.4, 8, 0);
+    ctx3.lineTo(8, 1);
+    ctx3.lineTo(-8, 1);
+    ctx3.closePath();
+    ctx3.fill();
+    ctx3.strokeStyle = kin;
+    ctx3.lineWidth = 0.5;
+    ctx3.beginPath();
+    ctx3.moveTo(-3.2, -15.4);
+    ctx3.quadraticCurveTo(0, -12.4, 3, -15.2);
+    ctx3.moveTo(-6.4, -1.2);
+    ctx3.quadraticCurveTo(0, -4.4, 6.4, -1.2);
+    ctx3.stroke();
+    ctx3.restore();
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 1;
+    ctx3.stroke(path);
+    ctx3.fillStyle = P.sumi;
+    ctx3.beginPath();
+    ctx3.ellipse(2.3, -19.6, 1.5, 1.05, 0, 0, Math.PI * 2);
+    ctx3.fill();
+    eye(ctx3, 2.3, -19.6, 0.85);
+    ctx3.restore();
+  }
+  function drawE9(ctx3, e, g2) {
+    const cx = e.cx, cy = e.cy, t = e.t, f = e.facing || 1, dive = e.st === "dive";
+    const p = g2.player;
+    const soon = !dive && e.stT > 0.7 && Math.abs(p.cx - cx) < 56 && p.cy > cy + 16;
+    ctx3.save();
+    ctx3.translate(cx, cy);
+    ctx3.lineJoin = "round";
+    ctx3.lineCap = "round";
+    const tilt = dive ? Math.atan2(e.b.vy, Math.abs(e.b.vx) + 60) * 0.6 : Math.sin(t * 2.2) * 0.12;
+    for (const [k, c] of [[0, P.byakuroku], [1, P.gunjo]]) {
+      const pts = [];
+      for (let i = 0; i <= 6; i++) {
+        const u = i / 6;
+        pts.push([-f * (2 + u * 4) + (k ? 1.5 : -1.5) + Math.sin(t * 7 + u * 4 + k) * u * 2.2, 5 + u * 13]);
+      }
+      ctx3.fillStyle = c;
+      brush(ctx3, pts, (u) => 1.8 * (1 - u) + 0.4);
+      ctx3.fillStyle = rgba(P.sumi, 0.6);
+      brush(ctx3, pts, (u) => 0.35);
+    }
+    ctx3.rotate(tilt * f);
+    ctx3.scale(f, 1);
+    const sq = dive ? 0.7 : 1;
+    ctx3.beginPath();
+    ctx3.moveTo(0, -7.5);
+    ctx3.quadraticCurveTo(5.6 * sq, -4.2, 9.5 * sq, 0);
+    ctx3.quadraticCurveTo(5.4 * sq, 4.2, 0, 7);
+    ctx3.quadraticCurveTo(-5.4 * sq, 4.2, -9.5 * sq, 0);
+    ctx3.quadraticCurveTo(-5.6 * sq, -4.2, 0, -7.5);
+    ctx3.closePath();
+    ctx3.fillStyle = mix(P.odo, P.usuzumi, 0.3);
+    ctx3.fill();
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 1;
+    ctx3.stroke();
+    ctx3.strokeStyle = P.gunjo;
+    ctx3.lineWidth = 0.8;
+    ctx3.beginPath();
+    ctx3.moveTo(0, -5.2);
+    ctx3.lineTo(6.6 * sq, 0);
+    ctx3.lineTo(0, 4.8);
+    ctx3.lineTo(-6.6 * sq, 0);
+    ctx3.closePath();
+    ctx3.stroke();
+    ctx3.strokeStyle = rgba(P.sumi, 0.7);
+    ctx3.lineWidth = 0.5;
+    ctx3.beginPath();
+    ctx3.moveTo(0, -7.5);
+    ctx3.lineTo(0, 7);
+    ctx3.moveTo(-9.5 * sq, 0);
+    ctx3.quadraticCurveTo(0, -2.2, 9.5 * sq, 0);
+    ctx3.stroke();
+    if (soon && Math.floor(e.t * 10) % 2 === 0) {
+      ctx3.fillStyle = rgba(P.ni, 0.85);
+      ctx3.beginPath();
+      ctx3.ellipse(0, 1, 3.6, 2.8, 0, 0, Math.PI * 2);
+      ctx3.fill();
+    }
+    ctx3.beginPath();
+    ctx3.ellipse(8.6 * sq + 1.2, -3.6, 2.4, 1.9, -0.3, 0, Math.PI * 2);
+    ctx3.fillStyle = mix(P.usuzumi, P.kinu, 0.35);
+    ctx3.fill();
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 0.8;
+    ctx3.stroke();
+    ctx3.beginPath();
+    ctx3.moveTo(10.6 * sq + 1.2, -4.2);
+    ctx3.lineTo(15 * sq + 1, -3.2);
+    ctx3.lineTo(10.6 * sq + 1.2, -2.8);
+    ctx3.closePath();
+    ctx3.fillStyle = P.sumi;
+    ctx3.fill();
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 0.6;
+    ctx3.beginPath();
+    ctx3.moveTo(6.4 * sq, -2.2);
+    ctx3.quadraticCurveTo(7.6 * sq, -4.4, 8.6 * sq, -3.6);
+    ctx3.stroke();
+    eye(ctx3, 9.4 * sq + 1.2, -4, 0.75);
+    ctx3.restore();
+  }
   var rimC = null;
   var rimX = null;
   var rimS = 0;
   var RIM_W = 160;
   var RIM_H = 120;
-  function withRim(ctx3, bx, by, fn) {
+  function withRim(ctx3, bx, by, fn, color = P.kindei) {
     const s = Math.max(1, Math.round(ctx3.getTransform().a));
     if (!rimC || rimS !== s) {
       rimC = document.createElement("canvas");
@@ -17175,7 +18036,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     fn(x);
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.globalCompositeOperation = "source-in";
-    x.fillStyle = P.kindei;
+    x.fillStyle = color;
     x.fillRect(0, 0, rimC.width, rimC.height);
     x.globalCompositeOperation = "source-over";
     const d = 0.6;
@@ -17195,6 +18056,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     } else if (boss.bossId === "B4") {
       drawB4(ctx3, e, g2);
       return true;
+    } else if (boss.bossId === "B5") {
+      drawB5(ctx3, e, g2);
+      return true;
+    } else if (boss.bossId === "B6") {
+      drawB6(ctx3, e, g2);
+      return true;
     } else if (e.kind === "E1") fn = drawE1;
     else if (e.kind === "E2") fn = drawE2;
     else if (e.kind === "E3") fn = drawE3;
@@ -17202,11 +18069,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     else if (e.kind === "E5") fn = drawE5;
     else if (e.kind === "E6") fn = drawE6;
     else if (e.kind === "E7") fn = drawE7;
+    else if (e.kind === "E8") fn = drawE8;
+    else if (e.kind === "E9") fn = drawE9;
     if (!fn) return false;
     ctx3.save();
     if (e.flash > 0) ctx3.globalAlpha = 0.55;
-    if (styleOf(g2.room.def.area).dark && !boss.bossId) withRim(ctx3, e.cx, e.cy, (c) => fn(c, e));
-    else fn(ctx3, e);
+    const rim = rimOf(g2.room.def.area);
+    if (rim && !boss.bossId && e.kind !== "E8") withRim(ctx3, e.cx, e.cy, (c) => fn(c, e, g2), rim);
+    else fn(ctx3, e, g2);
     ctx3.restore();
     return true;
   }
@@ -17249,7 +18119,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   }
   var akane = (c) => c === P.shu ? mix(P.suou, P.shu, 0.35) : c;
   function inkStroke(ctx3, w = LN) {
-    ctx3.strokeStyle = DARK ? rgba(LINE, 0.6) : LINE;
+    ctx3.strokeStyle = DARK ? rgba(LINE, decoArea === "A5" ? 0.42 : 0.6) : LINE;
     ctx3.lineWidth = w;
     ctx3.stroke();
   }
@@ -17450,6 +18320,33 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         break;
       }
       case "window": {
+        if (decoArea === "A6") {
+          const cx = x + w / 2, sh = Math.min(w * 0.55, h * 0.35);
+          const path = () => {
+            ctx3.beginPath();
+            ctx3.moveTo(x, y + h);
+            ctx3.lineTo(x, y + sh);
+            ctx3.bezierCurveTo(x, y + sh * 0.4, cx - w * 0.22, y + sh * 0.5, cx - w * 0.12, y + sh * 0.2);
+            ctx3.quadraticCurveTo(cx, y - 1, cx + w * 0.12, y + sh * 0.2);
+            ctx3.bezierCurveTo(cx + w * 0.22, y + sh * 0.5, x + w, y + sh * 0.4, x + w, y + sh);
+            ctx3.lineTo(x + w, y + h);
+            ctx3.closePath();
+          };
+          path();
+          ctx3.fillStyle = soft(P.byakugun, 0.45);
+          ctx3.fill();
+          ctx3.lineWidth = 2.4;
+          ctx3.strokeStyle = WOOD2;
+          ctx3.stroke();
+          inkStroke(ctx3, 0.6);
+          ctx3.strokeStyle = rgba(LINE, 0.4);
+          ctx3.lineWidth = 0.5;
+          ctx3.beginPath();
+          ctx3.moveTo(x + 2, y + h * 0.62);
+          ctx3.lineTo(x + w - 2, y + h * 0.62);
+          ctx3.stroke();
+          break;
+        }
         ctx3.beginPath();
         ctx3.rect(x, y, w, h);
         ctx3.fillStyle = rgba(band(P.gofun), interior ? 0.35 : 0.55);
@@ -17539,16 +18436,16 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         ctx3.fill();
         inkStroke(ctx3, 0.6);
         for (let k = 6; k < w - 4; k += 10) {
-          const sw = Math.sin(time2 * 2 + k) * 1.2;
+          const sw2 = Math.sin(time2 * 2 + k) * 1.2;
           ctx3.strokeStyle = LINE;
           ctx3.lineWidth = 0.5;
           ctx3.beginPath();
           ctx3.moveTo(x + k, y + 3.5);
-          ctx3.lineTo(x + k + sw, y + 10);
+          ctx3.lineTo(x + k + sw2, y + 10);
           ctx3.stroke();
           ctx3.beginPath();
-          ctx3.arc(x + k + sw, y + 12, 2.2, 0, Math.PI * 2);
-          ctx3.rect(x + k + sw - 0.7, y + 14, 1.4, 5);
+          ctx3.arc(x + k + sw2, y + 12, 2.2, 0, Math.PI * 2);
+          ctx3.rect(x + k + sw2 - 0.7, y + 14, 1.4, 5);
           ctx3.fillStyle = band(mix(P.kindei, BG, 0.2));
           ctx3.fill();
           inkStroke(ctx3, 0.5);
@@ -17558,21 +18455,21 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       case "roots": {
         ctx3.fillStyle = soft(P.hiwada, 0.15);
         for (let k = 0; k < w; k += 7) {
-          const L = h * (0.6 + k * 13 % 5 / 12), sw = Math.sin(time2 * 0.8 + k) * 1.2;
-          brush(ctx3, [[x + k, y], [x + k + 3, y + L * 0.4], [x + k - 1 + sw, y + L * 0.75], [x + k + 1 + sw, y + L]], harai(2));
+          const L = h * (0.6 + k * 13 % 5 / 12), sw2 = Math.sin(time2 * 0.8 + k) * 1.2;
+          brush(ctx3, [[x + k, y], [x + k + 3, y + L * 0.4], [x + k - 1 + sw2, y + L * 0.75], [x + k + 1 + sw2, y + L]], harai(2));
         }
         break;
       }
       case "banner": {
         const c = soft(akane(nearest(d.c, P.suou)), 0.25);
-        const sw = (k) => Math.sin(time2 * 2 + k * 0.1) * 1.2;
+        const sw2 = (k) => Math.sin(time2 * 2 + k * 0.1) * 1.2;
         ctx3.beginPath();
         ctx3.moveTo(x, y);
         ctx3.lineTo(x + w, y);
-        for (let k = 0; k <= h - 3; k += 6) ctx3.lineTo(x + w + sw(k), y + k);
-        ctx3.lineTo(x + w + sw(h), y + h - 2);
-        ctx3.quadraticCurveTo(x + w / 2 + sw(h), y + h + 1.5, x + sw(h), y + h - 2);
-        for (let k = h - 3; k >= 0; k -= 6) ctx3.lineTo(x + sw(k), y + k);
+        for (let k = 0; k <= h - 3; k += 6) ctx3.lineTo(x + w + sw2(k), y + k);
+        ctx3.lineTo(x + w + sw2(h), y + h - 2);
+        ctx3.quadraticCurveTo(x + w / 2 + sw2(h), y + h + 1.5, x + sw2(h), y + h - 2);
+        for (let k = h - 3; k >= 0; k -= 6) ctx3.lineTo(x + sw2(k), y + k);
         ctx3.closePath();
         ctx3.fillStyle = c;
         ctx3.fill();
@@ -17650,13 +18547,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         ctx3.quadraticCurveTo(x + w / 2, y + 3, x + w + 2, y);
         ctx3.stroke();
         for (let k = 0; k * 10 < w; k++) {
-          const len = h * (0.6 + (k * 7 + d.y) % 4 / 10), sw = Math.sin(time2 + k) * 0.8, cx0 = x + k * 10, sag = Math.sin((k * 10 + 4) / w * Math.PI) * 3 * 0.5;
+          const len = h * (0.6 + (k * 7 + d.y) % 4 / 10), sw2 = Math.sin(time2 + k) * 0.8, cx0 = x + k * 10, sag = Math.sin((k * 10 + 4) / w * Math.PI) * 3 * 0.5;
           ctx3.beginPath();
           ctx3.moveTo(cx0, y + sag);
           ctx3.lineTo(cx0 + 7, y + sag);
-          ctx3.lineTo(cx0 + 7 + sw, y + sag + len);
-          ctx3.lineTo(cx0 + 3.5 + sw, y + sag + len - 1.5);
-          ctx3.lineTo(cx0 + sw, y + sag + len);
+          ctx3.lineTo(cx0 + 7 + sw2, y + sag + len);
+          ctx3.lineTo(cx0 + 3.5 + sw2, y + sag + len - 1.5);
+          ctx3.lineTo(cx0 + sw2, y + sag + len);
           ctx3.closePath();
           ctx3.fillStyle = pal[(k + Math.round(d.x)) % pal.length];
           ctx3.fill();
@@ -17676,14 +18573,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         break;
       }
       case "rope": {
-        const sw = Math.sin(time2 * 1.5) * 1.5;
+        const sw2 = Math.sin(time2 * 1.5) * 1.5;
         ctx3.fillStyle = soft(P.odo, 0.3);
-        brush(ctx3, [[x + 8, y], [x + 8 + sw * 0.5, y + h * 0.5], [x + 8 + sw, y + h]], () => 2.2);
+        brush(ctx3, [[x + 8, y], [x + 8 + sw2 * 0.5, y + h * 0.5], [x + 8 + sw2, y + h]], () => 2.2);
         ctx3.strokeStyle = LINE;
         ctx3.lineWidth = 0.4;
         ctx3.beginPath();
         for (let k = 2; k < h; k += 3) {
-          const ox = sw * k / h;
+          const ox = sw2 * k / h;
           ctx3.moveTo(x + 7 + ox, y + k);
           ctx3.lineTo(x + 9 + ox, y + k + 1.8);
         }
@@ -17857,6 +18754,125 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
             ctx3.stroke();
             xx += bw + 1;
           }
+        }
+        break;
+      }
+      case "abacus": {
+        ctx3.beginPath();
+        ctx3.rect(x + 1, y + 1, w - 2, h - 2);
+        ctx3.fillStyle = soft(P.hiwada, 0.5);
+        ctx3.fill();
+        ctx3.lineWidth = 2.2;
+        ctx3.strokeStyle = WOOD2;
+        ctx3.stroke();
+        inkStroke(ctx3, 0.6);
+        const bead = soft(P.odo, 0.3), barY = y + h * 0.32;
+        ctx3.beginPath();
+        ctx3.moveTo(x + 2, barY);
+        ctx3.lineTo(x + w - 2, barY);
+        ctx3.strokeStyle = WOOD2;
+        ctx3.lineWidth = 1.4;
+        ctx3.stroke();
+        for (let xx = x + 5; xx < x + w - 4; xx += 5) {
+          ctx3.strokeStyle = rgba(LINE, DARK ? 0.4 : 0.6);
+          ctx3.lineWidth = 0.4;
+          ctx3.beginPath();
+          ctx3.moveTo(xx, y + 2);
+          ctx3.lineTo(xx, y + h - 2);
+          ctx3.stroke();
+          const n = xx * 7 % 4;
+          ctx3.fillStyle = bead;
+          ctx3.beginPath();
+          ctx3.ellipse(xx, barY - 3.2 + xx * 3 % 2 * 1.2, 2, 1.1, 0, 0, Math.PI * 2);
+          ctx3.fill();
+          for (let k = 0; k < 4; k++) {
+            ctx3.beginPath();
+            ctx3.ellipse(xx, barY + 3.2 + k * 2.4 + (k >= n ? 2 : 0), 2, 1.1, 0, 0, Math.PI * 2);
+            ctx3.fill();
+          }
+        }
+        break;
+      }
+      case "globe": {
+        const cx = x, cy = y, rr = (d.w ?? 3) * T;
+        ctx3.strokeStyle = DARK ? rgba(LINE, 0.55) : LINE;
+        ctx3.lineWidth = 0.9;
+        ctx3.beginPath();
+        ctx3.arc(cx, cy, rr, 0, Math.PI * 2);
+        ctx3.stroke();
+        ctx3.lineWidth = 0.6;
+        ctx3.beginPath();
+        ctx3.ellipse(cx, cy, rr, rr * Math.abs(Math.cos(time2 * 0.35)) + 1.5, 0.3, 0, Math.PI * 2);
+        ctx3.stroke();
+        ctx3.beginPath();
+        ctx3.ellipse(cx, cy, rr * Math.abs(Math.sin(time2 * 0.25)) + 1.5, rr, 0, 0, Math.PI * 2);
+        ctx3.stroke();
+        ctx3.beginPath();
+        ctx3.ellipse(cx, cy, rr, rr * 0.28, -0.4, 0, Math.PI * 2);
+        ctx3.stroke();
+        ctx3.beginPath();
+        ctx3.arc(cx, cy, 2.2, 0, Math.PI * 2);
+        ctx3.fillStyle = soft(P.kindei, 0.2);
+        ctx3.fill();
+        inkStroke(ctx3, 0.5);
+        ctx3.beginPath();
+        ctx3.moveTo(cx - rr * 0.5, cy + rr + 8);
+        ctx3.lineTo(cx, cy + rr);
+        ctx3.lineTo(cx + rr * 0.5, cy + rr + 8);
+        ctx3.strokeStyle = DARK ? rgba(LINE, 0.55) : LINE;
+        ctx3.lineWidth = 0.8;
+        ctx3.stroke();
+        break;
+      }
+      case "plumb": {
+        const sw2 = Math.sin(time2 * 1.2) * 4;
+        ctx3.strokeStyle = rgba(LINE, DARK ? 0.5 : 0.8);
+        ctx3.lineWidth = 0.5;
+        ctx3.beginPath();
+        ctx3.moveTo(x + 8, y);
+        ctx3.lineTo(x + 8 + sw2, y + h);
+        ctx3.stroke();
+        ctx3.beginPath();
+        ctx3.moveTo(x + 8 + sw2, y + h);
+        ctx3.bezierCurveTo(x + 12.5 + sw2, y + h + 2, x + 11 + sw2, y + h + 8, x + 8 + sw2, y + h + 9);
+        ctx3.bezierCurveTo(x + 5 + sw2, y + h + 8, x + 3.5 + sw2, y + h + 2, x + 8 + sw2, y + h);
+        ctx3.fillStyle = soft(P.nibi, 0.3);
+        ctx3.fill();
+        inkStroke(ctx3, 0.6);
+        break;
+      }
+      case "bell": {
+        ctx3.strokeStyle = DARK ? rgba(LINE, 0.6) : LINE;
+        ctx3.lineWidth = 1;
+        ctx3.beginPath();
+        ctx3.moveTo(x + w / 2, y - T);
+        ctx3.lineTo(x + w / 2, y);
+        ctx3.stroke();
+        ctx3.beginPath();
+        ctx3.moveTo(x + w * 0.3, y + 1);
+        ctx3.quadraticCurveTo(x + w * 0.5, y - 2, x + w * 0.7, y + 1);
+        ctx3.quadraticCurveTo(x + w * 0.82, y + h * 0.5, x + w * 0.92, y + h);
+        ctx3.lineTo(x + w * 0.08, y + h);
+        ctx3.quadraticCurveTo(x + w * 0.18, y + h * 0.5, x + w * 0.3, y + 1);
+        ctx3.closePath();
+        ctx3.fillStyle = soft(P.rokusho, 0.3);
+        ctx3.fill();
+        inkStroke(ctx3, 0.8);
+        ctx3.strokeStyle = rgba(LINE, DARK ? 0.4 : 0.55);
+        ctx3.lineWidth = 0.5;
+        ctx3.beginPath();
+        ctx3.moveTo(x + w * 0.16, y + h * 0.62);
+        ctx3.lineTo(x + w * 0.84, y + h * 0.62);
+        ctx3.moveTo(x + w * 0.5, y + 2);
+        ctx3.lineTo(x + w * 0.5, y + h - 1);
+        ctx3.moveTo(x + w * 0.12, y + h * 0.86);
+        ctx3.lineTo(x + w * 0.88, y + h * 0.86);
+        ctx3.stroke();
+        ctx3.fillStyle = rgba(LINE, DARK ? 0.4 : 0.5);
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
+          ctx3.beginPath();
+          ctx3.arc(x + w * (0.33 + j * 0.3), y + h * (0.18 + i * 0.12), 0.8, 0, Math.PI * 2);
+          ctx3.fill();
         }
         break;
       }
@@ -18202,6 +19218,19 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     ctx3.beginPath();
     ctx3.arc(0, 0, 9.5, 0, Math.PI * 2);
     ctx3.stroke();
+    if (decoArea === "A6") {
+      ctx3.globalAlpha = 0.85;
+      ctx3.fillStyle = P.gofun;
+      ctx3.beginPath();
+      ctx3.arc(0, 0, 8.6, 0, Math.PI * 2);
+      ctx3.fill();
+      ctx3.globalAlpha = 1;
+      ctx3.strokeStyle = P.sumi;
+      ctx3.lineWidth = 1;
+      ctx3.beginPath();
+      ctx3.arc(0, 0, 10.2, 0, Math.PI * 2);
+      ctx3.stroke();
+    }
     ctx3.lineWidth = 0.5;
     ctx3.beginPath();
     for (let i = 0; i < 16; i++) {
@@ -18422,9 +19451,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     ctx3.lineTo(x, y + 16);
     ctx3.lineWidth = 1.2;
     ctx3.stroke();
-    const sw = Math.sin(time2 * 1.3 + e.x) * 0.4;
+    const sw2 = Math.sin(time2 * 1.3 + e.x) * 0.4;
     ctx3.translate(x, y + 2);
-    ctx3.rotate(sw * 0.05);
+    ctx3.rotate(sw2 * 0.05);
     ctx3.beginPath();
     ctx3.rect(-3.8, 0, 7.6, 12.5);
     ctx3.fillStyle = P.kinu;
@@ -18458,7 +19487,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     for (let k = 0; k < 3; k++) {
       ctx3.beginPath();
       ctx3.moveTo(-3 + k * 2.6, 12.5);
-      ctx3.quadraticCurveTo(-3.4 + k * 2.6 + sw, 14, -3.8 + k * 2.6 + sw * 2, 15 + k % 2);
+      ctx3.quadraticCurveTo(-3.4 + k * 2.6 + sw2, 14, -3.8 + k * 2.6 + sw2 * 2, 15 + k % 2);
       ctx3.stroke();
     }
     ctx3.restore();
@@ -18537,7 +19566,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     ctx3.fillStyle = P.kindei;
     ctx3.fill();
     ctx3.strokeStyle = P.sumi;
-    ctx3.lineWidth = 0.4;
+    ctx3.lineWidth = decoArea === "A6" ? 1 : 0.4;
     ctx3.stroke();
     ctx3.strokeStyle = rgba(P.hiwada, 0.8);
     ctx3.lineWidth = 0.3;
@@ -18549,12 +19578,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
 
   // src/art/hud.ts
   var cache = /* @__PURE__ */ new Map();
-  function cached(key, w, h, s, draw) {
+  function cached(key, w, h, s, draw2) {
     const k = key + ":" + w + "x" + h + "@" + s;
     let b = cache.get(k);
     if (!b) {
       b = bake(w, h, s);
-      draw(b.x);
+      draw2(b.x);
       cache.set(k, b);
       if (cache.size > 80) cache.delete(cache.keys().next().value);
     }
@@ -18677,6 +19706,29 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         ctx3.lineTo(cx + Math.max(0, k - 12), ly + 2 + Math.min(k, 12));
       }
       ctx3.stroke();
+    }
+    const dyeF = g2.dyeFieldActive() && !st.has("A07"), windF = g2.windFieldActive() && !st.has("A08");
+    if (dyeF || windF) {
+      const fx = lx - 15 - (g2.canDye() && windF ? 16 : 0);
+      ctx3.save();
+      ctx3.setLineDash([2, 1.5]);
+      ctx3.strokeStyle = P.kindei;
+      ctx3.lineWidth = 0.75;
+      if (dyeF) ctx3.strokeRect(lx - 17, ly + 0.5, 16, 16);
+      if (windF) {
+        ctx3.setLineDash([]);
+        ctx3.fillStyle = P.gofun;
+        ctx3.fillRect(fx, ly + 2, 12, 12);
+        ctx3.strokeStyle = P.sumi;
+        ctx3.lineWidth = 1;
+        ctx3.strokeRect(fx + 0.5, ly + 2.5, 11, 11);
+        textM(ctx3, "\u98A8", fx + 6, ly + 11.5, P.gunjo, "center", 9);
+        ctx3.setLineDash([2, 1.5]);
+        ctx3.strokeStyle = P.kindei;
+        ctx3.lineWidth = 0.75;
+        ctx3.strokeRect(fx - 2, ly + 0.5, 16, 16);
+      }
+      ctx3.restore();
     }
     if (g2.boss && g2.bossActive && !g2.boss.dead) {
       const b = g2.boss, bw = 200, bx = VIEW_W / 2 - bw / 2, by = VIEW_H - 17;
@@ -18866,6 +19918,205 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     ctx3.restore();
   }
 
+  // src/art/gimmick.ts
+  var cache2 = /* @__PURE__ */ new Map();
+  var RAD = 1;
+  function outlinePath(x, m, inset) {
+    const a = inset, b = TILE - inset, U = !!(m & 1), Rt = !!(m & 2), D = !!(m & 4), L = !!(m & 8);
+    const tl = U && L ? RAD : 0, tr = U && Rt ? RAD : 0, br = D && Rt ? RAD : 0, bl = D && L ? RAD : 0;
+    const x0 = L ? a : 0, x1 = Rt ? b : TILE, y0 = U ? a : 0, y1 = D ? b : TILE;
+    x.beginPath();
+    x.moveTo(x0, y0 + tl);
+    if (tl) x.arcTo(x0, y0, x0 + tl, y0, tl);
+    x.lineTo(x1 - tr, y0);
+    if (tr) x.arcTo(x1, y0, x1, y0 + tr, tr);
+    x.lineTo(x1, y1 - br);
+    if (br) x.arcTo(x1, y1, x1 - br, y1, br);
+    x.lineTo(x0 + bl, y1);
+    if (bl) x.arcTo(x0, y1, x0, y1 - bl, bl);
+    x.closePath();
+  }
+  function edgeStroke(x, m, inset) {
+    const a = inset, b = TILE - inset, U = !!(m & 1), Rt = !!(m & 2), D = !!(m & 4), L = !!(m & 8);
+    const tl = U && L ? RAD : 0, tr = U && Rt ? RAD : 0, br = D && Rt ? RAD : 0, bl = D && L ? RAD : 0;
+    x.beginPath();
+    if (U) {
+      x.moveTo(L ? a + tl : 0, a);
+      x.lineTo(Rt ? b - tr : TILE, a);
+      if (tr) x.arcTo(b, a, b, a + tr, tr);
+    }
+    if (Rt) {
+      x.moveTo(b, U ? a + tr : 0);
+      x.lineTo(b, D ? b - br : TILE);
+      if (br) x.arcTo(b, b, b - br, b, br);
+    }
+    if (D) {
+      x.moveTo(Rt ? b - br : TILE, b);
+      x.lineTo(L ? a + bl : 0, b);
+      if (bl) x.arcTo(a, b, a, b - bl, bl);
+    }
+    if (L) {
+      x.moveTo(a, D ? b - bl : TILE);
+      x.lineTo(a, U ? a + tl : 0);
+      if (tl) x.arcTo(a, a, a + tl, a, tl);
+    }
+    x.stroke();
+  }
+  function lattice(x, color) {
+    x.strokeStyle = color;
+    x.lineWidth = 0.5;
+    x.lineCap = "butt";
+    x.beginPath();
+    for (let k = -TILE; k <= TILE * 2; k += 4) {
+      x.moveTo(k, 0);
+      x.lineTo(k + TILE, TILE);
+      x.moveTo(k, TILE);
+      x.lineTo(k + TILE, 0);
+    }
+    x.stroke();
+    x.lineCap = "round";
+  }
+  function sprite(c, kind, m, s) {
+    const key = c + kind + m + ":" + s;
+    const hit = cache2.get(key);
+    if (hit) return hit;
+    const b = bake(TILE, TILE, s), x = b.x;
+    const col2 = c === "r" ? P.shuBlock : P.aiBlock, kin = c === "r" ? P.kindei : P.gindei;
+    if (kind === "ghost") {
+      outlinePath(x, m, 0.4);
+      x.fillStyle = rgba(col2, 0.18);
+      x.fill();
+      x.setLineDash([2, 2]);
+      x.lineDashOffset = 0;
+      x.strokeStyle = kin;
+      x.lineWidth = 0.75;
+      edgeStroke(x, m, 0.5);
+      x.setLineDash([]);
+    } else if (kind === "lat") {
+      outlinePath(x, m, 1);
+      x.save();
+      x.clip();
+      lattice(x, kin);
+      x.restore();
+    } else {
+      outlinePath(x, m, 0);
+      x.fillStyle = col2;
+      x.fill();
+      if (kind === "solid") {
+        outlinePath(x, m, 1);
+        x.save();
+        x.clip();
+        lattice(x, kin);
+        x.restore();
+      }
+      x.strokeStyle = P.sumi;
+      x.lineWidth = 1;
+      edgeStroke(x, m, 0.5);
+    }
+    cache2.set(key, b);
+    return b;
+  }
+  var sw = { room: null, color: "", t0: -1 };
+  var SWITCH = 0.15;
+  function drawDyeBlocks(ctx3, r, s, time2, cx, cy) {
+    if (sw.room !== r) {
+      sw.room = r;
+      sw.color = r.color;
+      sw.t0 = -1;
+    } else if (sw.color !== r.color) {
+      sw.color = r.color;
+      sw.t0 = time2;
+    }
+    const k = sw.t0 >= 0 ? (time2 - sw.t0) / SWITCH : 1;
+    const tx0 = Math.max(0, Math.floor(cx / TILE)), tx1 = Math.min(r.tw - 1, Math.floor((cx + VIEW_W) / TILE));
+    const ty0 = Math.max(0, Math.floor(cy / TILE)), ty1 = Math.min(r.th - 1, Math.floor((cy + VIEW_H) / TILE));
+    const T = (x, y) => x < 0 || y < 0 || x >= r.tw || y >= r.th ? "" : r.tiles[y][x];
+    for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
+      const c = r.tiles[ty][tx];
+      if (c !== "r" && c !== "b") continue;
+      const m = (T(tx, ty - 1) !== c ? 1 : 0) | (T(tx + 1, ty) !== c ? 2 : 0) | (T(tx, ty + 1) !== c ? 4 : 0) | (T(tx - 1, ty) !== c ? 8 : 0);
+      const X = tx * TILE, Y = ty * TILE, solid = r.color === c;
+      if (!solid) {
+        draw(ctx3, sprite(c, "ghost", m, s), X, Y);
+        continue;
+      }
+      if (k >= 1) {
+        draw(ctx3, sprite(c, "solid", m, s), X, Y);
+        continue;
+      }
+      draw(ctx3, sprite(c, "base", m, s), X, Y);
+      const front = k * 1.15 * (VIEW_W + VIEW_H) + cx + cy - (X + Y);
+      if (front <= 0) continue;
+      if (front >= 2 * TILE) {
+        draw(ctx3, sprite(c, "lat", m, s), X, Y);
+        continue;
+      }
+      ctx3.save();
+      ctx3.beginPath();
+      ctx3.moveTo(X, Y);
+      ctx3.lineTo(X + front, Y);
+      ctx3.lineTo(X, Y + front);
+      ctx3.closePath();
+      ctx3.clip();
+      draw(ctx3, sprite(c, "lat", m, s), X, Y);
+      ctx3.restore();
+    }
+  }
+  function draw(ctx3, b, X, Y) {
+    ctx3.drawImage(b.c, X, Y, TILE, TILE);
+  }
+  function drawUpdrafts(ctx3, r, area, time2, cx, cy) {
+    const tx0 = Math.max(0, Math.floor(cx / TILE)), tx1 = Math.min(r.tw - 1, Math.floor((cx + VIEW_W) / TILE));
+    const ty0 = Math.max(0, Math.floor(cy / TILE)), ty1 = Math.min(r.th - 1, Math.floor((cy + VIEW_H) / TILE) + 1);
+    const gold = area === "A6";
+    const segs = [];
+    for (let tx = tx0; tx <= tx1; tx++) {
+      let ty = ty0;
+      while (ty <= ty1) {
+        if (r.tiles[ty][tx] !== "w") {
+          ty++;
+          continue;
+        }
+        let a = ty;
+        while (a > 0 && r.tiles[a - 1][tx] === "w") a--;
+        let b = ty;
+        while (b < r.th - 1 && r.tiles[b + 1][tx] === "w") b++;
+        const top = a * TILE, bot = (b + 1) * TILE;
+        for (let i = 0; i < 2; i++) {
+          const h = tx * 7919 + i * 104729 >>> 0, hx = h % 97 / 97, sp = 34 + h % 23;
+          const xx = tx * TILE + 3 + hx * 9 + i * 3;
+          for (let y = bot - (time2 * sp + h % 211) % 40; y > top - 24; y -= 40) {
+            const len = 10 + (h >> 3) % 15, y0 = Math.max(top, y - len), y1 = Math.min(bot, y);
+            if (y1 - y0 > 2 && y1 > cy && y0 < cy + VIEW_H) segs.push(xx + Math.sin(time2 * 1.3 + y * 0.05 + i) * 0.8, y0, y1);
+          }
+        }
+        ty = b + 1;
+      }
+    }
+    if (!segs.length) return;
+    ctx3.save();
+    const col2 = P.gofun;
+    for (const [k0, k1, w, a] of [[0, 0.35, 0.9, 0.22], [0.35, 1, 2, 0.35]]) {
+      ctx3.fillStyle = rgba(col2, gold ? a * 1.7 : a);
+      ctx3.beginPath();
+      for (let i = 0; i < segs.length; i += 3) {
+        const x = segs[i], y0 = segs[i + 1], y1 = segs[i + 2], L = y1 - y0;
+        ctx3.rect(x - w / 2, y0 + L * k0, w, L * (k1 - k0));
+      }
+      ctx3.fill();
+    }
+    if (gold) {
+      ctx3.fillStyle = rgba(P.hiwada, 0.45);
+      ctx3.beginPath();
+      for (let i = 0; i < segs.length; i += 3) {
+        const x = segs[i], y0 = segs[i + 1], y1 = segs[i + 2];
+        ctx3.rect(x + 1, y0 + (y1 - y0) * 0.3, 0.5, (y1 - y0) * 0.7);
+      }
+      ctx3.fill();
+    }
+    ctx3.restore();
+  }
+
   // src/art/index.ts
   var perf = { frames: 0, sum: 0, max: 0, maxNoBake: 0, baked: false, bakeMs: [], reset() {
     this.frames = 0;
@@ -18883,7 +20134,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   var roomArt = null;
   var bgArt = null;
   var decoSplit = null;
-  var ART_DECO = /* @__PURE__ */ new Set(["beam", "post", "flag", "tree", "lantern", "roof", "window", "barrel", "cart", "keys", "roots", "banner", "crate", "arch", "cloth", "chain", "rope", "pipe", "waterfall", "furnace", "gear", "shelf"]);
+  var ART_DECO = /* @__PURE__ */ new Set(["beam", "post", "flag", "tree", "lantern", "roof", "window", "barrel", "cart", "keys", "roots", "banner", "crate", "arch", "cloth", "chain", "rope", "pipe", "waterfall", "furnace", "gear", "shelf", "abacus", "globe", "plumb", "bell"]);
   function drawWorldArt(ctx3, g2, time2) {
     const r = g2.room, area = AREAS[r.def.area], s = scaleOf(ctx3);
     const sx = g2.shakeT > 0 ? (Math.random() - 0.5) * 4 : 0, sy = g2.shakeT > 0 ? (Math.random() - 0.5) * 4 : 0;
@@ -18921,6 +20172,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     if (decoSplit.old.length) drawDecos(ctx3, decoSplit.old, false, area, time2);
     ctx3.drawImage(ra.terrain.c, cx * s, cy * s, VIEW_W * s, VIEW_H * s, cx, cy, VIEW_W, VIEW_H);
     drawWater(ctx3, ra, time2, cx, cx + VIEW_W, cy, cy + VIEW_H);
+    if (ra.hasDye) drawDyeBlocks(ctx3, r, s, time2, cx, cy);
+    if (ra.hasWind) drawUpdrafts(ctx3, r, r.def.area, time2, cx, cy);
     if (r.override.size) {
       const doorCells = /* @__PURE__ */ new Set();
       for (const e of g2.ents) if (e.kind === "door" && !e.open) for (let i = 0; i < e.h / TILE; i++) doorCells.add((Math.floor(e.y / TILE) + i) * r.tw + Math.floor(e.x / TILE));
@@ -18932,9 +20185,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         drawFenceCell(ctx3, r.def.area, X, Y, r.override.has(k - r.tw) && !doorCells.has(k - r.tw), r.override.has(k + r.tw) && !doorCells.has(k + r.tw), time2);
       }
     }
-    const dark = styleOf(r.def.area).dark;
+    const rim = rimOf(r.def.area);
     const sig = (cx0, cy0, fn) => {
-      if (dark) withRim(ctx3, cx0, cy0, fn);
+      if (rim) withRim(ctx3, cx0, cy0, fn, rim);
       else fn(ctx3);
     };
     for (const e of g2.ents) {
@@ -19171,21 +20424,24 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     let warm2 = function() {
       if (typeof window === "undefined") return;
       const s = Math.max(1, Math.min(4, Math.floor(Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H))));
-      for (const id of WARM_ROOMS) {
-        const def = ROOMS[id];
-        if (!def) continue;
-        const rt = new RoomRT(def, /* @__PURE__ */ new Set());
-        bakeRoom(rt, s, "warm");
-        bakeBg(rt, s, "warm");
-      }
-      roomArt = null;
-      bgArt = null;
-      bakeParts.length = 0;
+      const step = (i) => {
+        const def = ROOMS[WARM_ROOMS[i]];
+        if (def) {
+          const rt = new RoomRT(def, /* @__PURE__ */ new Set());
+          bakeRoom(rt, s, "warm");
+          bakeBg(rt, s, "warm");
+        }
+        roomArt = null;
+        bgArt = null;
+        bakeParts.length = 0;
+        if (i + 1 < WARM_ROOMS.length) setTimeout(() => step(i + 1), 0);
+      };
+      step(0);
     };
     warm = warm2;
   }
   var warm;
-  var WARM_ROOMS = ["A1_02", "A2_02", "A3_02", "A4_02"];
+  var WARM_ROOMS = ["A1_02", "A2_02", "A3_02", "A4_02", "A5_02", "A6_02"];
   if (typeof window !== "undefined") setTimeout(warm, 50);
   function bench(n = 10) {
     const g2 = window.__mv.game, s = 2, out = {};

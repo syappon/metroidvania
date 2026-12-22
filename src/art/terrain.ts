@@ -238,6 +238,7 @@ export interface RoomArt {
   room: RoomRT; key: string; s: number; terrain: Baked;
   water: { x: number; y: number; w: number; h: number; surf: boolean }[];
   bakeMs: number;
+  hasDye: boolean; hasWind: boolean;
 }
 const SOLID = '#hxI';
 const isSolidC = (c: string) => SOLID.includes(c);
@@ -588,7 +589,8 @@ export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
   }
   bakeParts[bakeParts.length - 1].rest = +(performance.now() - tE).toFixed(1);
   if (bakeParts.length > 40) bakeParts.shift();
-  return { room: r, key, s, terrain: tb, water, bakeMs: performance.now() - t0 };
+  const flat = r.tiles.map((row) => row.join('')).join('');
+  return { room: r, key, s, terrain: tb, water, bakeMs: performance.now() - t0, hasDye: /[rb]/.test(flat), hasWind: flat.includes('w') };
 }
 
 /** 固体と空気の境界の辺を連結して輪郭線にし、肥痩のある塗りで描く */

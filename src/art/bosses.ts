@@ -1,8 +1,9 @@
-// A2〜A4 のボス（§7.2）: B2 澱ナマズ / B3 杼の番人 / B4 繭母。予兆は丹の隈か金泥の破線（§2.3）
+// A2〜A6 のボス（§7.2）: B2 澱ナマズ / B3 杼の番人 / B4 繭母 / B5 二色の仕立て人 / B6 風切り凧。予兆は丹の隈か金泥の破線（§2.3）
 import { TILE } from '../constants';
 import type { Game } from '../game';
 import { P, brush, harai, mix, rgba } from './core';
 import { eye, withRim } from './foes';
+import { giboshi } from './terrain';
 
 type B = { b: { x: number; y: number; w: number; h: number }; st: string; stT: number; t: number; phase: number; facing: number; flash: number; introT: number };
 
@@ -239,4 +240,184 @@ function cocoon(ctx: CanvasRenderingContext2D, e: B, x: number, y: number, w: nu
   }
   ctx.restore();
   void harai;
+}
+
+// ================================================================ B5 二色の仕立て人: 重ね衣の色が朱/藍で反転する仕立て人、手に金の大鋏
+//   被ダメージ可能（体色 ≠ 部屋の色）の時だけ截金の縁が光る。十字斬りの予告は金泥の X 破線、反物の予告は金泥の破線
+type B5T = B & { color: 'r' | 'b'; colorT: number; switchPeriod: number; xc: { x: number; y: number }; clothY: number };
+function tailorBody(ctx: CanvasRenderingContext2D, e: B5T, x: number, y: number, w: number, h: number, outer: string, inner: string, kin: string, snip: number) {
+  const cx = x + w / 2, base = y + h, f = e.facing || 1, t = e.t;
+  ctx.save(); ctx.translate(cx, base); ctx.scale(f, 1); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const sway = Math.sin(t * 2) * 0.6;
+  // 重ね衣（外: 体色、内: 反対の色が裾と袖口に 2 枚覗く）
+  const robe = (k: number) => { // k: 0 外 / 1,2 内（少し大きく裾が覗く）
+    const g = k * 1.6;
+    ctx.beginPath();
+    ctx.moveTo(-4.5, -h + 13);
+    ctx.quadraticCurveTo(-9.5 - g * 0.3, -h + 18, -10.5 - g + sway, -4);
+    ctx.quadraticCurveTo(-12.5 - g + sway, 0, -11 - g, 0);
+    ctx.lineTo(11 + g, 0);
+    ctx.quadraticCurveTo(12.5 + g + sway, -1, 10.5 + g + sway, -4);
+    ctx.quadraticCurveTo(9.5 + g * 0.3, -h + 18, 4.5, -h + 13);
+    ctx.closePath();
+  };
+  ctx.fillStyle = mix(inner, P.sumi, 0.18); robe(2); ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = inner; robe(1); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = outer; robe(0); ctx.fill(); ctx.lineWidth = 1.5; ctx.stroke();
+  // 外衣の文様: 截金の細い縫い目（裾と襟の線、矩形の格子にしない）
+  ctx.strokeStyle = kin; ctx.lineWidth = 0.5;
+  ctx.beginPath(); ctx.moveTo(-9.6, -3.2); ctx.quadraticCurveTo(0, -5.6, 9.6, -3.2); ctx.moveTo(-3.8, -h + 14); ctx.quadraticCurveTo(0, -h + 21, 3.8, -h + 14); ctx.moveTo(0, -h + 20); ctx.lineTo(0.6, -5); ctx.stroke();
+  // 帯（金茶）
+  ctx.fillStyle = P.odo; ctx.fillRect(-7.2, -h + 22, 14.4, 3); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.strokeRect(-7.2, -h + 22, 14.4, 3);
+  // 後ろの袖（反対の色の裏地が見える）
+  ctx.beginPath(); ctx.moveTo(-6, -h + 15); ctx.quadraticCurveTo(-14, -h + 18, -13.5, -h + 27); ctx.lineTo(-8, -h + 27); ctx.quadraticCurveTo(-8, -h + 20, -5, -h + 18); ctx.closePath();
+  ctx.fillStyle = outer; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = inner; ctx.fillRect(-13.5, -h + 25.4, 5.5, 1.6);
+  // 頭（烏帽子の仕立て人。顔は胡粉ではなく鼠の面＝敵の約束、目は朱）
+  ctx.beginPath(); ctx.ellipse(0.5, -h + 8.5, 5, 5.6, 0, 0, Math.PI * 2); ctx.fillStyle = mix(P.kinu, P.usuzumi, 0.45); ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-4.4, -h + 5.4); ctx.quadraticCurveTo(-3, -h - 3, 3.4, -h - 2.2); ctx.quadraticCurveTo(5.2, -h + 1, 4.8, -h + 5); ctx.closePath(); ctx.fillStyle = P.sumi; ctx.fill();
+  eye(ctx, 3, -h + 8.6, 1.05);
+  // 前の腕と金の大鋏（開閉: snip 0 閉 → 1 開）
+  const hx = 7, hy = -h + 20;
+  ctx.beginPath(); ctx.moveTo(4, -h + 15); ctx.quadraticCurveTo(9, -h + 15, hx + 1, hy); ctx.lineTo(hx - 2.4, hy + 1.6); ctx.quadraticCurveTo(5, -h + 19, 2.5, -h + 18); ctx.closePath();
+  ctx.fillStyle = outer; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.stroke();
+  const op = 0.1 + snip * 0.5;
+  for (const sg of [-1, 1]) {
+    ctx.save(); ctx.translate(hx + 2, hy); ctx.rotate(sg * op - 0.15);
+    ctx.beginPath(); ctx.moveTo(-3, 0); ctx.ellipse(-4.6, 0, 2.2, 1.6, 0, 0, Math.PI * 2); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.6; ctx.stroke(); ctx.strokeStyle = P.kindei; ctx.lineWidth = 0.8; ctx.stroke(); // 指輪
+    ctx.beginPath(); ctx.moveTo(-1.5, -1.3 * sg); ctx.quadraticCurveTo(9, -1.8 * sg, 19, -0.3 * sg); ctx.quadraticCurveTo(19.6, 0.2 * sg, 19, 0.5 * sg); ctx.lineTo(-1.5, 1.4 * sg); ctx.closePath();
+    ctx.fillStyle = P.kinpaku; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.9; ctx.stroke();
+    ctx.strokeStyle = rgba(P.gofun, 0.8); ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(2, -0.2 * sg); ctx.lineTo(16, 0); ctx.stroke(); // 刃の光
+    ctx.restore();
+  }
+  ctx.beginPath(); ctx.arc(hx + 2, hy, 0.9, 0, Math.PI * 2); ctx.fillStyle = P.sumi; ctx.fill();
+  ctx.restore();
+}
+export function drawB5(ctx: CanvasRenderingContext2D, e: B5T, g: Game) {
+  const { x, y, w, h } = e.b, r = g.room, t = e.t;
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // 反物の予兆（床の上に金泥の破線 2 本・点滅）→ 反物（朱の長い布が床を走る: 波打つ縁と胡粉の鮫小紋。踏むと痛い＝朱）
+  if (e.st === 'clothWarn') { ctx.globalAlpha = Math.floor(e.stT * 12) % 2 ? 1 : 0.45; dashLine(ctx, TILE, e.clothY - 1.5, r.pw - TILE, e.clothY - 1.5, P.kindei, 1.4); dashLine(ctx, TILE, e.clothY - 7, r.pw - TILE, e.clothY - 7, P.kindei, 1.0); ctx.globalAlpha = 1; }
+  if (e.st === 'cloth') {
+    const k = Math.min(1, e.stT / 0.15), x0 = 16, x1 = 16 + (r.pw - 32) * k, top = e.clothY - 5;
+    ctx.beginPath(); ctx.moveTo(x0, e.clothY);
+    for (let xx = x0; xx <= x1; xx += 3) ctx.lineTo(xx, top + Math.sin(xx * 0.35 + t * 9) * 0.9);
+    ctx.lineTo(x1, e.clothY); ctx.closePath();
+    ctx.fillStyle = P.shuBlock; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = rgba(P.gofun, 0.8); for (let xx = x0 + 3; xx < x1 - 2; xx += 5) ctx.fillRect(xx + ((xx / 5) % 2) * 2, top + 2.4, 0.9, 0.9);
+    ctx.strokeStyle = P.gofun; ctx.lineWidth = 0.5; ctx.beginPath(); for (let xx = x0; xx <= x1; xx += 3) { const yy = top + 1.2 + Math.sin(xx * 0.35 + t * 9) * 0.9; if (xx === x0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy); } ctx.stroke();
+  }
+  // 体色（切替の 0.6 秒前から次の色と点滅）。被ダメージ可能＝体色 ≠ 部屋の色 → 截金の縁が光る
+  const warn = e.colorT > e.switchPeriod - 0.6 && Math.floor(t * 12) % 2 === 0;
+  const c = warn ? (e.color === 'r' ? 'b' : 'r') : e.color;
+  const outer = c === 'r' ? P.shuBlock : P.aiBlock, inner = c === 'r' ? P.aiBlock : P.shuBlock, kin = c === 'r' ? P.kindei : P.gindei;
+  const vuln = r.color !== e.color;
+  const snip = e.st === 'xWarn' ? Math.min(1, e.stT / 0.3) : e.st === 'xSlash' ? 0 : 0.15 + Math.sin(t * 3) * 0.1;
+  if (e.flash > 0) ctx.globalAlpha = 0.6;
+  if (vuln) withRim(ctx, x + w / 2, y + h / 2, (cc) => tailorBody(cc, e, x, y, w, h, outer, inner, kin, snip), Math.floor(t * 4) % 2 ? P.kinpaku : P.kindei);
+  else tailorBody(ctx, e, x, y, w, h, outer, inner, kin, snip);
+  ctx.globalAlpha = 1;
+  // 色の切替の予兆: 頭上に次の色の小さな色紙（丹ではなく色そのもの）
+  if (e.colorT > e.switchPeriod - 0.6) {
+    const nc = e.color === 'r' ? P.aiBlock : P.shuBlock, bx = x + w / 2 - 4, by = y - 12;
+    ctx.fillStyle = nc; ctx.fillRect(bx, by, 8, 8); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.strokeRect(bx + 0.5, by + 0.5, 7, 7);
+    ctx.strokeStyle = P.kindei; ctx.lineWidth = 0.6; ctx.strokeRect(bx - 1, by - 1, 10, 10);
+  }
+  // 十字斬り: 予告は金泥の X 破線（点滅）、斬撃は墨の太い払い＋胡粉の刃＋朱の芯
+  if (e.st === 'xWarn' || (e.st === 'xSlash' && e.stT < 0.18)) {
+    const R = 96, { x: cx, y: cy } = e.xc;
+    if (e.st === 'xWarn') {
+      ctx.globalAlpha = Math.floor(e.stT * 12) % 2 ? 1 : 0.45;
+      dashLine(ctx, cx - R, cy - R, cx + R, cy + R, P.kindei, 1.4); dashLine(ctx, cx + R, cy - R, cx - R, cy + R, P.kindei, 1.4);
+      ctx.globalAlpha = 1;
+    } else {
+      const k = e.stT / 0.18;
+      ctx.globalAlpha = 1 - k * 0.6;
+      for (const [x0, y0, x1, y1] of [[cx - R, cy - R, cx + R, cy + R], [cx + R, cy - R, cx - R, cy + R]]) {
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+        ctx.strokeStyle = P.sumi; ctx.lineWidth = 5; ctx.stroke();
+        ctx.strokeStyle = P.gofun; ctx.lineWidth = 3; ctx.stroke();
+        ctx.strokeStyle = P.shu; ctx.lineWidth = 1; ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+  ctx.restore();
+}
+
+// ================================================================ B6 風切り凧: 群青と朱の羽をもつ鳥形の大凧。尾の付け根の杭は杭タイルと同じ金の擬宝珠
+type B6T = B & { winds: { x0: number; x1: number; cells: [number, number][] }[]; windIdx: number; windT: number; windOff: number; pegPos: () => { x: number; y: number } | null };
+function kiteBody(ctx: CanvasRenderingContext2D, e: B6T, cx: number, cy: number, w: number, h: number, warn: boolean, pulled: boolean) {
+  const t = e.t, f = e.facing || 1, ph2 = e.phase === 2;
+  ctx.save(); ctx.translate(cx, cy); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.rotate((pulled ? 0.25 : Math.sin(t * 1.8) * 0.06) * f);
+  const flap = pulled ? -0.3 : Math.sin(t * 3.2) * 0.12;
+  // 羽（左右。群青の雨覆と朱の風切羽を交互に。先は丸め、尖らせない）
+  for (const sd of [-1, 1]) {
+    ctx.save(); ctx.scale(sd, 1); ctx.rotate(flap * sd * -1);
+    ctx.beginPath(); ctx.moveTo(4, -6); ctx.quadraticCurveTo(w * 0.5, -h * 0.55, w * 0.62 + 4, -h * 0.2); ctx.quadraticCurveTo(w * 0.68 + 4, -h * 0.02, w * 0.6 + 2, h * 0.1);
+    ctx.quadraticCurveTo(w * 0.35, h * 0.2, 4, 6); ctx.closePath();
+    ctx.fillStyle = P.gunjo; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.5; ctx.stroke();
+    // 風切羽（朱、丸い先）
+    for (let k = 0; k < 4; k++) {
+      const u = 0.38 + k * 0.08, px = w * u + 2, py = h * (0.05 + k * 0.02);
+      ctx.beginPath(); ctx.ellipse(px, py, 4.2, 2.1, 0.5 + k * 0.1, 0, Math.PI * 2);
+      ctx.fillStyle = k % 2 ? P.shu : mix(P.shu, P.suou, 0.35); ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.7; ctx.stroke();
+    }
+    // 骨（墨）と雨覆の白緑の縁
+    ctx.strokeStyle = P.byakuroku; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(6, -4); ctx.quadraticCurveTo(w * 0.45, -h * 0.4, w * 0.6, -h * 0.16); ctx.stroke();
+    ctx.strokeStyle = rgba(P.sumi, 0.8); ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(w * 0.6, -h * 0.05); ctx.stroke();
+    ctx.restore();
+  }
+  // 胴（菱形の紙鳶。胡粉ではなく生成りの紙、群青の縁取り）
+  ctx.beginPath(); ctx.moveTo(0, -h * 0.62); ctx.quadraticCurveTo(7, -h * 0.25, 8, 0); ctx.quadraticCurveTo(6, h * 0.35, 0, h * 0.55); ctx.quadraticCurveTo(-6, h * 0.35, -8, 0); ctx.quadraticCurveTo(-7, -h * 0.25, 0, -h * 0.62); ctx.closePath();
+  ctx.fillStyle = warn ? P.ni : ph2 ? mix(P.kinu, P.ni, 0.3) : P.kinu; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.strokeStyle = P.gunjo; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(0, -h * 0.45); ctx.lineTo(5.6, 0); ctx.lineTo(0, h * 0.4); ctx.lineTo(-5.6, 0); ctx.closePath(); ctx.stroke();
+  // 鳥の頭（凧の上端から前へ。墨の嘴、朱の目）
+  ctx.save(); ctx.scale(f, 1);
+  ctx.beginPath(); ctx.ellipse(2.5, -h * 0.62 - 2, 4, 3.2, -0.3, 0, Math.PI * 2); ctx.fillStyle = P.gunjo; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(5.8, -h * 0.62 - 3); ctx.lineTo(11, -h * 0.62 - 1.6); ctx.lineTo(5.6, -h * 0.62 - 0.6); ctx.closePath(); ctx.fillStyle = P.sumi; ctx.fill();
+  ctx.beginPath(); ctx.arc(3.4, -h * 0.62 - 2.6, 1.5, 0, Math.PI * 2); ctx.fillStyle = P.kinu; ctx.fill();
+  eye(ctx, 3.6, -h * 0.62 - 2.6, 0.95);
+  ctx.restore();
+  ctx.restore();
+}
+export function drawB6(ctx: CanvasRenderingContext2D, e: B6T, g: Game) {
+  const { x, y, w, h } = e.b, r = g.room, t = e.t, f = e.facing || 1;
+  const cx = x + w / 2, cy = y + h / 2;
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // 第 2 段階: 次に止まる気流の予告（0.6 秒前から列の両縁に丹の破線が点滅）／止まった列の跡は墨の淡い破線
+  if (e.phase === 2 && e.winds.length) {
+    if (e.windT > 2.4) {
+      const nw = e.winds[(e.windIdx + 1) % e.winds.length];
+      const ys = Math.min(...nw.cells.map((c) => c[1])) * TILE, ye = (Math.max(...nw.cells.map((c) => c[1])) + 1) * TILE;
+      ctx.globalAlpha = Math.floor(t * 12) % 2 ? 1 : 0.45;
+      for (const xx of [nw.x0 * TILE + 1.5, (nw.x1 + 1) * TILE - 1.5]) dashLine(ctx, xx, ys, xx, ye, P.ni, 1.6);
+      ctx.globalAlpha = 1;
+    }
+    if (e.windOff >= 0) {
+      const ow = e.winds[e.windOff];
+      const ys = Math.min(...ow.cells.map((c) => c[1])) * TILE, ye = (Math.max(...ow.cells.map((c) => c[1])) + 1) * TILE;
+      ctx.save(); ctx.setLineDash([2, 6]); ctx.strokeStyle = rgba(P.hiwada, 0.45); ctx.lineWidth = 0.7;
+      ctx.beginPath(); for (let xx = ow.x0 * TILE + 4; xx < (ow.x1 + 1) * TILE; xx += 8) { ctx.moveTo(xx, ys); ctx.lineTo(xx, ye); } ctx.stroke(); ctx.restore();
+    }
+  }
+  // 尾（吹流し: 群青と白緑の 2 本）と尾の付け根の杭（杭タイルと同じ擬宝珠）
+  for (const [k, col] of [[0, P.gunjo], [1, P.byakuroku]] as const) {
+    const pts: number[][] = [];
+    for (let i = 0; i <= 8; i++) { const u = i / 8; pts.push([cx - f * (k ? 3 : -1) - f * u * 12 + Math.sin(t * 4 + u * 5 + k) * u * 6, y + h + 6 + u * 34]); }
+    ctx.fillStyle = P.sumi; brush(ctx, pts, (u) => 2.2 * (1 - u) + 0.9);
+    ctx.fillStyle = col; brush(ctx, pts, (u) => 1.6 * (1 - u) + 0.4);
+  }
+  const pg = e.pegPos();
+  ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(cx, y + h - 2); ctx.lineTo(pg ? pg.x : cx, pg ? pg.y - 4 : y + h + 4); ctx.stroke();
+  // 凧
+  const warn = e.st === 'dartWarn' && Math.floor(e.stT * 12) % 2 === 0, pulled = e.st === 'pulled';
+  if (e.flash > 0) ctx.globalAlpha = 0.6;
+  withRim(ctx, cx, cy, (c) => kiteBody(c, e, cx, cy, w, h, warn, pulled), P.gofun);
+  ctx.globalAlpha = 1;
+  if (pg) giboshi(ctx, pg.x, pg.y);
+  if (pulled) stun(ctx, cx, y - 6, t);
+  void r;
+  ctx.restore();
 }

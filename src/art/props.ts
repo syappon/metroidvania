@@ -37,7 +37,7 @@ export function setDecoArea(area: string) {
 const akane = (c: string) => (c === P.shu ? mix(P.suou, P.shu, 0.35) : c);
 
 /** 装飾の描き起こし。暗い地の金泥/銀泥の線は α0.6（細い線でも窓の平均を背景の帯に収める） */
-function inkStroke(ctx: CanvasRenderingContext2D, w = LN) { ctx.strokeStyle = DARK ? rgba(LINE, 0.6) : LINE; ctx.lineWidth = w; ctx.stroke(); }
+function inkStroke(ctx: CanvasRenderingContext2D, w = LN) { ctx.strokeStyle = DARK ? rgba(LINE, decoArea === 'A5' ? 0.42 : 0.6) : LINE; ctx.lineWidth = w; ctx.stroke(); }
 
 export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: number, interior: boolean): boolean {
   const T = TILE, x = d.x * T, y = d.y * T, w = (d.w ?? 1) * T, h = (d.h ?? 1) * T;
@@ -110,7 +110,14 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       ctx.beginPath(); ctx.moveTo(x + w * 0.2, y - 0.5); ctx.lineTo(x + w * 0.8, y - 0.5); ctx.strokeStyle = DARK ? rgba(LINE, 0.6) : LINE; ctx.lineWidth = DARK ? 0.9 : 2; ctx.stroke(); // 棟（暗い地では金泥の細線: 帯の窓を上げない）
       break;
     }
-    case 'window': { // 連子窓（格子）
+    case 'window': { // 連子窓（格子）。A6 の楼閣は花頭窓（上が火灯の曲線。縦桟の並びは御簾＝裂け幕と紛れるので使わない）
+      if (decoArea === 'A6') {
+        const cx = x + w / 2, sh = Math.min(w * 0.55, h * 0.35);
+        const path = () => { ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x, y + sh); ctx.bezierCurveTo(x, y + sh * 0.4, cx - w * 0.22, y + sh * 0.5, cx - w * 0.12, y + sh * 0.2); ctx.quadraticCurveTo(cx, y - 1, cx + w * 0.12, y + sh * 0.2); ctx.bezierCurveTo(cx + w * 0.22, y + sh * 0.5, x + w, y + sh * 0.4, x + w, y + sh); ctx.lineTo(x + w, y + h); ctx.closePath(); };
+        path(); ctx.fillStyle = soft(P.byakugun, 0.45); ctx.fill(); ctx.lineWidth = 2.4; ctx.strokeStyle = WOOD; ctx.stroke(); inkStroke(ctx, 0.6);
+        ctx.strokeStyle = rgba(LINE, 0.4); ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(x + 2, y + h * 0.62); ctx.lineTo(x + w - 2, y + h * 0.62); ctx.stroke();
+        break;
+      }
       ctx.beginPath(); ctx.rect(x, y, w, h); ctx.fillStyle = rgba(band(P.gofun), interior ? 0.35 : 0.55); ctx.fill(); inkStroke(ctx, 0.7);
       ctx.strokeStyle = rgba(LINE, 0.7); ctx.lineWidth = 0.6; ctx.beginPath();
       for (let k = 3; k < w - 1; k += 3) { ctx.moveTo(x + k, y); ctx.lineTo(x + k, y + h); }
@@ -276,6 +283,50 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       }
       break;
     }
+    case 'abacus': { // 算盤（檜皮の枠、珠は帯の中の淡彩。矩形の截金格子にしない）
+      ctx.beginPath(); ctx.rect(x + 1, y + 1, w - 2, h - 2); ctx.fillStyle = soft(P.hiwada, 0.5); ctx.fill(); ctx.lineWidth = 2.2; ctx.strokeStyle = WOOD; ctx.stroke(); inkStroke(ctx, 0.6);
+      const bead = soft(P.odo, 0.3), barY = y + h * 0.32;
+      ctx.beginPath(); ctx.moveTo(x + 2, barY); ctx.lineTo(x + w - 2, barY); ctx.strokeStyle = WOOD; ctx.lineWidth = 1.4; ctx.stroke();
+      for (let xx = x + 5; xx < x + w - 4; xx += 5) {
+        ctx.strokeStyle = rgba(LINE, DARK ? 0.4 : 0.6); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(xx, y + 2); ctx.lineTo(xx, y + h - 2); ctx.stroke();
+        const n = (xx * 7) % 4;
+        ctx.fillStyle = bead;
+        ctx.beginPath(); ctx.ellipse(xx, barY - 3.2 + ((xx * 3) % 2) * 1.2, 2, 1.1, 0, 0, Math.PI * 2); ctx.fill();
+        for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse(xx, barY + 3.2 + k * 2.4 + (k >= n ? 2 : 0), 2, 1.1, 0, 0, Math.PI * 2); ctx.fill(); }
+      }
+      break;
+    }
+    case 'globe': { // 渾天儀（輪の組み）。回るのは輪だけ、色は帯、尖らせない
+      const cx = x, cy = y, rr = (d.w ?? 3) * T;
+      ctx.strokeStyle = DARK ? rgba(LINE, 0.55) : LINE; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 0.6;
+      ctx.beginPath(); ctx.ellipse(cx, cy, rr, rr * Math.abs(Math.cos(time * 0.35)) + 1.5, 0.3, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(cx, cy, rr * Math.abs(Math.sin(time * 0.25)) + 1.5, rr, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(cx, cy, rr, rr * 0.28, -0.4, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, 2.2, 0, Math.PI * 2); ctx.fillStyle = soft(P.kindei, 0.2); ctx.fill(); inkStroke(ctx, 0.5);
+      // 台座（脚）
+      ctx.beginPath(); ctx.moveTo(cx - rr * 0.5, cy + rr + 8); ctx.lineTo(cx, cy + rr); ctx.lineTo(cx + rr * 0.5, cy + rr + 8); ctx.strokeStyle = DARK ? rgba(LINE, 0.55) : LINE; ctx.lineWidth = 0.8; ctx.stroke();
+      break;
+    }
+    case 'plumb': { // 下げ振り（糸と分銅。分銅は丸い宝珠形で、尖った三角にしない）
+      const sw = Math.sin(time * 1.2) * 4;
+      ctx.strokeStyle = rgba(LINE, DARK ? 0.5 : 0.8); ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(x + 8, y); ctx.lineTo(x + 8 + sw, y + h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + 8 + sw, y + h); ctx.bezierCurveTo(x + 12.5 + sw, y + h + 2, x + 11 + sw, y + h + 8, x + 8 + sw, y + h + 9); ctx.bezierCurveTo(x + 5 + sw, y + h + 8, x + 3.5 + sw, y + h + 2, x + 8 + sw, y + h);
+      ctx.fillStyle = soft(P.nibi, 0.3); ctx.fill(); inkStroke(ctx, 0.6);
+      break;
+    }
+    case 'bell': { // 梵鐘（吊り。袈裟襷は縦横の細線、乳は点。面は帯の中）
+      ctx.strokeStyle = DARK ? rgba(LINE, 0.6) : LINE; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x + w / 2, y - T); ctx.lineTo(x + w / 2, y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + w * 0.3, y + 1); ctx.quadraticCurveTo(x + w * 0.5, y - 2, x + w * 0.7, y + 1);
+      ctx.quadraticCurveTo(x + w * 0.82, y + h * 0.5, x + w * 0.92, y + h); ctx.lineTo(x + w * 0.08, y + h); ctx.quadraticCurveTo(x + w * 0.18, y + h * 0.5, x + w * 0.3, y + 1); ctx.closePath();
+      ctx.fillStyle = soft(P.rokusho, 0.3); ctx.fill(); inkStroke(ctx, 0.8);
+      ctx.strokeStyle = rgba(LINE, DARK ? 0.4 : 0.55); ctx.lineWidth = 0.5; ctx.beginPath();
+      ctx.moveTo(x + w * 0.16, y + h * 0.62); ctx.lineTo(x + w * 0.84, y + h * 0.62); ctx.moveTo(x + w * 0.5, y + 2); ctx.lineTo(x + w * 0.5, y + h - 1);
+      ctx.moveTo(x + w * 0.12, y + h * 0.86); ctx.lineTo(x + w * 0.88, y + h * 0.86); ctx.stroke();
+      ctx.fillStyle = rgba(LINE, DARK ? 0.4 : 0.5); for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { ctx.beginPath(); ctx.arc(x + w * (0.33 + j * 0.3), y + h * (0.18 + i * 0.12), 0.8, 0, Math.PI * 2); ctx.fill(); }
+      break;
+    }
     default: ok = false;
   }
   ctx.restore();
@@ -411,6 +462,7 @@ export function drawItemArt(ctx: CanvasRenderingContext2D, id: string, x: number
   // 円光（胡粉の面＋金泥の輪）
   ctx.globalAlpha = 0.5; ctx.fillStyle = P.gofun; ctx.beginPath(); ctx.arc(0, 0, 9.5, 0, Math.PI * 2); ctx.fill();
   ctx.globalAlpha = 0.9; ctx.strokeStyle = P.kindei; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.arc(0, 0, 9.5, 0, Math.PI * 2); ctx.stroke();
+  if (decoArea === 'A6') { ctx.globalAlpha = 0.85; ctx.fillStyle = P.gofun; ctx.beginPath(); ctx.arc(0, 0, 8.6, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, 10.2, 0, Math.PI * 2); ctx.stroke(); } // 金地: 胡粉の円光を濃く＋墨 1px
   ctx.lineWidth = 0.5; ctx.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; ctx.moveTo(Math.cos(a) * 10.5, Math.sin(a) * 10.5); ctx.lineTo(Math.cos(a) * 12, Math.sin(a) * 12); } ctx.stroke();
   ctx.globalAlpha = 1;
   ink(ctx, it.kind);
@@ -536,6 +588,6 @@ export function drawDoorArt(ctx: CanvasRenderingContext2D, e: RtEnt) {
 
 /** 糸粒: 金泥の小さな糸玉 3px */
 export function drawGrainArt(ctx: CanvasRenderingContext2D, x: number, y: number) {
-  ctx.beginPath(); ctx.arc(x, y, 1.6, 0, Math.PI * 2); ctx.fillStyle = P.kindei; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.4; ctx.stroke();
+  ctx.beginPath(); ctx.arc(x, y, 1.6, 0, Math.PI * 2); ctx.fillStyle = P.kindei; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = decoArea === 'A6' ? 1 : 0.4; ctx.stroke(); // 金地では墨 1px
   ctx.strokeStyle = rgba(P.hiwada, 0.8); ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(x - 1, y - 0.5); ctx.lineTo(x + 1, y + 0.3); ctx.stroke();
 }

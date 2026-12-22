@@ -76,6 +76,19 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
     ctx.fillStyle = c; ctx.fillRect(cx, ly + 2, 12, 12); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.strokeRect(cx + 0.5, ly + 2.5, 11, 11);
     ctx.strokeStyle = st.color === 'r' ? P.kindei : P.gindei; ctx.lineWidth = 0.5; ctx.beginPath(); for (let k = 3; k < 24; k += 4) { ctx.moveTo(cx + Math.min(k, 12), ly + 2 + Math.max(0, k - 12)); ctx.lineTo(cx + Math.max(0, k - 12), ly + 2 + Math.min(k, 12)); } ctx.stroke();
   }
+  // 戦いの間だけの力（仕立て場の染め台・風切りの塔の風）: 色紙の外に金泥の破線の枠＝借りものの印。風は「風」の字の色紙
+  const dyeF = g.dyeFieldActive() && !st.has('A07'), windF = g.windFieldActive() && !st.has('A08');
+  if (dyeF || windF) {
+    const fx = lx - 15 - (g.canDye() && windF ? 16 : 0);
+    ctx.save(); ctx.setLineDash([2, 1.5]); ctx.strokeStyle = P.kindei; ctx.lineWidth = 0.75;
+    if (dyeF) ctx.strokeRect(lx - 17, ly + 0.5, 16, 16);
+    if (windF) {
+      ctx.setLineDash([]); ctx.fillStyle = P.gofun; ctx.fillRect(fx, ly + 2, 12, 12); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.strokeRect(fx + 0.5, ly + 2.5, 11, 11);
+      textM(ctx, '風', fx + 6, ly + 11.5, P.gunjo, 'center', 9);
+      ctx.setLineDash([2, 1.5]); ctx.strokeStyle = P.kindei; ctx.lineWidth = 0.75; ctx.strokeRect(fx - 2, ly + 0.5, 16, 16);
+    }
+    ctx.restore();
+  }
   // ---- ボス HP: 画面下の巻物の帯（両端に軸、朱の中身が左から減る）
   if (g.boss && g.bossActive && !g.boss.dead) {
     const b = g.boss, bw = 200, bx = VIEW_W / 2 - bw / 2, by = VIEW_H - 17;

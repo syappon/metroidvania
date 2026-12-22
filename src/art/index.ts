@@ -5,13 +5,14 @@ import { AREAS, ROOMS } from '../rooms';
 import { RoomRT } from '../world';
 import type { DecoDef } from '../rooms/types';
 import { drawDecos } from '../deco';
-import { AREA_ART, P, artCfg, artOn, brush, harai, rgba, scaleOf, setArt, styleOf } from './core';
+import { AREA_ART, P, artCfg, artOn, brush, harai, rgba, rimOf, scaleOf, setArt, styleOf } from './core';
 import { RoomArt, bakeParts, bakeRoom, drawWater, paperPattern, roomKey } from './terrain';
 import { BgArt, bakeBg, drawBgLayers, drawFrontKasumi, isInterior } from './bg';
 import { drawFigure, drawSlash, poseFromPlayer, basePose, Pose } from './tsumugi';
 import { drawFoe, withRim } from './foes';
 import { drawCrusherArt, drawDecoArt, drawDoorArt, drawFenceCell, drawGrainArt, drawItemArt, drawLoreArt, drawProjArt, drawWarpArt, drawWheelArt, setDecoArea } from './props';
 import { drawHudArt } from './hud';
+import { drawDyeBlocks, drawUpdrafts } from './gimmick';
 
 export { artOn, drawHudArt, artCfg, setArt };
 
@@ -22,7 +23,7 @@ export function recordFrame(ms: number) { perf.frames++; perf.sum += ms; if (ms 
 let roomArt: RoomArt | null = null;
 let bgArt: BgArt | null = null;
 let decoSplit: { room: unknown; art: DecoDef[]; old: DecoDef[] } | null = null;
-const ART_DECO = new Set(['beam', 'post', 'flag', 'tree', 'lantern', 'roof', 'window', 'barrel', 'cart', 'keys', 'roots', 'banner', 'crate', 'arch', 'cloth', 'chain', 'rope', 'pipe', 'waterfall', 'furnace', 'gear', 'shelf']);
+const ART_DECO = new Set(['beam', 'post', 'flag', 'tree', 'lantern', 'roof', 'window', 'barrel', 'cart', 'keys', 'roots', 'banner', 'crate', 'arch', 'cloth', 'chain', 'rope', 'pipe', 'waterfall', 'furnace', 'gear', 'shelf', 'abacus', 'globe', 'plumb', 'bell']);
 
 export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   const r = g.room, area = AREAS[r.def.area], s = scaleOf(ctx);
@@ -63,6 +64,9 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   // 地形（焼いた 1 枚から画面分を切り出す）
   ctx.drawImage(ra.terrain.c, cx * s, cy * s, VIEW_W * s, VIEW_H * s, cx, cy, VIEW_W, VIEW_H);
   drawWater(ctx, ra, time, cx, cx + VIEW_W, cy, cy + VIEW_H);
+  // 状態の変わるタイル（朱/藍のブロック・上昇気流）は毎フレーム（焼いた部品を置くだけ）
+  if (ra.hasDye) drawDyeBlocks(ctx, r, s, time, cx, cy);
+  if (ra.hasWind) drawUpdrafts(ctx, r, r.def.area, time, cx, cy);
   // 一時的な固体（ボス戦の閉鎖など）: エリアの柵（A1 柴垣・A2 水門の板・A3 焼けた格子・A4 蔦の杭）
   if (r.override.size) {
     const doorCells = new Set<number>();
@@ -77,8 +81,8 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   }
   // 設置物
   // 信号の帯（§2.4-1）: 暗い地では扉・糸車・渡し機・圧搾機を墨＋金泥の縁で地から離す
-  const dark = styleOf(r.def.area).dark;
-  const sig = (cx0: number, cy0: number, fn: (c: CanvasRenderingContext2D) => void) => { if (dark) withRim(ctx, cx0, cy0, fn); else fn(ctx); };
+  const rim = rimOf(r.def.area);
+  const sig = (cx0: number, cy0: number, fn: (c: CanvasRenderingContext2D) => void) => { if (rim) withRim(ctx, cx0, cy0, fn, rim); else fn(ctx); };
   for (const e of g.ents) {
     if (e.kind === 'item' && !e.taken) drawItemArt(ctx, e.id, e.x + 8, e.y + 8 + Math.sin(time * 3) * 2, time);
     else if (e.kind === 'save') sig(e.x + 8, e.y + 4, (c) => drawWheelArt(c, e.x + 8, e.y + 2, time, g.saveSpinT > 0, g.st.checkRoom === r.def.id ? g.checkFlashT : 0));
@@ -235,14 +239,16 @@ if (typeof window !== 'undefined') /** 起動直後の空き時間に、テク�
 function warm() {
   if (typeof window === 'undefined') return;
   const s = Math.max(1, Math.min(4, Math.floor(Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H))));
-  for (const id of WARM_ROOMS) {
-    const def = ROOMS[id]; if (!def) continue;
-    const rt = new RoomRT(def, new Set());
-    bakeRoom(rt, s, 'warm'); bakeBg(rt, s, 'warm');
-  }
-  roomArt = null; bgArt = null; bakeParts.length = 0;
+  // エリアごとに別のタスクへ分けて、起動直後の 1 タスクを長くしない
+  const step = (i: number) => {
+    const def = ROOMS[WARM_ROOMS[i]];
+    if (def) { const rt = new RoomRT(def, new Set()); bakeRoom(rt, s, 'warm'); bakeBg(rt, s, 'warm'); }
+    roomArt = null; bgArt = null; bakeParts.length = 0;
+    if (i + 1 < WARM_ROOMS.length) setTimeout(() => step(i + 1), 0);
+  };
+  step(0);
 }
-const WARM_ROOMS = ['A1_02', 'A2_02', 'A3_02', 'A4_02'];
+const WARM_ROOMS = ['A1_02', 'A2_02', 'A3_02', 'A4_02', 'A5_02', 'A6_02'];
 if (typeof window !== 'undefined') setTimeout(warm, 50);
 
 /** 計測用: 今の部屋を n 回焼き直して内訳の平均を返す（描画専用） */

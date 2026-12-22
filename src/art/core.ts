@@ -34,9 +34,11 @@ export const AREA_STYLE: Record<string, { dark: boolean; line: string; kasumi: s
   A6: { dark: false, line: '#6b3f2a', kasumi: '#d9bd6e', front: '#d4b868', lt: '#6b3f2a', dk: '#1e1a17', silk: false },
 };
 export const styleOf = (area: string) => AREA_STYLE[area] ?? AREA_STYLE.A1;
+/** 信号の帯の縁（§2.4-1/§2.4-6）: 暗い地は金泥、A6 の金地は胡粉（金の上の金は沈む）。明るい和紙の A1 は縁なし */
+export function rimOf(area: string): string | null { return styleOf(area).dark ? '#d4ad4a' : area === 'A6' ? '#f4efe2' : null; }
 
 // ---------------------------------------------------------------- 切替（既定は新描画。URL #classic か中断メニューで旧描画）
-const ART_AREAS = new Set<AreaId>(['A1', 'A2', 'A3', 'A4']);
+const ART_AREAS = new Set<AreaId>(['A1', 'A2', 'A3', 'A4', 'A5', 'A6']);
 export const artCfg = { enabled: true, hitbox: false }; // hitbox: AD 確認用の当たり判定の重ね描き（描画専用）
 function readHash() { artCfg.enabled = !/classic/i.test(location.hash); }
 if (typeof location !== 'undefined') { readHash(); window.addEventListener('hashchange', readHash); }
@@ -122,7 +124,10 @@ export function shiftL(base: string, dL: number, towards?: string, k = 0): strin
 export function atL(base: string, L: number): string { const [, a, b] = toLab(base); return fromLab(Math.max(0, Math.min(100, L)), a, b); }
 /** 背景の帯（§2.4-1）: 地 ±m に L* を収めた色。背景・霞・当たり判定のない装飾の面の色はすべてこれを通す */
 const bandCache = new Map<string, string>();
-export function inBand(c: string, area: string, m = 13): string {
+/** 黒紙（A5 L*10）は帯の上限 25 に対して銀泥の線・砂子の上乗せが大きいので、面の色は地 +9 まで */
+const BAND_M: Record<string, number> = { A5: 9 };
+export function inBand(c: string, area: string, m0?: number): string {
+  const m = Math.min(m0 ?? 13, BAND_M[area] ?? 99);
   const k = c + area + m; const hit = bandCache.get(k); if (hit) return hit;
   const B = BG_L[area] ?? 79, [L, a, b] = toLab(c), L2 = Math.max(B - m, Math.min(B + m, L));
   const out = L2 === L ? c : fromLab(L2, a, b); bandCache.set(k, out); return out;
