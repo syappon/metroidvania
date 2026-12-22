@@ -7515,6 +7515,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     tangible(_g) {
       return true;
     }
+    /** 接触ダメージだけを一時的に止める（E8 の実体化中。攻撃・下突きバウンドは tangible で当たる） */
+    contactActive(_g) {
+      return true;
+    }
     hit(g2, dmg, fromX, down) {
       if (!this.vulnerable(g2, fromX, down)) return false;
       this.hp -= dmg;
@@ -7858,7 +7862,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       ctx3.fill();
     }
   };
+  var SHADE_GRACE = 0.4;
   var ColorShade = class extends Enemy {
+    constructor() {
+      super(...arguments);
+      /** 実体化中の残り時間（秒） */
+      this.matT = 0;
+      this.wasSolid = null;
+    }
     get color() {
       return this.props.color === "b" ? "b" : "r";
     }
@@ -7868,8 +7879,29 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     vulnerable(g2) {
       return this.tangible(g2);
     }
+    contactActive(_g) {
+      return this.matT <= 0;
+    }
+    /** 実体の切替を毎フレーム見る（接触判定より前に Game.step から tick 経由で呼ばれる） */
+    tick(g2, dt) {
+      const solid = this.tangible(g2);
+      if (this.matT > 0) this.matT = Math.max(0, this.matT - dt);
+      if (this.wasSolid === false && solid) {
+        this.matT = SHADE_GRACE;
+        g2.tele.emit("shadeMaterialize", { room: g2.room.def.id, color: this.color });
+      }
+      if (!solid) this.matT = 0;
+      this.wasSolid = solid;
+      super.tick(g2, dt);
+    }
+    hit(g2, dmg, fromX, down) {
+      const grace = this.matT > 0;
+      const ok = super.hit(g2, dmg, fromX, down);
+      if (ok) g2.tele.emit("shadeHit", { room: g2.room.def.id, grace, down, killed: this.dead });
+      return ok;
+    }
     update(g2, dt) {
-      if (this.tangible(g2)) {
+      if (this.tangible(g2) && this.matT <= 0) {
         const dx = g2.player.cx - this.cx;
         this.facing = dx > 0 ? 1 : -1;
         this.b.vx = Math.abs(dx) < 10 * TILE ? this.facing * 50 : 0;
@@ -7883,7 +7915,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     drawBody(ctx3, g2) {
       const { x, y, w, h } = this.b;
       ctx3.globalAlpha *= this.tangible(g2) ? 1 : 0.3;
-      ctx3.fillStyle = this.color === "r" ? "#e04a3a" : "#3a5ae0";
+      const blink = this.matT > 0 && Math.floor(this.matT * 16) % 2 === 0;
+      ctx3.fillStyle = blink ? "#ffffff" : this.color === "r" ? "#e04a3a" : "#3a5ae0";
       ctx3.beginPath();
       ctx3.arc(x + w / 2, y + 5, 5, 0, Math.PI * 2);
       ctx3.fill();
@@ -9246,7 +9279,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       this.resolveAttack();
       for (const e of this.enemies) if (!e.dead && !(e.isBoss && !this.bossActive)) e.tick(this, dt);
       for (const e of this.enemies) {
-        if (e.dead || !e.tangible(this) || e.contact <= 0) continue;
+        if (e.dead || !e.tangible(this) || !e.contactActive(this) || e.contact <= 0) continue;
         if (e.isBoss && (!this.bossActive || e.introT > 0)) continue;
         if (overlap(e.b.x + 1, e.b.y + 1, e.b.w - 2, e.b.h - 2, p.b.x, p.b.y, p.b.w, p.b.h)) this.damagePlayer(e.contact, e.kind, e.cx);
       }

@@ -269,7 +269,7 @@ export class Game {
     // 敵
     for (const e of this.enemies) if (!e.dead && !(e.isBoss && !this.bossActive)) e.tick(this, dt);
     for (const e of this.enemies) {
-      if (e.dead || !e.tangible(this) || e.contact <= 0) continue;
+      if (e.dead || !e.tangible(this) || !e.contactActive(this) || e.contact <= 0) continue;
       if (e.isBoss && (!this.bossActive || (e as Boss).introT > 0)) continue;
       if (overlap(e.b.x + 1, e.b.y + 1, e.b.w - 2, e.b.h - 2, p.b.x, p.b.y, p.b.w, p.b.h)) this.damagePlayer(e.contact, e.kind, e.cx);
     }

@@ -60,6 +60,8 @@ export abstract class Enemy {
   vulnerable(_g: Game, _fromX: number, _down: boolean): boolean { return true; }
   /** 接触ダメージ・当たり判定が有効か */
   tangible(_g: Game): boolean { return true; }
+  /** 接触ダメージだけを一時的に止める（E8 の実体化中。攻撃・下突きバウンドは tangible で当たる） */
+  contactActive(_g: Game): boolean { return true; }
   hit(g: Game, dmg: number, fromX: number, down: boolean): boolean {
     if (!this.vulnerable(g, fromX, down)) return false;
     this.hp -= dmg; this.flash = 0.12;
@@ -323,23 +325,46 @@ class Spore extends Enemy {
   }
 }
 
-// E8 色影: 自分と同じ色のブロックが実体の時だけ実体化
-class ColorShade extends Enemy {
+// E8 色影: 自分と同じ色のブロックが実体の時だけ実体化。
+// 実体化の猶予（DESIGN §6.1 Round 3 変更）: 非実体→実体に切り替わってから 0.4 秒は「実体化中」。白く点滅（8Hz）し、
+// 接触判定なし・移動なし。プレイヤーの攻撃・下突きバウンドは当たる。きっかけ（染め替え・dyeField・ボスの色切替）は問わない
+export const SHADE_GRACE = 0.4;
+export class ColorShade extends Enemy {
+  /** 実体化中の残り時間（秒） */
+  matT = 0;
+  private wasSolid: boolean | null = null;
   get color(): 'r' | 'b' { return this.props.color === 'b' ? 'b' : 'r'; }
   tangible(g: Game) { return g.room.color === this.color; }
   vulnerable(g: Game) { return this.tangible(g); }
+  contactActive(_g: Game) { return this.matT <= 0; }
+  /** 実体の切替を毎フレーム見る（接触判定より前に Game.step から tick 経由で呼ばれる） */
+  tick(g: Game, dt: number) {
+    const solid = this.tangible(g);
+    if (this.matT > 0) this.matT = Math.max(0, this.matT - dt);
+    if (this.wasSolid === false && solid) { this.matT = SHADE_GRACE; g.tele.emit('shadeMaterialize', { room: g.room.def.id, color: this.color }); }
+    if (!solid) this.matT = 0;
+    this.wasSolid = solid;
+    super.tick(g, dt);
+  }
+  hit(g: Game, dmg: number, fromX: number, down: boolean): boolean {
+    const grace = this.matT > 0;
+    const ok = super.hit(g, dmg, fromX, down);
+    if (ok) g.tele.emit('shadeHit', { room: g.room.def.id, grace, down, killed: this.dead });
+    return ok;
+  }
   update(g: Game, dt: number) {
-    if (this.tangible(g)) {
+    if (this.tangible(g) && this.matT <= 0) {
       const dx = g.player.cx - this.cx; this.facing = dx > 0 ? 1 : -1;
       this.b.vx = Math.abs(dx) < 10 * TILE ? this.facing * 50 : 0;
       if (this.b.onGround && !this.groundAhead(g, this.facing)) this.b.vx = 0;
       this.fall(g, dt);
-    } else { this.b.vx = 0; this.b.vy = 0; } // 非実体の間はその場に漂う（同じ色の足場が消えても落ちない）
+    } else { this.b.vx = 0; this.b.vy = 0; } // 非実体の間・実体化中はその場に留まる（同じ色の足場が消えても落ちない）
   }
   drawBody(ctx: CanvasRenderingContext2D, g: Game) {
     const { x, y, w, h } = this.b;
     ctx.globalAlpha *= this.tangible(g) ? 1 : 0.3;
-    ctx.fillStyle = this.color === 'r' ? '#e04a3a' : '#3a5ae0';
+    const blink = this.matT > 0 && Math.floor(this.matT * 16) % 2 === 0; // 8Hz の白点滅
+    ctx.fillStyle = blink ? '#ffffff' : this.color === 'r' ? '#e04a3a' : '#3a5ae0';
     ctx.beginPath(); ctx.arc(x + w / 2, y + 5, 5, 0, Math.PI * 2); ctx.fill();
     ctx.fillRect(x + 1, y + 9, w - 2, h - 9);
   }
