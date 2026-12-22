@@ -5,6 +5,7 @@ import { ITEM_BY_ID } from './items';
 import type { Game } from './game';
 import { roundRect } from './player';
 import { drawDecos } from './deco';
+import { artOn, drawWorldArt, drawHudArt } from './art';
 
 function shade(hex: string, k: number): string {
   const n = parseInt(hex.slice(1), 16);
@@ -13,6 +14,7 @@ function shade(hex: string, k: number): string {
 }
 
 export function drawWorld(ctx: CanvasRenderingContext2D, g: Game, time: number) {
+  if (artOn(g.room.def.area)) { drawWorldArt(ctx, g, time); return; } // 絵巻描画（ART_BIBLE）。#classic で旧描画
   const r = g.room, area = AREAS[r.def.area];
   const sx = g.shakeT > 0 ? (Math.random() - 0.5) * 4 : 0, sy = g.shakeT > 0 ? (Math.random() - 0.5) * 4 : 0;
   const cx = Math.round(g.cam.x + sx), cy = Math.round(g.cam.y + sy);
@@ -184,6 +186,7 @@ function drawWarp(ctx: CanvasRenderingContext2D, x: number, y: number, time: num
 }
 
 export function drawHud(ctx: CanvasRenderingContext2D, g: Game, time: number) {
+  if (artOn(g.room.def.area)) { drawHudArt(ctx, g, time); return; }
   const st = g.st;
   for (let i = 0; i < st.maxHp; i++) {
     const x = 10 + i * 13, y = 10; const full = i < st.hp;

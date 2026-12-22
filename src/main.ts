@@ -7,6 +7,7 @@ import { hasSave, clearSave, saveClearInfo } from './save';
 import { initAudio, setSound, sfx, soundOn } from './audio';
 import { ITEMS, ITEM_BY_ID } from './items';
 import { ROOM_LIST, ROOMS } from './rooms';
+import { artCfg, setArt, recordFrame } from './art';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -50,13 +51,14 @@ function titleStep() {
 }
 let pauseSel = 0;
 function pauseStep() {
-  const n = 3;
+  const n = 4;
   if (input.pressed('pause')) { g.mode = 'play'; input.clearAll(); return; }
   if (input.pressed('up')) { pauseSel = (pauseSel + n - 1) % n; sfx('select'); }
   if (input.pressed('down')) { pauseSel = (pauseSel + 1) % n; sfx('select'); }
   if (input.pressed('jump') || input.pressed('attack')) {
     if (pauseSel === 0) g.mode = 'play';
     else if (pauseSel === 1) setSound(!soundOn);
+    else if (pauseSel === 2) setArt(!artCfg.enabled); // 描画の切替（絵巻 ⇔ 旧描画）。ゲームの状態は変えない
     else { g.mode = 'title'; titleSel = 0; }
     input.clearAll();
   }
@@ -79,6 +81,7 @@ function drawTitle(time: number) {
     text(ctx, (confirmSel === 0 ? '▶はい' : '　はい') + '　　' + (confirmSel === 1 ? '▶いいえ' : '　いいえ'), VIEW_W / 2, 186, '#ffffff', 'center', 11);
   }
   text(ctx, '←→移動 Z跳 X攻撃 C疾走 V鉤糸 F染め替え R縫い直し ↑調べる M地図 Esc中断', VIEW_W / 2, VIEW_H - 14, '#807060', 'center', 8);
+  text(ctx, `絵: ${artCfg.enabled ? '絵巻（Esc 中断メニュー / URL #classic で旧描画）' : '旧描画（中断メニューで絵巻に戻す）'}`, VIEW_W / 2, VIEW_H - 28, '#807060', 'center', 8);
 }
 /** エンディング: 白い閃光 → 左右から布が閉じ、縫い目に結び目 8 つが灯る → 記録（プレイ時間・収集率・死亡回数） */
 function drawEnding() {
@@ -123,7 +126,7 @@ function drawEnding() {
 function drawPause() {
   ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   text(ctx, '― 中断 ―', VIEW_W / 2, 90, '#f0e0c0', 'center', 14);
-  const opts = ['再開', `音: ${soundOn ? 'ON' : 'OFF'}`, 'タイトルへ戻る'];
+  const opts = ['再開', `音: ${soundOn ? 'ON' : 'OFF'}`, `絵: ${artCfg.enabled ? '絵巻' : '旧描画'}`, 'タイトルへ戻る'];
   opts.forEach((o, i) => text(ctx, (i === pauseSel ? '▶ ' : '　') + o, VIEW_W / 2 - 40, 124 + i * 18, i === pauseSel ? '#ffe8a0' : '#c0b090', 'left', 11));
   text(ctx, `収集率 ${g.st.collected}/${ITEMS.length}   プレイ時間 ${fmtTime(g.st.playTimeSec)}   死亡 ${g.st.deaths}`, VIEW_W / 2, 210, '#a09080', 'center', 9);
 }
@@ -148,6 +151,11 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 function render() {
+  const t0 = performance.now();
+  renderInner();
+  if (g.mode !== 'title') recordFrame(performance.now() - t0);
+}
+function renderInner() {
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.imageSmoothingEnabled = false;
   if (g.mode === 'title') { drawTitle(time); return; }
