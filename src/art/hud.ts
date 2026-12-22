@@ -93,9 +93,9 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
     const b = g.boss, bw = 176, by = VIEW_H - 11;
     ctx.font = fontM(9); const nw = Math.ceil(ctx.measureText(b.name).width + 14);
     const total = nw + 4 + bw + 16, bx = Math.round(VIEW_W / 2 - total / 2 + nw + 4 + 8);
-    // ツムギかボスが帯のすぐ上まで来たら（落ちる床・下段の穴など）帯を薄くして、足元と予兆を隠さない
+    // ツムギかボスの足元が帯の高さまで下りたら（B8 の下段の穴など）帯を薄くして、足元と予兆を隠さない。床（論理 y≈240）に立つ時は濃いまま
     const x0 = bx - 12 - nw - 10, x1 = bx + bw + 18;
-    const under = (bx0: number, by1: number, bw0: number) => by1 - g.cam.y > by - 26 && bx0 + bw0 - g.cam.x > x0 && bx0 - g.cam.x < x1;
+    const under = (bx0: number, by1: number, bw0: number) => by1 - g.cam.y > by - 8 && bx0 + bw0 - g.cam.x > x0 && bx0 - g.cam.x < x1;
     const near = under(g.player.b.x, g.player.b.y + g.player.b.h, g.player.b.w) || under(b.b.x, b.b.y + b.b.h, b.b.w);
     ctx.save(); ctx.globalAlpha = near ? 0.4 : 0.88;
     put(ctx, cached('bname2:' + b.name, nw, 12, s, (x) => { kotobaBand(x, nw, 12, 41, 0.95, false); textM(x, b.name, nw / 2, 9, P.sumi, 'center', 9); }), bx - 8 - 4 - nw, by - 3);

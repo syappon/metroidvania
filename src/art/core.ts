@@ -202,7 +202,7 @@ export function sunago(ctx: CanvasRenderingContext2D, R: () => number, x: number
 /** 明朝のスタック（ローカルのみ。Google Fonts 等は読み込まない）。macOS → Windows → Linux/Android の順。
  *  どれも無い環境では generic の serif に落ちる（日本語は端末の既定の書体＝ゴシックのことがある）。その時は hasMincho() が false */
 const MINCHO_NAMES = ['Hiragino Mincho ProN', 'Hiragino Mincho Pro', 'ヒラギノ明朝 ProN', 'Yu Mincho', 'YuMincho', '游明朝', '游明朝体',
-  'BIZ UDPMincho', 'BIZ UDMincho', 'Noto Serif JP', 'Noto Serif CJK JP', 'Source Han Serif JP', 'Source Han Serif', 'IPAexMincho', 'IPAMincho', 'IPAPMincho',
+  'BIZ UDPMincho', 'BIZ UDMincho', 'Noto Serif JP', 'Noto Serif CJK JP', 'Source Han Serif JP', 'Source Han Serif', 'IPAexMincho', 'IPAPMincho', 'IPAMincho',
   'Sawarabi Mincho', 'MS PMincho', 'MS Mincho', 'Kozuka Mincho Pr6N', 'Kozuka Mincho Pro'];
 export const MINCHO = MINCHO_NAMES.map((n) => `"${n}"`).join(',') + ',serif';
 let minchoHit: boolean | null = null;
