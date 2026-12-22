@@ -13,10 +13,22 @@ export const P = {
 /** エリアの主調（§2.2） */
 export const AREA_ART: Record<string, { bg: string; body: string; deep: string; deep2?: string; top: string; acc: string }> = {
   A1: { bg: '#d6c296', body: '#8a5a36', deep: '#6b4a2e', top: '#3f8a6a', acc: '#d4ad4a' },
+  // 暗い地のエリア: 深部は胴の L*−8（A1 と同じ段差）。値は §2.2
+  A2: { bg: '#182448', body: '#4a68a8', deep: '#3b5690', top: '#8fb8d0', acc: '#a8adb3' },
+  A3: { bg: '#3a1a14', body: '#8e5c3e', deep: '#764a30', top: '#c19a4b', acc: '#e0703a' },
+  A4: { bg: '#1e2e1c', body: '#4f8a5a', deep: '#3f7449', top: '#a8cfa8', acc: '#a8c050' },
 };
+/** エリアの画材の読み替え: 暗い地（紺紙金泥の要領）・背景の線色・霞の色・粒の寄せ色 */
+export const AREA_STYLE: Record<string, { dark: boolean; line: string; kasumi: string; front: string; lt: string; dk: string; silk: boolean }> = {
+  A1: { dark: false, line: '#5b544c', kasumi: '#f4efe2', front: '#f4efe2', lt: '#c19a4b', dk: '#6b3f2a', silk: false },
+  A2: { dark: true, line: '#a8adb3', kasumi: '#5a6a8e', front: '#7c88a6', lt: '#8fb8d0', dk: '#23365e', silk: false },
+  A3: { dark: true, line: '#d4ad4a', kasumi: '#5b4a44', front: '#6e5a50', lt: '#c19a4b', dk: '#3a1a14', silk: false },
+  A4: { dark: true, line: '#d4ad4a', kasumi: '#4e6a4c', front: '#6a8668', lt: '#a8c050', dk: '#1e2e1c', silk: true },
+};
+export const styleOf = (area: string) => AREA_STYLE[area] ?? AREA_STYLE.A1;
 
 // ---------------------------------------------------------------- 切替（既定は新描画。URL #classic か中断メニューで旧描画）
-const ART_AREAS = new Set<AreaId>(['A1']);
+const ART_AREAS = new Set<AreaId>(['A1', 'A2', 'A3', 'A4']);
 export const artCfg = { enabled: true, hitbox: false }; // hitbox: AD 確認用の当たり判定の重ね描き（描画専用）
 function readHash() { artCfg.enabled = !/classic/i.test(location.hash); }
 if (typeof location !== 'undefined') { readHash(); window.addEventListener('hashchange', readHash); }

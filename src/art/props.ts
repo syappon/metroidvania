@@ -3,9 +3,12 @@ import { TILE } from '../constants';
 import type { DecoDef } from '../rooms/types';
 import type { Game, RtEnt } from '../game';
 import { ITEM_BY_ID } from '../items';
-import { P, brush, harai, mix, rgba } from './core';
+import { AREA_ART, P, brush, harai, mix, rgba, styleOf } from './core';
+import type { Proj } from '../enemies';
 
-const BG = '#d6c296';
+let BG = '#d6c296';
+let LINE: string = P.sumi; // 装飾の描き起こしの線（暗い地では金泥/銀泥: 紺紙金泥の要領）
+let DARK = false;
 const PAL = [P.shu, P.ni, P.suou, P.odo, P.kindei, P.moegi, P.rokusho, P.gunjo, P.hiwada, P.taisha, P.beni];
 /** 部屋データの色（旧描画用の HEX）をパレットの最寄り色へ */
 function nearest(c: string | undefined, fb: string): string {
@@ -15,12 +18,22 @@ function nearest(c: string | undefined, fb: string): string {
   for (const p of PAL) { const m = parseInt(p.slice(1), 16), d = (((m >> 16) & 255) - r) ** 2 + (((m >> 8) & 255) - g) ** 2 + ((m & 255) - b) ** 2; if (d < bd) { bd = d; best = p; } }
   return best;
 }
-// 装飾は「中景の設置物」: 淡彩（地へ寄せた色）＋墨 0.75 の線
-const soft = (c: string, k = 0.35) => mix(c, BG, k);
-const WOOD = soft(P.hiwada, 0.25), WOOD_L = soft(P.taisha, 0.3);
+// 装飾は「中景の設置物」: 淡彩（地へ寄せた色）＋墨 0.75 の線。暗い地のエリアは地へ深く寄せ、線を金泥/銀泥に
+let SOFTK = 0;
+const soft = (c: string, k = 0.35) => mix(c, BG, Math.min(0.85, k + SOFTK));
+let WOOD = soft(P.hiwada, 0.25), WOOD_L = soft(P.taisha, 0.3);
 const LN = 0.75;
+let decoArea = '';
+export function setDecoArea(area: string) {
+  if (area === decoArea) return; decoArea = area;
+  const st = styleOf(area);
+  BG = (AREA_ART[area] ?? AREA_ART.A1).bg; DARK = st.dark; LINE = st.dark ? st.line : P.sumi; SOFTK = st.dark ? 0.22 : 0;
+  WOOD = soft(P.hiwada, 0.25); WOOD_L = soft(P.taisha, 0.3);
+}
+/** 茜（A3 の反物）: 朱は危険物専用なので、装飾の赤は蘇芳寄りの茜に読み替える */
+const akane = (c: string) => (c === P.shu ? mix(P.suou, P.shu, 0.35) : c);
 
-function inkStroke(ctx: CanvasRenderingContext2D, w = LN) { ctx.strokeStyle = P.sumi; ctx.lineWidth = w; ctx.stroke(); }
+function inkStroke(ctx: CanvasRenderingContext2D, w = LN) { ctx.strokeStyle = LINE; ctx.lineWidth = w; ctx.stroke(); }
 
 export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: number, interior: boolean): boolean {
   const T = TILE, x = d.x * T, y = d.y * T, w = (d.w ?? 1) * T, h = (d.h ?? 1) * T;
@@ -31,22 +44,22 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
   switch (d.k) {
     case 'beam': { // 横木と方杖
       ctx.beginPath(); ctx.rect(x, y + 4, w, 7); ctx.fillStyle = WOOD; ctx.fill(); inkStroke(ctx);
-      ctx.strokeStyle = rgba(P.sumi, 0.4); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(x + 2, y + 7.5); ctx.lineTo(x + w - 2, y + 7.2); ctx.stroke();
+      ctx.strokeStyle = rgba(LINE, 0.4); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(x + 2, y + 7.5); ctx.lineTo(x + w - 2, y + 7.2); ctx.stroke();
       for (const sx of [x + 3, x + w - 6]) { ctx.beginPath(); ctx.rect(sx, y + 11, 3, T); ctx.fillStyle = WOOD; ctx.fill(); inkStroke(ctx); }
-      ctx.beginPath(); ctx.moveTo(x + 6, y + 11 + T * 0.7); ctx.lineTo(x + 14, y + 11); ctx.moveTo(x + w - 6, y + 11 + T * 0.7); ctx.lineTo(x + w - 14, y + 11); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.6; ctx.stroke(); ctx.strokeStyle = WOOD; ctx.lineWidth = 0.8; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + 6, y + 11 + T * 0.7); ctx.lineTo(x + 14, y + 11); ctx.moveTo(x + w - 6, y + 11 + T * 0.7); ctx.lineTo(x + w - 14, y + 11); ctx.strokeStyle = LINE; ctx.lineWidth = 1.6; ctx.stroke(); ctx.strokeStyle = WOOD; ctx.lineWidth = 0.8; ctx.stroke();
       ctx.fillStyle = P.kindei; for (const sx of [x + 3, x + w - 6]) ctx.fillRect(sx + 0.5, y + 5.5, 2, 2);
       break;
     }
     case 'post': { // 柱（檜皮、継ぎに金具）
       ctx.beginPath(); ctx.rect(x + 4.5, y, 7, h); ctx.fillStyle = WOOD; ctx.fill(); inkStroke(ctx);
-      ctx.strokeStyle = rgba(P.sumi, 0.35); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(x + 7, y); ctx.lineTo(x + 7.4, y + h); ctx.stroke();
+      ctx.strokeStyle = rgba(LINE, 0.35); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(x + 7, y); ctx.lineTo(x + 7.4, y + h); ctx.stroke();
       ctx.fillStyle = P.kindei; for (let k = 10; k < h - 4; k += 40) { ctx.fillRect(x + 4.5, y + k, 7, 1.5); }
       break;
     }
     case 'flag': { // 竿と幟（はためく）
       const c = soft(nearest(d.c, P.odo), 0.25);
       const top = y + T - h;
-      ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x + 8, y + T); ctx.lineTo(x + 8, top - 2); ctx.stroke();
+      ctx.strokeStyle = LINE; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(x + 8, y + T); ctx.lineTo(x + 8, top - 2); ctx.stroke();
       ctx.strokeStyle = WOOD_L; ctx.lineWidth = 0.6; ctx.stroke();
       ctx.beginPath(); ctx.moveTo(x + 8.5, top);
       for (let k = 0; k <= 9; k += 3) ctx.lineTo(x + 8.5 + k, top + Math.sin(time * 3 + k * 0.4) * 0.8);
@@ -60,7 +73,7 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       const cx = x + 8, base = y + T, crown = d.c ? soft(nearest(d.c, P.rokusho), 0.58) : soft(P.rokusho, 0.6); // 樹冠は地に寄せて明るく（足場と見間違えない: §2.4-1）
       ctx.fillStyle = WOOD;
       brush(ctx, [[cx - 1, base], [cx + 1, base - h * 0.35], [cx - 1, base - h * 0.7], [cx + 2, base - h * 0.95]], (t) => 6 - t * 3.5);
-      ctx.fillStyle = P.sumi;
+      ctx.fillStyle = LINE;
       brush(ctx, [[cx - 3.6, base], [cx - 1.6, base - h * 0.35], [cx - 3.6, base - h * 0.7]], harai(1.2));
       brush(ctx, [[cx, base - h * 0.55], [cx + 10, base - h * 0.68], [cx + 22 * Math.min(1.25, 0.75 + h / 260), base - h * 0.75]], harai(1.6));
       brush(ctx, [[cx, base - h * 0.42], [cx - 9, base - h * 0.55], [cx - 21 * Math.min(1.25, 0.75 + h / 260), base - h * 0.65]], harai(1.4));
@@ -76,11 +89,11 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
     }
     case 'lantern': { // 釣灯籠
       const ly = y + h;
-      ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(x + 8, y); ctx.lineTo(x + 8, ly); ctx.stroke();
+      ctx.strokeStyle = LINE; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(x + 8, y); ctx.lineTo(x + 8, ly); ctx.stroke();
       ctx.fillStyle = rgba(P.ni, 0.1 + Math.sin(time * 3 + x) * 0.03); ctx.beginPath(); ctx.arc(x + 8, ly + 8, 15, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.moveTo(x + 2, ly + 3); ctx.lineTo(x + 8, ly - 0.5); ctx.lineTo(x + 14, ly + 3); ctx.closePath(); ctx.fillStyle = WOOD; ctx.fill(); inkStroke(ctx);
       ctx.beginPath(); ctx.rect(x + 4, ly + 3, 8, 10); ctx.fillStyle = mix(P.kinpaku, P.gofun, 0.4); ctx.fill(); inkStroke(ctx);
-      ctx.strokeStyle = rgba(P.sumi, 0.6); ctx.lineWidth = 0.5; ctx.beginPath(); for (let k = 6.5; k < 12; k += 2.5) { ctx.moveTo(x + k, ly + 3); ctx.lineTo(x + k, ly + 13); } ctx.stroke();
+      ctx.strokeStyle = rgba(LINE, 0.6); ctx.lineWidth = 0.5; ctx.beginPath(); for (let k = 6.5; k < 12; k += 2.5) { ctx.moveTo(x + k, ly + 3); ctx.lineTo(x + k, ly + 13); } ctx.stroke();
       ctx.beginPath(); ctx.rect(x + 3.5, ly + 13, 9, 2); ctx.fillStyle = WOOD; ctx.fill(); inkStroke(ctx, 0.6);
       break;
     }
@@ -88,14 +101,14 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       ctx.beginPath(); ctx.moveTo(x - 4, y + h); ctx.lineTo(x + w * 0.2, y); ctx.lineTo(x + w * 0.8, y); ctx.lineTo(x + w + 4, y + h); ctx.closePath();
       if (interior) { ctx.setLineDash([3, 2]); ctx.strokeStyle = rgba(P.usuzumi, 0.5); ctx.lineWidth = 0.6; ctx.stroke(); ctx.setLineDash([]); break; }
       ctx.fillStyle = soft(P.hiwada, 0.3); ctx.fill(); inkStroke(ctx);
-      ctx.strokeStyle = rgba(P.sumi, 0.4); ctx.lineWidth = 0.4;
+      ctx.strokeStyle = rgba(LINE, 0.4); ctx.lineWidth = 0.4;
       for (let k = 4; k < h; k += 3.5) { const t = k / h; ctx.beginPath(); ctx.moveTo(x + w * 0.2 - (w * 0.2 + 4) * t, y + k); ctx.lineTo(x + w * 0.8 + (w * 0.2 + 4) * t, y + k); ctx.stroke(); }
-      ctx.beginPath(); ctx.moveTo(x + w * 0.2, y - 0.5); ctx.lineTo(x + w * 0.8, y - 0.5); ctx.strokeStyle = P.sumi; ctx.lineWidth = 2; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + w * 0.2, y - 0.5); ctx.lineTo(x + w * 0.8, y - 0.5); ctx.strokeStyle = LINE; ctx.lineWidth = 2; ctx.stroke();
       break;
     }
     case 'window': { // 連子窓（格子）
       ctx.beginPath(); ctx.rect(x, y, w, h); ctx.fillStyle = rgba(P.gofun, interior ? 0.35 : 0.55); ctx.fill(); inkStroke(ctx, 0.7);
-      ctx.strokeStyle = rgba(P.sumi, 0.7); ctx.lineWidth = 0.6; ctx.beginPath();
+      ctx.strokeStyle = rgba(LINE, 0.7); ctx.lineWidth = 0.6; ctx.beginPath();
       for (let k = 3; k < w - 1; k += 3) { ctx.moveTo(x + k, y); ctx.lineTo(x + k, y + h); }
       ctx.stroke();
       ctx.beginPath(); ctx.rect(x - 1, y - 1.5, w + 2, 1.5); ctx.rect(x - 1, y + h, w + 2, 1.5); ctx.fillStyle = WOOD; ctx.fill(); inkStroke(ctx, 0.5);
@@ -111,10 +124,10 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
     }
     case 'cart': { // 荷車（檜皮）
       ctx.beginPath(); ctx.rect(x + 1, y + 3, w - 2, h - 10); ctx.fillStyle = WOOD; ctx.fill(); inkStroke(ctx);
-      ctx.strokeStyle = rgba(P.sumi, 0.5); ctx.lineWidth = 0.4; ctx.beginPath(); for (let k = 6; k < w - 2; k += 6) { ctx.moveTo(x + k, y + 3); ctx.lineTo(x + k, y + h - 7); } ctx.stroke();
+      ctx.strokeStyle = rgba(LINE, 0.5); ctx.lineWidth = 0.4; ctx.beginPath(); for (let k = 6; k < w - 2; k += 6) { ctx.moveTo(x + k, y + 3); ctx.lineTo(x + k, y + h - 7); } ctx.stroke();
       for (const wx of [x + 9, x + w - 9]) {
         ctx.beginPath(); ctx.arc(wx, y + h - 5, 5, 0, Math.PI * 2); ctx.fillStyle = soft(P.hiwada, 0.2); ctx.fill(); inkStroke(ctx);
-        ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.5; ctx.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; ctx.moveTo(wx, y + h - 5); ctx.lineTo(wx + Math.cos(a) * 5, y + h - 5 + Math.sin(a) * 5); } ctx.stroke();
+        ctx.strokeStyle = LINE; ctx.lineWidth = 0.5; ctx.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; ctx.moveTo(wx, y + h - 5); ctx.lineTo(wx + Math.cos(a) * 5, y + h - 5 + Math.sin(a) * 5); } ctx.stroke();
         ctx.fillStyle = P.kindei; ctx.beginPath(); ctx.arc(wx, y + h - 5, 1.2, 0, Math.PI * 2); ctx.fill();
       }
       break;
@@ -123,7 +136,7 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       ctx.beginPath(); ctx.rect(x, y, w, 3.5); ctx.fillStyle = WOOD; ctx.fill(); inkStroke(ctx, 0.6);
       for (let k = 6; k < w - 4; k += 10) {
         const sw = Math.sin(time * 2 + k) * 1.2;
-        ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(x + k, y + 3.5); ctx.lineTo(x + k + sw, y + 10); ctx.stroke();
+        ctx.strokeStyle = LINE; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(x + k, y + 3.5); ctx.lineTo(x + k + sw, y + 10); ctx.stroke();
         ctx.beginPath(); ctx.arc(x + k + sw, y + 12, 2.2, 0, Math.PI * 2); ctx.rect(x + k + sw - 0.7, y + 14, 1.4, 5); ctx.fillStyle = mix(P.kindei, BG, 0.2); ctx.fill(); inkStroke(ctx, 0.5);
       }
       break;
@@ -137,12 +150,14 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       break;
     }
     case 'banner': { // 垂れ幕（布。端に房 ≤ 2px）
-      const c = soft(nearest(d.c, P.suou), 0.25);
+      const c = soft(akane(nearest(d.c, P.suou)), 0.25);
+      // 下端は尖らせない（§2.4-3）: 緩い弧＋短い房
+      const sw = (k: number) => Math.sin(time * 2 + k * 0.1) * 1.2;
       ctx.beginPath(); ctx.moveTo(x, y);
-      ctx.lineTo(x + w, y); for (let k = 0; k <= h - 4; k += 6) ctx.lineTo(x + w + Math.sin(time * 2 + k * 0.1) * 1.2, y + k);
-      ctx.lineTo(x + w + Math.sin(time * 2 + h * 0.1) * 1.2, y + h - 4);
-      ctx.lineTo(x + w / 2, y + h);
-      for (let k = h - 4; k >= 0; k -= 6) ctx.lineTo(x + Math.sin(time * 2 + k * 0.1) * 1.2, y + k);
+      ctx.lineTo(x + w, y); for (let k = 0; k <= h - 3; k += 6) ctx.lineTo(x + w + sw(k), y + k);
+      ctx.lineTo(x + w + sw(h), y + h - 2);
+      ctx.quadraticCurveTo(x + w / 2 + sw(h), y + h + 1.5, x + sw(h), y + h - 2);
+      for (let k = h - 3; k >= 0; k -= 6) ctx.lineTo(x + sw(k), y + k);
       ctx.closePath(); ctx.fillStyle = c; ctx.fill(); inkStroke(ctx);
       // 文様（金泥の円紋）
       ctx.strokeStyle = P.kindei; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.arc(x + w / 2, y + h * 0.4, Math.min(w, h) * 0.22, 0, Math.PI * 2); ctx.stroke();
@@ -153,8 +168,8 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
     case 'crate': { // 唐櫃風の木箱
       ctx.beginPath(); ctx.rect(x + 0.5, y + 0.5, w - 1, h - 1); ctx.fillStyle = soft(P.taisha, 0.3); ctx.fill(); inkStroke(ctx);
       ctx.beginPath(); ctx.rect(x + 0.5, y + 0.5, w - 1, 3); ctx.fillStyle = soft(P.hiwada, 0.25); ctx.fill(); inkStroke(ctx, 0.5);
-      ctx.strokeStyle = rgba(P.sumi, 0.5); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(x + w / 2, y + 3.5); ctx.lineTo(x + w / 2, y + h - 0.5); ctx.stroke();
-      ctx.fillStyle = P.kindei; ctx.fillRect(x + w / 2 - 1.5, y + h * 0.45, 3, 2.5); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.4; ctx.strokeRect(x + w / 2 - 1.5, y + h * 0.45, 3, 2.5);
+      ctx.strokeStyle = rgba(LINE, 0.5); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(x + w / 2, y + 3.5); ctx.lineTo(x + w / 2, y + h - 0.5); ctx.stroke();
+      ctx.fillStyle = P.kindei; ctx.fillRect(x + w / 2 - 1.5, y + h * 0.45, 3, 2.5); ctx.strokeStyle = LINE; ctx.lineWidth = 0.4; ctx.strokeRect(x + w / 2 - 1.5, y + h * 0.45, 3, 2.5);
       break;
     }
     case 'arch': { // 鳥居風の門（尖らせない。朱は使わず代赭）
@@ -166,8 +181,8 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       break;
     }
     case 'cloth': { // 吊るした端切れ（物干し）
-      const pal = [soft(P.shu, 0.3), soft(P.gunjo, 0.3), soft(P.odo, 0.15), soft(P.moegi, 0.2), soft(P.gofun, 0.15)];
-      ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(x - 2, y); ctx.quadraticCurveTo(x + w / 2, y + 3, x + w + 2, y); ctx.stroke();
+      const pal = [soft(akane(P.shu), 0.3), soft(P.gunjo, 0.3), soft(P.odo, 0.15), soft(P.moegi, 0.2), soft(P.gofun, 0.15)];
+      ctx.strokeStyle = LINE; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(x - 2, y); ctx.quadraticCurveTo(x + w / 2, y + 3, x + w + 2, y); ctx.stroke();
       for (let k = 0; k * 10 < w; k++) {
         const len = h * (0.6 + ((k * 7 + d.y) % 4) / 10), sw = Math.sin(time + k) * 0.8, cx0 = x + k * 10, sag = Math.sin((k * 10 + 4) / w * Math.PI) * 3 * 0.5;
         ctx.beginPath(); ctx.moveTo(cx0, y + sag); ctx.lineTo(cx0 + 7, y + sag); ctx.lineTo(cx0 + 7 + sw, y + sag + len); ctx.lineTo(cx0 + 3.5 + sw, y + sag + len - 1.5); ctx.lineTo(cx0 + sw, y + sag + len); ctx.closePath();
@@ -175,10 +190,172 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       }
       break;
     }
+    case 'chain': { // 鎖（縦）: 輪を交互に向けて
+      ctx.strokeStyle = LINE; ctx.lineWidth = 0.9;
+      for (let k = 0; k < h; k += 7) { ctx.beginPath(); if ((k / 7) % 2) ctx.ellipse(x + 8, y + k + 3.5, 0.8, 3.6, 0, 0, Math.PI * 2); else ctx.ellipse(x + 8, y + k + 3.5, 2.4, 3.6, 0, 0, Math.PI * 2); ctx.stroke(); }
+      break;
+    }
+    case 'rope': { // 綱（撚り）
+      const sw = Math.sin(time * 1.5) * 1.5;
+      ctx.fillStyle = soft(P.odo, 0.3);
+      brush(ctx, [[x + 8, y], [x + 8 + sw * 0.5, y + h * 0.5], [x + 8 + sw, y + h]], () => 2.2);
+      ctx.strokeStyle = LINE; ctx.lineWidth = 0.4;
+      ctx.beginPath(); for (let k = 2; k < h; k += 3) { const ox = sw * k / h; ctx.moveTo(x + 7 + ox, y + k); ctx.lineTo(x + 9 + ox, y + k + 1.8); } ctx.stroke();
+      break;
+    }
+    case 'pipe': { // 樋（竹の管）。w>h なら横
+      const horiz = w >= h, c = soft(P.rokusho, 0.45);
+      ctx.beginPath(); ctx.rect(x, y + (horiz ? 1 : 0), horiz ? w : w, horiz ? h - 2 : h); ctx.fillStyle = c; ctx.fill(); inkStroke(ctx, 0.6);
+      ctx.strokeStyle = rgba(LINE, 0.5); ctx.lineWidth = 0.4; ctx.beginPath();
+      if (horiz) { ctx.moveTo(x, y + h * 0.38); ctx.lineTo(x + w, y + h * 0.38); } else { ctx.moveTo(x + w * 0.35, y); ctx.lineTo(x + w * 0.35, y + h); }
+      ctx.stroke();
+      ctx.strokeStyle = LINE; ctx.lineWidth = 0.9; ctx.beginPath(); // 節
+      if (horiz) for (let k = 14; k < w; k += 22) { ctx.moveTo(x + k, y + 1); ctx.lineTo(x + k, y + h - 1); }
+      else for (let k = 14; k < h; k += 22) { ctx.moveTo(x, y + k); ctx.lineTo(x + w, y + k); }
+      ctx.stroke();
+      break;
+    }
+    case 'waterfall': { // 滝（遠景の水。群青の淡彩に白群の流れの線。截金の格子は使わない）
+      ctx.globalAlpha = 0.55; ctx.fillStyle = soft(P.gunjo, 0.35); ctx.fillRect(x, y, w, h);
+      ctx.globalAlpha = 0.7; ctx.strokeStyle = soft(P.byakugun, 0.1); ctx.lineWidth = 0.6;
+      for (let k = 2; k < w; k += 4) {
+        const off = (time * 40 + k * 7) % 18;
+        ctx.beginPath();
+        for (let yy = -18 + off; yy < h; yy += 18) { const y0 = Math.max(0, yy), y1 = Math.min(h, yy + 11); if (y1 <= y0) continue; ctx.moveTo(x + k + Math.sin((y + y0) * 0.15) * 0.6, y + y0); ctx.quadraticCurveTo(x + k + 1, y + (y0 + y1) / 2, x + k + Math.sin((y + y1) * 0.15) * 0.6, y + y1); }
+        ctx.stroke();
+      }
+      // 滝壺の飛沫（胡粉の小さな輪、霞の代わり）
+      ctx.globalAlpha = 0.45; ctx.strokeStyle = soft(P.gofun, 0.15); ctx.lineWidth = 0.5;
+      for (let k = 0; k < 4; k++) { const u = (time * 0.8 + k / 4) % 1; ctx.beginPath(); ctx.ellipse(x + w / 2 + (k - 1.5) * w * 0.25, y + h - 1, 2 + u * 4, 1 + u * 1.5, 0, 0, Math.PI * 2); ctx.stroke(); }
+      break;
+    }
+    case 'furnace': { // 炉（土の竈）。火は丹、口は丸いアーチ（尖らせない・面積は小さく）
+      const c = soft(P.taisha, 0.3);
+      ctx.beginPath(); ctx.moveTo(x, y + h); ctx.lineTo(x, y + h * 0.35); ctx.quadraticCurveTo(x + w / 2, y - h * 0.08, x + w, y + h * 0.35); ctx.lineTo(x + w, y + h); ctx.closePath();
+      ctx.fillStyle = c; ctx.fill(); inkStroke(ctx, 0.9);
+      ctx.strokeStyle = rgba(LINE, 0.45); ctx.lineWidth = 0.4; ctx.beginPath(); for (let yy = y + h * 0.45; yy < y + h; yy += 7) { ctx.moveTo(x + 1, yy); ctx.lineTo(x + w - 1, yy); } ctx.stroke();
+      // 煙突
+      ctx.beginPath(); ctx.rect(x + w / 2 - 5, y - 2 * T + 4, 10, 2 * T); ctx.fillStyle = soft(P.hiwada, 0.3); ctx.fill(); inkStroke(ctx, 0.7);
+      // 口と火
+      const mw = Math.min(w * 0.4, 14), mh = Math.min(h * 0.32, 12), mx = x + w / 2, my = y + h;
+      ctx.beginPath(); ctx.moveTo(mx - mw / 2, my); ctx.lineTo(mx - mw / 2, my - mh * 0.55); ctx.arc(mx, my - mh * 0.55, mw / 2, Math.PI, 0); ctx.lineTo(mx + mw / 2, my); ctx.closePath();
+      ctx.fillStyle = LINE; ctx.fill();
+      const fl = 0.75 + Math.sin(time * 6) * 0.15;
+      ctx.globalAlpha = fl; ctx.fillStyle = P.ni;
+      ctx.beginPath(); ctx.ellipse(mx, my - 2.5, mw * 0.32, 2.6 + Math.sin(time * 9) * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = P.kinpaku; ctx.beginPath(); ctx.ellipse(mx, my - 2, mw * 0.14, 1.2, 0, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'gear': { // 機の歯車（木）。歯は丸めた凸（三角にしない）
+      const cx = x + w / 2, cy = y + w / 2, rr = w / 2, ang = time * (d.s ?? 0.6), nT = Math.max(8, Math.round(rr * 0.8));
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
+      ctx.beginPath();
+      for (let i = 0; i < nT; i++) { const a0 = i / nT * Math.PI * 2, a1 = (i + 0.5) / nT * Math.PI * 2; ctx.arc(0, 0, rr * 0.84, a0, a1 - 0.08); ctx.arc(0, 0, rr, a1 - 0.02, (i + 1) / nT * Math.PI * 2 - 0.1); }
+      ctx.closePath(); ctx.fillStyle = soft(P.hiwada, 0.3); ctx.fill(); inkStroke(ctx, 0.8);
+      ctx.beginPath(); ctx.arc(0, 0, rr * 0.62, 0, Math.PI * 2); ctx.strokeStyle = rgba(LINE, 0.6); ctx.lineWidth = 0.5; ctx.stroke();
+      ctx.beginPath(); for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2; ctx.moveTo(Math.cos(a) * rr * 0.2, Math.sin(a) * rr * 0.2); ctx.lineTo(Math.cos(a) * rr * 0.62, Math.sin(a) * rr * 0.62); } ctx.lineWidth = 1.4; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, rr * 0.18, 0, Math.PI * 2); ctx.fillStyle = soft(P.kindei, 0.15); ctx.fill(); inkStroke(ctx, 0.6);
+      ctx.restore();
+      break;
+    }
+    case 'shelf': { // 棚（巻いた反物を寝かせる）
+      ctx.beginPath(); ctx.rect(x, y, w, h); ctx.fillStyle = soft(P.hiwada, 0.45); ctx.fill(); inkStroke(ctx, 0.7);
+      const rows = Math.max(1, Math.round(h / 20)), pal = [akane(P.shu), P.gunjo, P.odo, P.rokusho, P.koki, P.kinu].map((c) => soft(c, 0.35));
+      for (let rI = 0; rI < rows; rI++) {
+        const yy = y + rI * (h / rows), rh = h / rows;
+        ctx.beginPath(); ctx.rect(x, yy + rh - 3, w, 3); ctx.fillStyle = WOOD; ctx.fill(); inkStroke(ctx, 0.5);
+        for (let xx = 3, i = 0; xx < w - 7; i++) {
+          const bw = 5 + ((i * 7 + rI * 3 + d.x) % 3), bh = Math.min(rh - 6, 7 + (i % 2) * 2);
+          ctx.beginPath(); ctx.ellipse(x + xx + bw / 2, yy + rh - 3 - bh / 2, bw / 2, bh / 2, 0, 0, Math.PI * 2); ctx.fillStyle = pal[(i + rI * 2 + d.y) % pal.length]; ctx.fill(); inkStroke(ctx, 0.5);
+          ctx.beginPath(); ctx.ellipse(x + xx + bw / 2, yy + rh - 3 - bh / 2, bw / 5, bh / 5, 0, 0, Math.PI * 2); ctx.strokeStyle = rgba(LINE, 0.6); ctx.lineWidth = 0.4; ctx.stroke();
+          xx += bw + 1;
+        }
+      }
+      break;
+    }
     default: ok = false;
   }
   ctx.restore();
   return ok;
+}
+
+// ---------------------------------------------------------------- ボス戦の閉鎖（一時的な固体）: エリアごとの柵
+export function drawFenceCell(ctx: CanvasRenderingContext2D, area: string, X: number, Y: number, up: boolean, down: boolean, time: number) {
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (area === 'A2') { // 水門の板: 藍の厚板に銀泥の帯金
+    ctx.fillStyle = mix(P.ai, P.gunjo, 0.35); ctx.fillRect(X + 1, Y, 14, 16);
+    ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.8; ctx.strokeRect(X + 1.4, Y + (up ? 0 : 0.4), 13.2, 16 - (up ? 0 : 0.4) - (down ? 0 : 0.4));
+    ctx.strokeStyle = rgba(P.sumi, 0.6); ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(X + 1.5, Y + 5.3); ctx.lineTo(X + 14.5, Y + 5.3); ctx.moveTo(X + 1.5, Y + 10.6); ctx.lineTo(X + 14.5, Y + 10.6); ctx.stroke();
+    ctx.fillStyle = P.gindei; ctx.fillRect(X + 1, Y + 7, 14, 1.6); ctx.fillStyle = P.sumi; ctx.fillRect(X + 4, Y + 7.3, 1, 1); ctx.fillRect(X + 11, Y + 7.3, 1, 1);
+  } else if (area === 'A3') { // 焼けた格子: 墨の角材に金泥の鋲
+    ctx.fillStyle = mix(P.sumi, P.hiwada, 0.35);
+    ctx.fillRect(X + 2, Y, 3, 16); ctx.fillRect(X + 11, Y, 3, 16); ctx.fillRect(X + 1, Y + 6.5, 14, 3);
+    ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.7; ctx.strokeRect(X + 2, Y, 3, 16); ctx.strokeRect(X + 11, Y, 3, 16); ctx.strokeRect(X + 1, Y + 6.5, 14, 3);
+    ctx.fillStyle = P.kindei; for (const px of [X + 3.5, X + 12.5]) { ctx.beginPath(); ctx.arc(px, Y + 8, 0.9, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = rgba(P.ni, 0.25 + Math.sin(time * 5 + X) * 0.08); ctx.fillRect(X + 2.5, Y + 12, 2, 1); // 熾火の名残（小さく）
+  } else if (area === 'A4') { // 蔦の杭: 苔むした杭に蔦が絡む
+    ctx.fillStyle = mix(P.hiwada, P.rokusho, 0.25); ctx.fillRect(X + 4, Y, 8, 16);
+    ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(X + 4, Y); ctx.lineTo(X + 4, Y + 16); ctx.moveTo(X + 12, Y); ctx.lineTo(X + 12, Y + 16); ctx.stroke();
+    if (!up) { ctx.beginPath(); ctx.ellipse(X + 8, Y + 0.8, 4, 1.2, 0, 0, Math.PI * 2); ctx.fillStyle = P.rokusho; ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = P.rokusho;
+    brush(ctx, [[X + 3, Y + 2], [X + 9, Y + 6], [X + 13, Y + 10], [X + 6, Y + 15]], () => 1.1);
+    ctx.fillStyle = P.byakuroku; for (const [px, py] of [[X + 9, Y + 5], [X + 12.5, Y + 11], [X + 5, Y + 14]]) { ctx.beginPath(); ctx.ellipse(px, py, 1.6, 0.9, 0.6, 0, Math.PI * 2); ctx.fill(); }
+  } else { // A1 柴垣（檜皮の柵）
+    ctx.fillStyle = P.hiwada; ctx.fillRect(X + 1, Y, 14, 16);
+    ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.8; ctx.strokeRect(X + 1.4, Y + 0.4, 13.2, 15.2);
+    ctx.beginPath(); ctx.moveTo(X + 1.5, Y + 8); ctx.lineTo(X + 14.5, Y + 8); ctx.moveTo(X + 8, Y); ctx.lineTo(X + 8, Y + 16); ctx.stroke();
+    ctx.fillStyle = P.kindei; ctx.fillRect(X + 6.8, Y + 6.8, 2.4, 2.4);
+  }
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- 圧砕機（A3）: 檜皮の大槌。打面は朱の鋸歯（危険物）。持ち上がる間は丹の隈で予兆
+export function drawCrusherArt(ctx: CanvasRenderingContext2D, e: RtEnt, area: string) {
+  const ext = e.ext ?? 1, hh = Math.max(4, e.h * ext), x0 = e.x + 1, w = e.w - 2;
+  const rising = ext > 0 && ext < 1;
+  void area;
+  ctx.save(); ctx.lineJoin = 'round';
+  // 梁と吊り綱
+  ctx.beginPath(); ctx.rect(e.x + 4, e.y - 4, e.w - 8, 4); ctx.fillStyle = P.hiwada; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.8; ctx.stroke();
+  // 槌の胴（檜皮の厚板を金泥の帯金で締める）
+  const body = Math.max(0, hh - 6);
+  ctx.beginPath(); ctx.rect(x0 + 1, e.y, w - 2, body); ctx.fillStyle = mix(P.hiwada, P.taisha, 0.3); ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.stroke();
+  ctx.strokeStyle = rgba(P.sumi, 0.45); ctx.lineWidth = 0.5; ctx.beginPath();
+  for (let k = 5; k < w - 3; k += 6) { ctx.moveTo(x0 + k, e.y + 1); ctx.lineTo(x0 + k + 0.5, e.y + body - 1); } ctx.stroke();
+  ctx.fillStyle = P.kindei; for (let k = 8; k < body - 4; k += 16) { ctx.fillRect(x0 + 1, e.y + k, w - 2, 1.6); }
+  if (rising) { ctx.globalAlpha = 0.85; ctx.fillStyle = P.ni; ctx.fillRect(x0 + 2, e.y + body - 5, w - 4, 4); ctx.globalAlpha = 1; } // 予兆: 打面の上に丹の隈
+  // 打面: 朱の鋸歯（下向き）
+  const fy = e.y + body;
+  ctx.beginPath(); ctx.moveTo(x0, fy);
+  const n = Math.max(3, Math.round(w / 4));
+  for (let k = 0; k < n; k++) { ctx.lineTo(x0 + (k + 0.5) * w / n, fy + 6); ctx.lineTo(x0 + (k + 1) * w / n, fy); }
+  ctx.closePath(); ctx.fillStyle = P.shu; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.lineJoin = 'miter'; ctx.stroke(); ctx.lineJoin = 'round';
+  ctx.fillStyle = P.sumi; ctx.fillRect(x0, fy - 0.5, w, 1.5);
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- 弾: 敵弾は朱の芯＋胡粉 1px の縁（丸・針形）。ツムギの投げ針は銀
+export function drawProjArt(ctx: CanvasRenderingContext2D, p: Proj, time: number) {
+  const a = Math.atan2(p.vy, p.vx);
+  ctx.save(); ctx.translate(p.x, p.y);
+  if (!p.hostile) {
+    ctx.rotate(a);
+    ctx.beginPath(); ctx.moveTo(-5, -0.8); ctx.lineTo(4, -0.5); ctx.lineTo(6, 0); ctx.lineTo(4, 0.5); ctx.lineTo(-5, 0.8); ctx.closePath();
+    ctx.fillStyle = P.gindei; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.stroke();
+    ctx.strokeStyle = P.shu; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(-5, 0); ctx.quadraticCurveTo(-8, Math.sin(time * 20) * 1.5, -10, 0.5); ctx.stroke();
+  } else if (p.color === '#e8e8ff' || p.color === '#e8f8ff' || p.color === '#e0f8ff') { // 糸・氷の針形
+    ctx.rotate(a);
+    const L = p.r * 2.2;
+    ctx.beginPath(); ctx.moveTo(-L, 0); ctx.quadraticCurveTo(-L * 0.2, -p.r * 0.75, L, 0); ctx.quadraticCurveTo(-L * 0.2, p.r * 0.75, -L, 0); ctx.closePath();
+    ctx.fillStyle = P.shu; ctx.fill(); ctx.strokeStyle = P.gofun; ctx.lineWidth = 1; ctx.stroke();
+    ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.4; ctx.stroke();
+  } else { // 丸い弾
+    ctx.beginPath(); ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+    ctx.fillStyle = P.shu; ctx.fill(); ctx.strokeStyle = P.gofun; ctx.lineWidth = 1; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, p.r + 0.6, 0, Math.PI * 2); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.4; ctx.stroke();
+    ctx.fillStyle = P.gofun; ctx.beginPath(); ctx.arc(-p.r * 0.35, -p.r * 0.35, p.r * 0.25, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------- 設置物

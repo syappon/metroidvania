@@ -1,7 +1,7 @@
 // 地形の焼き込み（§4.2）: 部屋入場時に静的タイルを部屋サイズのオフスクリーン 1 枚へ。料紙の地のパターン（§4.1）
 import { TILE } from '../constants';
 import type { RoomRT } from '../world';
-import { AREA_ART, Baked, P, bake, brush, harai, hashStr, mix, noise1, rgba, rng, shiftL } from './core';
+import { AREA_ART, Baked, P, bake, brush, harai, hashStr, mix, noise1, rgba, rng, shiftL, styleOf } from './core';
 
 // ---------------------------------------------------------------- 料紙（128×128 の繰り返し。エリアごとに 1 枚）
 const paperCache = new Map<string, { pat: CanvasPattern; s: number }>();
@@ -41,10 +41,10 @@ export function paperPattern(ctx: CanvasRenderingContext2D, area: string, s: num
 
 // ---------------------------------------------------------------- 岩絵具のテクスチャ（§4.2-4: 明暗 2 色の粒＋下地のむら）。層の色ごとに 128×128
 const grainTex = new Map<string, Baked>();
-function grainTexture(base: string, seed: number, s: number): Baked {
-  const key = base + ':' + seed + ':' + s; const hit = grainTex.get(key); if (hit) return hit;
+function grainTexture(base: string, seed: number, s: number, tl: string = P.odo, td: string = P.hiwada): Baked {
+  const key = base + ':' + seed + ':' + s + tl + td; const hit = grainTex.get(key); if (hit) return hit;
   const N = 128, b = bake(N, N, s), x = b.x, R = rng(seed);
-  const lt = shiftL(base, 10, P.odo, 0.3), dk = shiftL(base, -10, P.hiwada, 0.3);
+  const lt = shiftL(base, 10, tl, 0.3), dk = shiftL(base, -10, td, 0.3);
   x.fillStyle = base; x.fillRect(0, 0, N, N);
   const wrap = (px: number, py: number, r: number, f: (X: number, Y: number) => void) => {
     const xs = [0], ys = [0];
@@ -81,8 +81,9 @@ function grainTexture(base: string, seed: number, s: number): Baked {
   grainTex.set(key, b);
   return b;
 }
-function grainPattern(ctx: CanvasRenderingContext2D, base: string, seed: number, s: number): CanvasPattern {
-  const pat = ctx.createPattern(grainTexture(base, seed, s).c, 'repeat')!;
+function grainPattern(ctx: CanvasRenderingContext2D, base: string, seed: number, s: number, area = 'A1'): CanvasPattern {
+  const st = styleOf(area);
+  const pat = ctx.createPattern(grainTexture(base, seed, s, st.lt, st.dk).c, 'repeat')!;
   pat.setTransform(new DOMMatrix([1 / s, 0, 0, 1 / s, 0, 0]));
   return pat;
 }
@@ -249,8 +250,8 @@ export function areaArt(area: string) {
   return A as Required<typeof A>;
 }
 /** 皴の役のエリア別読み替え（§4.2）: A1＝薄墨の皴、A2＝銀泥の石垣の継ぎ目、A3＝板目、A4＝苔の毛羽 */
-const AREA_SHUN: Record<string, 'sumi' | 'stone' | 'wood' | 'moss'> = { A1: 'sumi' };
-const SHUN_COLOR: Record<string, string> = { sumi: mix(P.usuzumi, P.sumi, 0.45), stone: P.gindei, wood: P.hiwada, moss: P.byakuroku };
+const AREA_SHUN: Record<string, 'sumi' | 'stone' | 'wood' | 'moss'> = { A1: 'sumi', A2: 'stone', A3: 'wood', A4: 'moss' };
+const SHUN_COLOR: Record<string, string> = { sumi: mix(P.usuzumi, P.sumi, 0.45), stone: P.gindei, wood: mix(P.hiwada, P.sumi, 0.35), moss: P.byakuroku };
 
 export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
   const t0 = performance.now();
@@ -263,7 +264,7 @@ export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
   const inR = (tx: number, ty: number) => tx >= 0 && ty >= 0 && tx < tw && ty < th;
 
   // 1) 地（平塗り＋粒）: 固体タイルをまとめて胴のテクスチャで塗る
-  x.fillStyle = grainPattern(x, A.body, 101, s);
+  x.fillStyle = grainPattern(x, A.body, 101, s, area);
   x.beginPath();
   for (let ty = 0; ty < th; ty++) {
     let run = -1;
@@ -295,8 +296,8 @@ export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
     for (const l of loops) { x.moveTo(l[0][0], l[0][1]); for (let i = 1; i < l.length; i++) x.lineTo(l[i][0], l[i][1]); x.closePath(); }
     x.fill('evenodd');
   };
-  fillLoops(L1, grainPattern(x, A.deep, 303, s));
-  fillLoops(L2, grainPattern(x, A.deep2, 505, s));
+  fillLoops(L1, grainPattern(x, A.deep, 303, s, area));
+  fillLoops(L2, grainPattern(x, A.deep2, 505, s, area));
 
   const tC = performance.now();
   // 3) 皴（打ち込み→抜きの短線。層線とほぼ平行 ±20°、2〜3 本の束）
@@ -338,11 +339,69 @@ export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
       const px = R() * W, py = R() * H, v = F1at(px, py);
       if (deep ? v < 1 : (v > -1 || Dat(px, py) < 3.5)) continue;
       if (!okTile(px, py)) continue;
-      made += cluster(px, py, deep);
+      made += shunMode === 'moss' ? mossTuft(px, py, deep) : cluster(px, py, deep);
     }
   };
-  place(Math.round(deepCells * CELL * CELL / 256 * 1.5), true);
-  place(Math.round(bandCells * CELL * CELL / 5 / 32), false);
+  // A4 苔の毛羽: 白緑の短い線を上向きに（打ち込み→抜き）
+  const mossTuft = (px: number, py: number, deep: boolean) => {
+    const m = 3 + Math.floor(R() * 3); let d = 0;
+    for (let k = 0; k < m; k++) {
+      const bx = px + (k - m / 2) * 1.3 + (R() - 0.5), by = py + (R() - 0.5) * 1.5, L = 3 + R() * 3.5, a = -Math.PI / 2 + (R() - 0.5) * 0.9;
+      const ex = bx + Math.cos(a) * L, ey = by + Math.sin(a) * L;
+      if (!okTile(bx, by) || !okTile(ex, ey) || Dat(ex, ey) < 3) continue;
+      x.globalAlpha = deep ? 0.42 : 0.32;
+      brush(x, [[bx, by], [(bx + ex) / 2 + (R() - 0.5) * 0.8, (by + ey) / 2], [ex, ey]], harai(0.9)); d++;
+    }
+    return d;
+  };
+  if (shunMode === 'stone') { // A2 石垣の継ぎ目: 横長の不揃いな石（銀泥 α0.5）
+    const RS = rng(seed ^ 0x5701);
+    const ok2 = (px: number, py: number) => okTile(px, py) && Dat(px, py) >= 3;
+    let y0 = 2 + RS() * 4, row = 0;
+    while (y0 < H) {
+      const ch = 7 + RS() * 3; let px = -RS() * 14 - (row % 2) * 6;
+      while (px < W) {
+        const L = 10 + RS() * 12, wob = (RS() - 0.5) * 1.2;
+        const a0 = [px + 1, y0 + wob], a1 = [px + L - 1, y0 - wob * 0.5];
+        x.globalAlpha = 0.5;
+        if (ok2(a0[0], a0[1]) && ok2(a1[0], a1[1]) && ok2((a0[0] + a1[0]) / 2, a0[1])) brush(x, [a0, [(a0[0] + a1[0]) / 2, y0 + wob * 0.3 + (RS() - 0.5)], a1], (t) => 0.75 * Math.sin(Math.PI * (0.1 + t * 0.8)));
+        const jx = px + L + (RS() - 0.5);
+        if (RS() < 0.8 && ok2(jx, y0 + 1) && ok2(jx, y0 + ch - 1)) brush(x, [[jx, y0 + 0.5], [jx + (RS() - 0.5) * 0.8, y0 + ch / 2], [jx + (RS() - 0.5), y0 + ch - 0.5]], (t) => 0.7 * Math.sin(Math.PI * (0.1 + t * 0.8)));
+        px += L;
+      }
+      y0 += ch; row++;
+    }
+    x.globalAlpha = 1;
+  } else if (shunMode === 'wood') { // A3 板目: 横に流れる木目（檜皮寄りの暗色）＋ところどころ煤の薄墨 α0.2
+    const RW = rng(seed ^ 0x3001);
+    x.fillStyle = P.usuzumi;
+    for (let i = 0, n = Math.round(W * H / 2600); i < n; i++) {
+      const px = RW() * W, py = RW() * H; if (!okTile(px, py) || Dat(px, py) < 5) continue;
+      x.globalAlpha = 0.2; const rr = 4 + RW() * 7;
+      x.beginPath(); x.ellipse(px, py, rr * 1.6, rr * 0.7, (RW() - 0.5) * 0.4, 0, Math.PI * 2); x.fill();
+    }
+    x.fillStyle = SHUN_COLOR.wood;
+    let yy = 1 + RW() * 3;
+    while (yy < H) {
+      let px = -RW() * 30;
+      while (px < W) {
+        const L = 20 + RW() * 40, amp = 0.6 + RW() * 1.2, ph = RW() * 6;
+        const pts: number[][] = [];
+        for (let k = 0; k <= 8; k++) { const xx = px + L * k / 8; pts.push([xx, yy + Math.sin(ph + k * 0.8) * amp]); }
+        if (pts.every((p) => okTile(p[0], p[1]) && Dat(p[0], p[1]) >= 3)) {
+          x.globalAlpha = 0.38 + RW() * 0.12;
+          brush(x, pts, (t) => (0.5 + RW() * 0.05) * Math.sin(Math.PI * (0.08 + t * 0.84)) + 0.15);
+          if (RW() < 0.12) { const kx = px + L * 0.5, ky = yy + 1.2; x.globalAlpha = 0.45; x.beginPath(); x.ellipse(kx, ky, 2.2, 1.1, 0, 0, Math.PI * 2); x.lineWidth = 0.5; x.strokeStyle = SHUN_COLOR.wood; x.stroke(); }
+        }
+        px += L + 3 + RW() * 10;
+      }
+      yy += 3 + RW() * 4;
+    }
+    x.globalAlpha = 1;
+  } else {
+    place(Math.round(deepCells * CELL * CELL / 256 * 1.5), true);
+    place(Math.round(bandCells * CELL * CELL / 5 / 32), false);
+  }
   x.globalAlpha = 1;
 
   const tD = performance.now();
@@ -412,17 +471,44 @@ export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
   // 6) 墨の外縁（空気に接する辺のみ。肥痩あり・凸角で太く溜める）
   inkOutline(x, r, solid, inR, seed);
 
-  // 7) 草の葉先（上縁から 2〜3px 跳ねる）
-  x.fillStyle = A.top;
+  // 7) 上縁の際: A1＝草の葉先（2〜3px 跳ねる）、A4＝苔の毛羽、A2＝濡れた光（白群の短い横線）、A3＝なし（煤けた土間）
   for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
     if (!solid(tx, ty) || !inR(tx, ty) || solid(tx, ty - 1) || !inR(tx, ty - 1)) continue;
     if (r.tiles[ty][tx] === 'I') continue;
     const R = rng(seed ^ (tx * 7919 + ty * 104729));
-    const n = 2 + Math.floor(R() * 3);
-    for (let i = 0; i < n; i++) {
-      const bx = tx * TILE + 1 + R() * 14, hgt = 2 + R() * 1.5, lean = (R() - 0.4) * 2.2;
-      brush(x, [[bx, ty * TILE + 1.2], [bx + lean * 0.5, ty * TILE - hgt * 0.5], [bx + lean, ty * TILE - hgt]], (t) => 1.1 * (1 - t) + 0.1);
+    if (area === 'A1' || area === 'A4') {
+      x.fillStyle = A.top;
+      const n = area === 'A4' ? 3 + Math.floor(R() * 3) : 2 + Math.floor(R() * 3);
+      for (let i = 0; i < n; i++) {
+        const bx = tx * TILE + 1 + R() * 14, hgt = area === 'A4' ? 1.2 + R() * 1.2 : 2 + R() * 1.5, lean = (R() - 0.4) * (area === 'A4' ? 1.2 : 2.2);
+        brush(x, [[bx, ty * TILE + 1.2], [bx + lean * 0.5, ty * TILE - hgt * 0.5], [bx + lean, ty * TILE - hgt]], (t) => (area === 'A4' ? 0.8 : 1.1) * (1 - t) + 0.1);
+      }
+    } else if (area === 'A2') {
+      x.fillStyle = rgba(P.gofun, 0.55);
+      for (let i = 0; i < 2; i++) { const bx = tx * TILE + 1 + R() * 10; x.fillRect(bx, ty * TILE + 0.8, 2 + R() * 3, 0.5); }
     }
+  }
+
+  // 御簾（裂け幕 |）: 檜皮の細い横桟＋縦糸、α0.6、上端に萌黄の縁布と朱房（2px 以下）
+  for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
+    if (r.tiles[ty][tx] !== '|') continue;
+    const X = tx * TILE, Y = ty * TILE, top = T(tx, ty - 1) !== '|';
+    x.globalAlpha = 0.6;
+    x.fillStyle = mix(P.hiwada, P.odo, 0.25);
+    for (let k = 0.5; k < TILE; k += 1.6) x.fillRect(X + 2, Y + k, TILE - 4, 0.8);
+    x.fillStyle = P.sumi; x.fillRect(X + 4.5, Y, 0.4, TILE); x.fillRect(X + 8, Y, 0.4, TILE); x.fillRect(X + 11.5, Y, 0.4, TILE);
+    x.globalAlpha = 1;
+    x.fillStyle = P.sumi; x.fillRect(X + 1.4, Y, 0.6, TILE); x.fillRect(X + TILE - 2, Y, 0.6, TILE);
+    if (top) {
+      x.fillStyle = P.moegi; x.fillRect(X + 1, Y, TILE - 2, 3); x.strokeStyle = P.sumi; x.lineWidth = 0.5; x.strokeRect(X + 1.25, Y + 0.25, TILE - 2.5, 2.5);
+      x.fillStyle = P.kindei; x.fillRect(X + 3, Y + 1, 1, 1); x.fillRect(X + 12, Y + 1, 1, 1);
+      x.fillStyle = P.shu; x.beginPath(); x.ellipse(X + 8, Y + 4.4, 0.8, 1, 0, 0, Math.PI * 2); x.fill(); // 朱房（丸く、2px 以下）
+    }
+  }
+  // 杭（o）: 金泥の擬宝珠（直径 8px、墨輪郭）
+  for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
+    if (r.tiles[ty][tx] !== 'o') continue;
+    giboshi(x, tx * TILE + 8, ty * TILE + 8);
   }
 
   // 8) 足場 =: 檜皮の薄板（厚さ 5px、上下に墨 1px、木口に金泥の金具。下に影を描かない）
@@ -566,10 +652,21 @@ function inkOutline(x: CanvasRenderingContext2D, r: RoomRT, solid: (tx: number, 
 }
 function dirOf(dx: number, dy: number) { return dx > 0 ? 0 : dy > 0 ? 1 : dx < 0 ? 2 : 3; }
 
+/** 擬宝珠（杭）。中心 (cx, cy)、直径 8px */
+export function giboshi(x: CanvasRenderingContext2D, cx: number, cy: number) {
+  x.lineJoin = 'round';
+  x.beginPath(); x.rect(cx - 2.2, cy + 2.2, 4.4, 2.4); x.fillStyle = P.hiwada; x.fill(); x.strokeStyle = P.sumi; x.lineWidth = 0.7; x.stroke();
+  x.beginPath(); x.moveTo(cx, cy - 5); x.quadraticCurveTo(cx + 0.8, cy - 3.4, cx + 2.6, cy - 2.4); x.bezierCurveTo(cx + 4.6, cy - 1, cx + 4.4, cy + 2.4, cx + 2.6, cy + 2.6);
+  x.lineTo(cx - 2.6, cy + 2.6); x.bezierCurveTo(cx - 4.4, cy + 2.4, cx - 4.6, cy - 1, cx - 2.6, cy - 2.4); x.quadraticCurveTo(cx - 0.8, cy - 3.4, cx, cy - 5); x.closePath();
+  x.fillStyle = P.kindei; x.fill(); x.strokeStyle = P.sumi; x.lineWidth = 1; x.stroke();
+  x.fillStyle = P.kinpaku; x.beginPath(); x.ellipse(cx - 1.4, cy - 0.6, 0.9, 1.4, -0.4, 0, Math.PI * 2); x.fill();
+  x.strokeStyle = P.sumi; x.lineWidth = 0.5; x.beginPath(); x.moveTo(cx - 3.6, cy + 1); x.lineTo(cx + 3.6, cy + 1); x.stroke();
+}
+
 /** ほつれ水: 蘇芳 α0.55＋底へ濃く、水面に朱の解け糸の波線 2 本 */
-export function drawWater(ctx: CanvasRenderingContext2D, ra: RoomArt, time: number, vx0: number, vx1: number) {
+export function drawWater(ctx: CanvasRenderingContext2D, ra: RoomArt, time: number, vx0: number, vx1: number, vy0 = -1e9, vy1 = 1e9) {
   for (const w of ra.water) {
-    if (w.x > vx1 || w.x + w.w < vx0) continue;
+    if (w.x > vx1 || w.x + w.w < vx0 || w.y > vy1 || w.y + w.h < vy0) continue;
     ctx.fillStyle = rgba(P.suou, 0.55); ctx.fillRect(w.x, w.y, w.w, w.h);
     ctx.fillStyle = rgba(P.suou, 0.35); ctx.fillRect(w.x, w.y + (w.surf ? 8 : 0), w.w, w.surf ? 8 : 16);
     if (!w.surf) continue;

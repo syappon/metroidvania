@@ -3,7 +3,7 @@ import { VIEW_H, VIEW_W } from '../constants';
 import { AREAS } from '../rooms';
 import { ITEMS } from '../items';
 import type { Game } from '../game';
-import { Baked, MINCHO, P, bake, hashStr, put, rgba, rng, scaleOf, sunago, textM } from './core';
+import { Baked, MINCHO, P, bake, hashStr, put, rgba, rng, scaleOf, styleOf, sunago, textM } from './core';
 import { drawItemArt, knot } from './props';
 
 const cache = new Map<string, Baked>();
@@ -59,11 +59,17 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
   const label = `${area.name}　${g.room.def.name ?? ''}`;
   ctx.font = `10px ${MINCHO}`;
   const lw = Math.ceil(ctx.measureText(label).width) + 16, lh = 17, lx = VIEW_W - lw - 5, ly = 5;
-  put(ctx, cached('shikishi:' + label, lw, lh, s, (x) => {
-    paperBand(x, lw, lh, 0.9, hashStr(label), true);
+  const darkA = styleOf(g.room.def.area).dark;
+  put(ctx, cached('shikishi:' + (darkA ? 'kon:' : '') + label, lw, lh, s, (x) => {
+    if (darkA) { // 暗いエリアは紺紙に金泥の字（§8）
+      const R = rng(hashStr(label));
+      x.globalAlpha = 0.92; x.fillStyle = '#182448'; x.fillRect(0.5, 0.5, lw - 1, lh - 1); x.globalAlpha = 1;
+      sunago(x, R, 1, 1, Math.min(18, lw * 0.18), lh - 2, 8, 0.9); sunago(x, R, lw - Math.min(18, lw * 0.18) - 1, 1, Math.min(18, lw * 0.18), lh - 2, 8, 0.9);
+      x.strokeStyle = P.sumi; x.lineWidth = 1; x.strokeRect(0.5, 0.5, lw - 1, lh - 1);
+    } else paperBand(x, lw, lh, 0.9, hashStr(label), true);
     x.strokeStyle = P.kindei; x.lineWidth = 1.4;
     for (const [cx, cy, dx, dy] of [[1.5, 1.5, 1, 1], [lw - 1.5, 1.5, -1, 1], [1.5, lh - 1.5, 1, -1], [lw - 1.5, lh - 1.5, -1, -1]]) { x.beginPath(); x.moveTo(cx + dx * 5, cy); x.lineTo(cx, cy); x.lineTo(cx, cy + dy * 5); x.stroke(); }
-    textM(x, label, lw / 2, 12, P.sumi, 'center', 10);
+    textM(x, label, lw / 2, 12, darkA ? P.kinpaku : P.sumi, 'center', 10);
   }), lx, ly);
   if (g.canDye()) { // 色の状態: 朱/藍の小さな色紙
     const c = st.color === 'r' ? P.shuBlock : P.aiBlock, cx = lx - 15;

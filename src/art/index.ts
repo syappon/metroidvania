@@ -5,12 +5,12 @@ import { AREAS, ROOMS } from '../rooms';
 import { RoomRT } from '../world';
 import type { DecoDef } from '../rooms/types';
 import { drawDecos } from '../deco';
-import { P, artCfg, artOn, brush, harai, rgba, scaleOf, setArt } from './core';
+import { AREA_ART, P, artCfg, artOn, brush, harai, rgba, scaleOf, setArt, styleOf } from './core';
 import { RoomArt, bakeParts, bakeRoom, drawWater, paperPattern, roomKey } from './terrain';
 import { BgArt, bakeBg, drawBgLayers, drawFrontKasumi, isInterior } from './bg';
 import { drawFigure, drawSlash, poseFromPlayer, basePose, Pose } from './tsumugi';
 import { drawFoe } from './foes';
-import { drawDecoArt, drawDoorArt, drawGrainArt, drawItemArt, drawLoreArt, drawWarpArt, drawWheelArt } from './props';
+import { drawCrusherArt, drawDecoArt, drawDoorArt, drawFenceCell, drawGrainArt, drawItemArt, drawLoreArt, drawProjArt, drawWarpArt, drawWheelArt, setDecoArea } from './props';
 import { drawHudArt } from './hud';
 
 export { artOn, drawHudArt, artCfg, setArt };
@@ -22,7 +22,7 @@ export function recordFrame(ms: number) { perf.frames++; perf.sum += ms; if (ms 
 let roomArt: RoomArt | null = null;
 let bgArt: BgArt | null = null;
 let decoSplit: { room: unknown; art: DecoDef[]; old: DecoDef[] } | null = null;
-const ART_DECO = new Set(['beam', 'post', 'flag', 'tree', 'lantern', 'roof', 'window', 'barrel', 'cart', 'keys', 'roots', 'banner', 'crate', 'arch', 'cloth']);
+const ART_DECO = new Set(['beam', 'post', 'flag', 'tree', 'lantern', 'roof', 'window', 'barrel', 'cart', 'keys', 'roots', 'banner', 'crate', 'arch', 'cloth', 'chain', 'rope', 'pipe', 'waterfall', 'furnace', 'gear', 'shelf']);
 
 export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   const r = g.room, area = AREAS[r.def.area], s = scaleOf(ctx);
@@ -48,7 +48,7 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
 
   // L0 料紙の地（ワールド固定）
   ctx.save(); ctx.translate(-cx, -cy);
-  ctx.fillStyle = paperPattern(ctx, 'A1', s); ctx.fillRect(cx, cy, VIEW_W, VIEW_H);
+  ctx.fillStyle = paperPattern(ctx, AREA_ART[r.def.area] ? r.def.area : 'A1', s, styleOf(r.def.area).silk); ctx.fillRect(cx, cy, VIEW_W, VIEW_H);
   ctx.restore();
   // L1〜L4
   drawBgLayers(ctx, bga, cx, cy);
@@ -56,13 +56,14 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   ctx.save();
   ctx.translate(-cx, -cy);
   if (bga.yatai && bga.yataiAt) ctx.drawImage(bga.yatai.c, 0, 0, bga.yatai.c.width, bga.yatai.c.height, bga.yataiAt.x, bga.yataiAt.y, bga.yatai.w, bga.yatai.h);
+  setDecoArea(r.def.area);
   for (const d of decoSplit.art) if (!d.fg) drawDecoArt(ctx, d, time, interior);
   if (decoSplit.old.length) drawDecos(ctx, decoSplit.old, false, area, time);
 
   // 地形（焼いた 1 枚から画面分を切り出す）
   ctx.drawImage(ra.terrain.c, cx * s, cy * s, VIEW_W * s, VIEW_H * s, cx, cy, VIEW_W, VIEW_H);
-  drawWater(ctx, ra, time, cx, cx + VIEW_W);
-  // 一時的な固体（ボス戦の閉鎖など）: 檜皮の柵
+  drawWater(ctx, ra, time, cx, cx + VIEW_W, cy, cy + VIEW_H);
+  // 一時的な固体（ボス戦の閉鎖など）: エリアの柵（A1 柴垣・A2 水門の板・A3 焼けた格子・A4 蔦の杭）
   if (r.override.size) {
     const doorCells = new Set<number>();
     for (const e of g.ents) if (e.kind === 'door' && !e.open) for (let i = 0; i < e.h / TILE; i++) doorCells.add((Math.floor(e.y / TILE) + i) * r.tw + Math.floor(e.x / TILE));
@@ -71,10 +72,7 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
       const tx = k % r.tw, ty = (k - tx) / r.tw, X = tx * TILE, Y = ty * TILE;
       if ('#hxI'.includes(r.tiles[ty][tx])) continue; // 地形の中は焼いた絵のまま
       if (X > cx + VIEW_W || X + TILE < cx || Y > cy + VIEW_H || Y + TILE < cy) continue;
-      ctx.fillStyle = P.hiwada; ctx.fillRect(X + 1, Y, 14, TILE);
-      ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.8; ctx.strokeRect(X + 1.4, Y + 0.4, 13.2, TILE - 0.8);
-      ctx.beginPath(); ctx.moveTo(X + 1.5, Y + 8); ctx.lineTo(X + 14.5, Y + 8); ctx.moveTo(X + 8, Y); ctx.lineTo(X + 8, Y + 16); ctx.stroke();
-      ctx.fillStyle = P.kindei; ctx.fillRect(X + 6.8, Y + 6.8, 2.4, 2.4);
+      drawFenceCell(ctx, r.def.area, X, Y, r.override.has(k - r.tw) && !doorCells.has(k - r.tw), r.override.has(k + r.tw) && !doorCells.has(k + r.tw), time);
     }
   }
   // 設置物
@@ -85,9 +83,10 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
     else if (e.kind === 'lore') drawLoreArt(ctx, e, g, time);
     else if (e.kind === 'door' && !e.open && !e.def.props?.knots) drawDoorArt(ctx, e);
   }
+  for (const e of g.ents) if (e.kind === 'crusher') drawCrusherArt(ctx, e, r.def.area);
   for (const gr of g.grains) drawGrainArt(ctx, gr.x, gr.y);
   for (const e of g.enemies) if (!drawFoe(ctx, e, g)) e.draw(ctx, g);
-  for (const p of g.projs) p.draw(ctx);
+  for (const p of g.projs) drawProjArt(ctx, p, time);
   if (g.mode === 'dying') drawUnravelArt(ctx, g, 0.6 - g.dyingT, time);
   else drawPlayerArt(ctx, g, time);
   for (const p of g.particles) {

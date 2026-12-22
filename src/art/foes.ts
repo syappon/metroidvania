@@ -1,12 +1,13 @@
 // A1 の敵（§7）: E1 ほつれ虫 / E2 綿毛蝿 / E3 針鼠 / B1 ハミカジリ。白描（墨線主体）に淡彩。胴は中間明度、目は朱
 import type { Enemy } from '../enemies';
 import type { Game } from '../game';
-import { P, brush, harai, mix, rgba } from './core';
+import { P, brush, harai, mix, rgba, styleOf } from './core';
+import { drawB2, drawB3, drawB4 } from './bosses';
 
 const NEZU = '#8c8378';   // 鼠色（L≈55）
 const ODO_D = '#a88442';  // 黄土の陰
 
-function eye(ctx: CanvasRenderingContext2D, x: number, y: number, r = 1) {
+function eye(ctx: CanvasRenderingContext2D, x: number, y: number, r = 1) { // 朱の点目
   ctx.fillStyle = P.shu; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
 }
 function stunSwirl(ctx: CanvasRenderingContext2D, x: number, y: number, t: number) {
@@ -235,19 +236,145 @@ function drawB1(ctx: CanvasRenderingContext2D, e: Enemy & { floorY?: number; pha
   if (st === 'stun') stunSwirl(ctx, x + w / 2, y - 6, t);
 }
 
-/** A1 の敵を描く。対象外は false を返す（旧描画へ） */
+// E4 糸吐き蜘蛛: 墨の丸い胴に金泥の幾何の背紋（オリジナルの円紋）、細い鉄線の脚。降りる糸は銀泥
+function drawE4(ctx: CanvasRenderingContext2D, e: Enemy & { threadTop?: number }) {
+  const cx = e.cx, cy = e.cy, t = e.t, down = e.st !== 'ground';
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (down && e.threadTop) { ctx.strokeStyle = P.gindei; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(cx, e.threadTop); ctx.lineTo(cx, cy - 4); ctx.stroke(); }
+  // 脚（4 対、関節で折れる鉄線）
+  ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.8;
+  for (let i = 0; i < 4; i++) for (const sd of [-1, 1]) {
+    const ph = Math.sin(t * (down ? 3 : 9) + i * 1.3 + (sd > 0 ? 0 : 1)) * 0.8;
+    const a0 = (-0.9 + i * 0.55), kx = cx + sd * (6 + i * 0.4), ky = cy - 5 + i * 2.6 + ph, fx = cx + sd * (9 + (down ? -1 : 1.5)), fy = cy + (down ? -6 + i * 3.4 : 1 + i * 1.6);
+    void a0;
+    ctx.beginPath(); ctx.moveTo(cx + sd * 2.5, cy - 1 + i * 0.8); ctx.lineTo(kx, ky); ctx.lineTo(fx, fy + (down ? 0 : 6 - i)); ctx.stroke();
+  }
+  // 胴（墨に近い暗い鼠）＋頭
+  const body = mix(P.sumi, P.usuzumi, 0.45);
+  ctx.beginPath(); ctx.ellipse(cx, cy + 0.5, 5.4, 5, 0, 0, Math.PI * 2); ctx.fillStyle = body; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(cx, cy + 5.6, 3, 2.2, 0, 0, Math.PI * 2); ctx.fillStyle = body; ctx.fill(); ctx.stroke();
+  // 背紋: 金泥の二重円と四つの点（オリジナルの円紋）
+  ctx.strokeStyle = P.kindei; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = P.kindei; ctx.beginPath(); ctx.arc(cx, cy, 1.1, 0, Math.PI * 2); ctx.fill();
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; ctx.fillRect(cx + Math.cos(a) * 3 - 0.5, cy + Math.sin(a) * 3 - 0.5, 1, 1); }
+  eye(ctx, cx - 1.2, cy + 5.8, 0.75); eye(ctx, cx + 1.2, cy + 5.8, 0.75);
+  ctx.restore();
+}
+
+// E5 水泡魚: 鮒形の白描＋白群の淡彩、ひれに流水の線
+function drawE5(ctx: CanvasRenderingContext2D, e: Enemy) {
+  const { x, y, w, h } = e.b; const f = e.facing, t = e.t;
+  ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.scale(f, 1); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const wag = Math.sin(t * 8) * 1.5, body = mix(P.byakugun, P.usuzumi, 0.35);
+  // 尾びれ
+  ctx.beginPath(); ctx.moveTo(-5, 0); ctx.quadraticCurveTo(-9, -4 + wag, -11, -5 + wag); ctx.quadraticCurveTo(-9.5, wag * 0.5, -11, 5 + wag); ctx.quadraticCurveTo(-9, 4 + wag, -5, 0);
+  ctx.fillStyle = mix(body, P.byakugun, 0.4); ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.7; ctx.stroke();
+  ctx.strokeStyle = rgba(P.sumi, 0.6); ctx.lineWidth = 0.35; ctx.beginPath(); for (let k = -3; k <= 3; k += 2) { ctx.moveTo(-6, k * 0.3); ctx.quadraticCurveTo(-8.5, k * 0.9 + wag * 0.6, -10.5, k * 1.4 + wag); } ctx.stroke();
+  // 胴
+  ctx.beginPath(); ctx.moveTo(7.5, 0.5); ctx.bezierCurveTo(6, -5, -2, -5.5, -6, -0.5); ctx.bezierCurveTo(-2, 4.8, 5, 4.6, 7.5, 0.5); ctx.closePath();
+  ctx.fillStyle = body; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.stroke();
+  // 鱗（白描の弧）と背びれ
+  ctx.strokeStyle = rgba(P.sumi, 0.45); ctx.lineWidth = 0.35;
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { ctx.beginPath(); ctx.arc(-2 + i * 2.4, -1.4 + j * 2.4, 1.3, -1.2, 1.2); ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(-2, -4.2); ctx.quadraticCurveTo(0, -7 + wag * 0.3, 2.5, -4.6); ctx.fillStyle = mix(body, P.byakugun, 0.4); ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.stroke();
+  ctx.strokeStyle = rgba(P.gofun, 0.7); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(-1, -2.2); ctx.quadraticCurveTo(2, -3, 5, -1.5); ctx.stroke(); // 流水の光
+  eye(ctx, 4.6, -1, 0.9);
+  ctx.restore();
+}
+
+// E6 機織り兵: 胴は機の木枠、冠に緌の武官風。前の盾は筬（檜皮の格子＋金具）、背中は糸が露出して無防備
+function drawE6(ctx: CanvasRenderingContext2D, e: Enemy) {
+  const { x, y, w, h } = e.b; const f = e.facing, t = e.t, tele = e.st === 'tele', thrust = e.st === 'thrust';
+  ctx.save(); ctx.translate(x + w / 2, y + h); ctx.scale(f, 1); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const step = e.st === 'idle' ? Math.sin(t * 8) * 1.2 : 0;
+  // 袴（脚の代わり）
+  ctx.beginPath(); ctx.moveTo(-5.5, -9); ctx.lineTo(5, -9); ctx.lineTo(6 + step * 0.5, 0); ctx.lineTo(0.8, 0); ctx.lineTo(0, -4); ctx.lineTo(-0.8, 0); ctx.lineTo(-6 - step * 0.5, 0); ctx.closePath();
+  ctx.fillStyle = P.usuzumi; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.stroke();
+  // 胴: 機の木枠（黄土の枠＋露出した経糸）
+  ctx.beginPath(); ctx.rect(-5.5, -19, 10, 10.5); ctx.fillStyle = mix(P.odo, P.hiwada, 0.35); ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.stroke();
+  ctx.beginPath(); ctx.rect(-3.8, -17.3, 6.6, 7); ctx.fillStyle = P.usuzumi; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.5; ctx.stroke();
+  ctx.strokeStyle = rgba(P.kinu, 0.75); ctx.lineWidth = 0.35; ctx.beginPath(); for (let k = -3; k < 3; k += 1.2) { ctx.moveTo(k, -17.2); ctx.lineTo(k, -10.4); } ctx.stroke();
+  // 頭（無貌の薄墨）と冠・緌
+  ctx.beginPath(); ctx.ellipse(-0.5, -21.6, 3.2, 3, 0, 0, Math.PI * 2); ctx.fillStyle = mix(P.usuzumi, P.odo, 0.25); ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.9; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-3.6, -23.4); ctx.lineTo(-3, -26.6); ctx.lineTo(2.2, -26.6); ctx.lineTo(2.8, -23.4); ctx.closePath(); ctx.fillStyle = P.sumi; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-0.6, -26.6); ctx.quadraticCurveTo(-4.5, -29.5, -6.5, -27.5); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.8; ctx.stroke(); // 纓
+  for (const sd of [-1, 1]) { ctx.beginPath(); ctx.arc(-0.4 + sd * 3.6, -22.4, 1.8, sd > 0 ? -1.4 : Math.PI - 1.7, sd > 0 ? 1.7 : Math.PI + 1.4); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.8; ctx.stroke(); } // 緌（扇形の房）
+  eye(ctx, 1.4, -21.8, 0.8);
+  // 槍（筬の後ろ。予兆で引き、突きで前へ）
+  const reach = thrust ? 20 : tele ? -3 : 2;
+  ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-6 + reach * 0.3, -13); ctx.lineTo(10 + reach, -13); ctx.stroke();
+  ctx.strokeStyle = P.gindei; ctx.lineWidth = 0.7; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(10 + reach, -14.4); ctx.lineTo(13.5 + reach, -13); ctx.lineTo(10 + reach, -11.6); ctx.closePath(); ctx.fillStyle = P.shu; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.5; ctx.stroke();
+  if (tele) { ctx.fillStyle = rgba(P.ni, Math.floor(e.stT * 14) % 2 ? 0.9 : 0.55); ctx.beginPath(); ctx.ellipse(3, -15.5, 3.2, 2.4, 0, 0, Math.PI * 2); ctx.fill(); } // 予兆: 肩に丹の隈
+  // 盾 = 筬（前面）: 檜皮の格子、金泥の金具
+  ctx.beginPath(); ctx.rect(5.2, -20, 4.2, 15); ctx.fillStyle = P.hiwada; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.stroke();
+  ctx.strokeStyle = rgba(P.odo, 0.85); ctx.lineWidth = 0.4; ctx.beginPath(); for (let k = -19; k < -5; k += 1.4) { ctx.moveTo(5.6, k); ctx.lineTo(9, k); } ctx.stroke();
+  ctx.fillStyle = P.kindei; for (const yy of [-20.5, -6.4]) { ctx.fillRect(4.8, yy, 5, 1.6); }
+  ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.4; for (const yy of [-20.5, -6.4]) ctx.strokeRect(4.8, yy, 5, 1.6);
+  ctx.restore();
+}
+
+// E7 胞子嚢: 宝珠形の袋。膨張で黄土→丹へ。口がほどけて弾を吐く
+function drawE7(ctx: CanvasRenderingContext2D, e: Enemy) {
+  const cx = e.cx, by = e.b.y + e.b.h, t = e.t;
+  const swell = Math.max(0, e.stT - 2.0) / 0.5, burst = e.stT < 0.25;
+  const k = 1 + swell * 0.35, col = mix(P.odo, P.ni, Math.min(1, swell));
+  ctx.save(); ctx.translate(cx, by); ctx.scale(k, k); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const breathe = Math.sin(t * 2) * 0.3;
+  // 根元の糸
+  ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.5; ctx.beginPath(); for (const sd of [-1, 1]) { ctx.moveTo(sd * 3, -1); ctx.quadraticCurveTo(sd * 5, -0.3, sd * 6.5, 0); } ctx.stroke();
+  // 宝珠の袋（先は丸める）
+  ctx.beginPath(); ctx.moveTo(0, -14.5 - breathe); ctx.bezierCurveTo(1.6, -12, 6.6 + breathe, -10, 6.4 + breathe, -5); ctx.bezierCurveTo(6.2, -1, 3, 0, 0, 0); ctx.bezierCurveTo(-3, 0, -6.2, -1, -6.4 - breathe, -5); ctx.bezierCurveTo(-6.6 - breathe, -10, -1.6, -12, 0, -14.5 - breathe); ctx.closePath();
+  ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1; ctx.stroke();
+  ctx.strokeStyle = rgba(P.sumi, 0.45); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(-3.5, -3); ctx.quadraticCurveTo(0, -9, 3.5, -3); ctx.moveTo(-4.5, -6); ctx.quadraticCurveTo(0, -12, 4.5, -6); ctx.stroke(); // 縫い目
+  // 口の結び（弾を吐いた直後はほどける）
+  ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.beginPath();
+  if (burst) { for (let i = -1; i <= 1; i++) { ctx.moveTo(0, -14.5); ctx.quadraticCurveTo(i * 2, -16.5, i * 3.4, -17.5 + Math.abs(i)); } }
+  else { ctx.moveTo(-1.3, -13.6); ctx.lineTo(1.3, -13.6); }
+  ctx.stroke();
+  eye(ctx, -1.8, -6.2, 0.8); eye(ctx, 1.8, -6.2, 0.8);
+  ctx.restore();
+}
+
+// ---------------------------------------------------------------- 暗い地の金泥の縁（§2.4-6: 墨の輪郭の外側に金泥 0.5px）
+let rimC: HTMLCanvasElement | null = null, rimX: CanvasRenderingContext2D | null = null, rimS = 0;
+const RIM_W = 160, RIM_H = 120;
+/** fn で描いた絵のシルエットを金泥で 0.5px 外へずらして下に敷く（スクラッチは 1 枚を使い回す） */
+export function withRim(ctx: CanvasRenderingContext2D, bx: number, by: number, fn: (c: CanvasRenderingContext2D) => void) {
+  const s = Math.max(1, Math.round(ctx.getTransform().a));
+  if (!rimC || rimS !== s) { rimC = document.createElement('canvas'); rimC.width = RIM_W * s; rimC.height = RIM_H * s; rimX = rimC.getContext('2d')!; rimS = s; }
+  const x = rimX!;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, rimC.width, rimC.height);
+  x.setTransform(s, 0, 0, s, (-bx + RIM_W / 2) * s, (-by + RIM_H / 2) * s);
+  fn(x);
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = P.kindei; x.fillRect(0, 0, rimC.width, rimC.height); x.globalCompositeOperation = 'source-over';
+  const d = 0.6;
+  for (const [ox, oy] of [[d, 0], [-d, 0], [0, d], [0, -d]]) ctx.drawImage(rimC, 0, 0, rimC.width, rimC.height, bx - RIM_W / 2 + ox, by - RIM_H / 2 + oy, RIM_W, RIM_H);
+  fn(ctx);
+}
+
+/** 敵を描く。対象外は false を返す（旧描画へ） */
 export function drawFoe(ctx: CanvasRenderingContext2D, e: Enemy, g: Game): boolean {
   const boss = e as Enemy & { bossId?: string };
   let fn: ((c: CanvasRenderingContext2D, e: any) => void) | null = null;
   if (boss.bossId === 'B1') fn = drawB1;
+  else if (boss.bossId === 'B2') { drawB2(ctx, e as any, g); return true; }
+  else if (boss.bossId === 'B3') { drawB3(ctx, e as any, g); return true; }
+  else if (boss.bossId === 'B4') { drawB4(ctx, e as any, g); return true; }
   else if (e.kind === 'E1') fn = drawE1;
   else if (e.kind === 'E2') fn = drawE2;
   else if (e.kind === 'E3') fn = drawE3;
+  else if (e.kind === 'E4') fn = drawE4;
+  else if (e.kind === 'E5') fn = drawE5;
+  else if (e.kind === 'E6') fn = drawE6;
+  else if (e.kind === 'E7') fn = drawE7;
   if (!fn) return false;
   ctx.save();
   if (e.flash > 0) ctx.globalAlpha = 0.55;
-  fn(ctx, e);
+  if (styleOf(g.room.def.area).dark && !boss.bossId) withRim(ctx, e.cx, e.cy, (c) => fn!(c, e));
+  else fn(ctx, e);
   ctx.restore();
-  void g;
   return true;
 }
+
+export { eye };
