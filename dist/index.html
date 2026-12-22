@@ -7864,11 +7864,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   };
   var SHADE_GRACE = 0.4;
   var ColorShade = class extends Enemy {
-    constructor() {
-      super(...arguments);
+    constructor(kind, x, y, area, props = {}) {
+      super(kind, x, y, area, props);
       /** 実体化中の残り時間（秒） */
       this.matT = 0;
       this.wasSolid = null;
+      if (props.summoned) this.matT = SHADE_GRACE;
     }
     get color() {
       return this.props.color === "b" ? "b" : "r";
@@ -7890,7 +7891,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         this.matT = SHADE_GRACE;
         g2.tele.emit("shadeMaterialize", { room: g2.room.def.id, color: this.color });
       }
-      if (!solid) this.matT = 0;
+      if (!solid && this.wasSolid !== null) this.matT = 0;
       this.wasSolid = solid;
       super.tick(g2, dt);
     }

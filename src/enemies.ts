@@ -333,6 +333,10 @@ export class ColorShade extends Enemy {
   /** 実体化中の残り時間（秒） */
   matT = 0;
   private wasSolid: boolean | null = null;
+  constructor(kind: string, x: number, y: number, area: AreaId, props: Record<string, any> = {}) {
+    super(kind, x, y, area, props);
+    if (props.summoned) this.matT = SHADE_GRACE; // B8 の召喚色影: 召喚直後も実体化中（実体の時だけ意味を持つ）
+  }
   get color(): 'r' | 'b' { return this.props.color === 'b' ? 'b' : 'r'; }
   tangible(g: Game) { return g.room.color === this.color; }
   vulnerable(g: Game) { return this.tangible(g); }
@@ -342,7 +346,7 @@ export class ColorShade extends Enemy {
     const solid = this.tangible(g);
     if (this.matT > 0) this.matT = Math.max(0, this.matT - dt);
     if (this.wasSolid === false && solid) { this.matT = SHADE_GRACE; g.tele.emit('shadeMaterialize', { room: g.room.def.id, color: this.color }); }
-    if (!solid) this.matT = 0;
+    if (!solid && this.wasSolid !== null) this.matT = 0;
     this.wasSolid = solid;
     super.tick(g, dt);
   }
