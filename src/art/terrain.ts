@@ -41,10 +41,10 @@ export function paperPattern(ctx: CanvasRenderingContext2D, area: string, s: num
 
 // ---------------------------------------------------------------- 岩絵具のテクスチャ（§4.2-4: 明暗 2 色の粒＋下地のむら）。層の色ごとに 128×128
 const grainTex = new Map<string, Baked>();
-function grainTexture(base: string, seed: number, s: number, tl: string = P.odo, td: string = P.hiwada): Baked {
-  const key = base + ':' + seed + ':' + s + tl + td; const hit = grainTex.get(key); if (hit) return hit;
+function grainTexture(base: string, seed: number, s: number, tl: string = P.odo, td: string = P.hiwada, amp = 10): Baked {
+  const key = base + ':' + seed + ':' + s + tl + td + amp; const hit = grainTex.get(key); if (hit) return hit;
   const N = 128, b = bake(N, N, s), x = b.x, R = rng(seed);
-  const lt = shiftL(base, 10, tl, 0.3), dk = shiftL(base, -10, td, 0.3);
+  const lt = shiftL(base, amp, tl, 0.3), dk = shiftL(base, -amp, td, 0.3);
   x.fillStyle = base; x.fillRect(0, 0, N, N);
   const wrap = (px: number, py: number, r: number, f: (X: number, Y: number) => void) => {
     const xs = [0], ys = [0];
@@ -83,7 +83,8 @@ function grainTexture(base: string, seed: number, s: number, tl: string = P.odo,
 }
 function grainPattern(ctx: CanvasRenderingContext2D, base: string, seed: number, s: number, area = 'A1'): CanvasPattern {
   const st = styleOf(area);
-  const pat = ctx.createPattern(grainTexture(base, seed, s, st.lt, st.dk).c, 'repeat')!;
+  // A3 の焼けた土は粒の明暗をやや強く（L* std ≥ 2.5）
+  const pat = ctx.createPattern(grainTexture(base, seed, s, st.lt, st.dk, area === 'A3' ? 12 : 10).c, 'repeat')!;
   pat.setTransform(new DOMMatrix([1 / s, 0, 0, 1 / s, 0, 0]));
   return pat;
 }

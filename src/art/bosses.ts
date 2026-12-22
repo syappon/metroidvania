@@ -78,7 +78,7 @@ export function drawB2(ctx: CanvasRenderingContext2D, e: B & { sweepX: number; s
   }
   if (st === 'sweepWarn') { // 薙ぎの予兆: 帯の上下に金泥の破線＋来る側に丹の隈（点滅）
     const on = Math.floor(e.stT * 12) % 2 === 0, y0 = 13 * TILE, y1 = 16 * TILE;
-    if (on) { dashLine(ctx, 0, y0 + 1, r.pw, y0 + 1); dashLine(ctx, 0, y1 - 1, r.pw, y1 - 1); }
+    ctx.globalAlpha = on ? 1 : 0.45; dashLine(ctx, 0, y0 + 1, r.pw, y0 + 1); dashLine(ctx, 0, y1 - 1, r.pw, y1 - 1); ctx.globalAlpha = 1;
     const sx = e.sweepDir > 0 ? 0 : r.pw;
     ctx.fillStyle = rgba(P.ni, on ? 0.75 : 0.4); ctx.beginPath(); ctx.ellipse(sx, (y0 + y1) / 2, 26, 20, 0, 0, Math.PI * 2); ctx.fill();
   }
@@ -133,12 +133,14 @@ export function drawB3(ctx: CanvasRenderingContext2D, e: B & { dir: number; next
 
   const { x, y, w, h } = e.b, r = g.room, t = e.t;
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  if (e.st === 'warn' && Math.floor(e.stT * 12) % 2) { // 次のレーン: 金泥の破線で上下を予告
+  if (e.st === 'warn') { // 次のレーン: 金泥の破線で上下を予告（点滅は消さずに濃淡で）
     const ly = e.laneY(e.nextLane);
+    ctx.globalAlpha = Math.floor(e.stT * 12) % 2 ? 1 : 0.45;
     dashLine(ctx, TILE, ly + 1, r.pw - TILE, ly + 1); dashLine(ctx, TILE, ly + h - 1, r.pw - TILE, ly + h - 1);
+    ctx.globalAlpha = 1;
   }
   for (const bm of e.beams) { // 経糸レーザー
-    if (bm.t < 0.6) { if (Math.floor(bm.t * 14) % 2) dashLine(ctx, bm.x, 0, bm.x, r.ph, P.kindei, 1.4); }
+    if (bm.t < 0.6) { ctx.globalAlpha = Math.floor(bm.t * 14) % 2 ? 1 : 0.45; dashLine(ctx, bm.x, 0, bm.x, r.ph, P.kindei, 1.4); ctx.globalAlpha = 1; }
     else {
       const k = Math.min(1, (bm.t - 0.6) / 0.08);
       ctx.fillStyle = rgba(P.kindei, 0.75 * k); ctx.fillRect(bm.x - 5, 0, 10, r.ph);
@@ -172,7 +174,7 @@ export function drawB4(ctx: CanvasRenderingContext2D, e: B & { threads: { tx: nu
     ctx.strokeStyle = rgba(P.gofun, th.set ? 0.85 : 0.45); ctx.lineWidth = 0.6;
     const drop = th.set ? 1 : Math.min(1, th.t / 0.6);
     ctx.beginPath(); for (const ax of [X + 1, X + W - 1]) { ctx.moveTo(ax, 2 * TILE); ctx.lineTo(ax, 2 * TILE + (Y - 2 * TILE) * drop); } ctx.stroke();
-    if (!th.set) { if (Math.floor(th.t * 12) % 2) dashLine(ctx, X, Y + 1, X + W, Y + 1, P.kindei, 1.2); continue; }
+    if (!th.set) { ctx.globalAlpha = Math.floor(th.t * 12) % 2 ? 1 : 0.45; dashLine(ctx, X, Y + 1, X + W, Y + 1, P.kindei, 1.2); ctx.globalAlpha = 1; continue; }
     const warn = th.t > 3.0 && Math.floor(th.t * 12) % 2;
     ctx.fillStyle = warn ? P.ni : P.kinu; ctx.fillRect(X, Y, W, 5);
     ctx.strokeStyle = rgba(P.usuzumi, 0.6); ctx.lineWidth = 0.4; ctx.beginPath(); for (let k = 2; k < W; k += 3) { ctx.moveTo(X + k, Y + 1); ctx.lineTo(X + k + 2, Y + 4.5); ctx.moveTo(X + k + 2, Y + 1); ctx.lineTo(X + k, Y + 4.5); } ctx.stroke();
@@ -182,7 +184,7 @@ export function drawB4(ctx: CanvasRenderingContext2D, e: B & { threads: { tx: nu
   // 薙ぎ払い: 予兆は高さの位置に破線（低＝丹: 跳んで避ける / 高＝白群: 地面にいれば当たらない）、本体は朱の芯の張った糸
   if (e.st === 'sweepWarn' || e.st === 'sweep') {
     const sy = e.sweepY(g), hi = !!e.sweep?.high;
-    if (e.st === 'sweepWarn') { if (Math.floor(e.stT * 12) % 2 === 0) { dashLine(ctx, TILE, sy + 2, r.pw - TILE, sy + 2, hi ? P.byakugun : P.ni, 1.6); dashLine(ctx, TILE, sy + 14, r.pw - TILE, sy + 14, hi ? P.byakugun : P.ni, 1.6); } }
+    if (e.st === 'sweepWarn') { ctx.globalAlpha = Math.floor(e.stT * 12) % 2 === 0 ? 1 : 0.45; dashLine(ctx, TILE, sy + 2, r.pw - TILE, sy + 2, hi ? P.byakugun : P.ni, 1.6); dashLine(ctx, TILE, sy + 14, r.pw - TILE, sy + 14, hi ? P.byakugun : P.ni, 1.6); ctx.globalAlpha = 1; }
     else {
       ctx.fillStyle = rgba(P.gofun, 0.5); ctx.fillRect(0, sy, r.pw, 16);
       ctx.strokeStyle = P.sumi; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, sy + 8); ctx.lineTo(r.pw, sy + 8); ctx.stroke();
