@@ -1,11 +1,12 @@
 // 絵巻描画の入口。drawWorldArt は render.ts の drawWorld と同じ順序で描く（状態は読むだけ、書き換えない）
 import { TILE, VIEW_H, VIEW_W } from '../constants';
 import type { Game } from '../game';
-import { AREAS } from '../rooms';
+import { AREAS, ROOMS } from '../rooms';
+import { RoomRT } from '../world';
 import type { DecoDef } from '../rooms/types';
 import { drawDecos } from '../deco';
 import { P, artCfg, artOn, brush, harai, rgba, scaleOf, setArt } from './core';
-import { RoomArt, bakeRoom, drawWater, paperPattern, roomKey } from './terrain';
+import { RoomArt, bakeParts, bakeRoom, drawWater, paperPattern, roomKey } from './terrain';
 import { BgArt, bakeBg, drawBgLayers, drawFrontKasumi, isInterior } from './bg';
 import { drawFigure, drawSlash, poseFromPlayer, basePose, Pose } from './tsumugi';
 import { drawFoe } from './foes';
@@ -228,4 +229,25 @@ export function poseSheet(scale = 4): string {
   return c.toDataURL('image/png');
 }
 
-if (typeof window !== 'undefined') (window as any).__mvArt = { perf, poseSheet, setArt, cfg: artCfg };
+if (typeof window !== 'undefined') /** 起動直後の空き時間に、テクスチャと焼き込みの JIT を温めておく（最初の部屋入場の焼き込みを ≤50ms に保つ。描画専用） */
+function warm() {
+  if (typeof window === 'undefined') return;
+  const s = Math.max(1, Math.min(4, Math.floor(Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H))));
+  for (const id of WARM_ROOMS) {
+    const def = ROOMS[id]; if (!def) continue;
+    const rt = new RoomRT(def, new Set());
+    bakeRoom(rt, s, 'warm'); bakeBg(rt, s, 'warm');
+  }
+  roomArt = null; bgArt = null; bakeParts.length = 0;
+}
+const WARM_ROOMS = ['A1_02', 'A2_02', 'A3_02', 'A4_02'];
+if (typeof window !== 'undefined') setTimeout(warm, 50);
+
+/** 計測用: 今の部屋を n 回焼き直して内訳の平均を返す（描画専用） */
+function bench(n = 10) {
+  const g = (window as any).__mv.game as Game, s = 2, out: Record<string, number> = {};
+  for (let i = 0; i < n; i++) { bakeRoom(g.room, s, 'bench' + i); const p = bakeParts[bakeParts.length - 1] as any; for (const k in p) if (typeof p[k] === 'number') out[k] = (out[k] ?? 0) + p[k] / n; }
+  roomArt = null;
+  return out;
+}
+(window as any).__mvArt = { perf, poseSheet, setArt, cfg: artCfg, bakeParts, bench };

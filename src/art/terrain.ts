@@ -1,7 +1,7 @@
 // 地形の焼き込み（§4.2）: 部屋入場時に静的タイルを部屋サイズのオフスクリーン 1 枚へ。料紙の地のパターン（§4.1）
 import { TILE } from '../constants';
 import type { RoomRT } from '../world';
-import { AREA_ART, Baked, P, bake, brush, hashStr, mix, noise1, rgba, rng } from './core';
+import { AREA_ART, Baked, P, bake, brush, harai, hashStr, mix, noise1, rgba, rng, shiftL } from './core';
 
 // ---------------------------------------------------------------- 料紙（128×128 の繰り返し。エリアごとに 1 枚）
 const paperCache = new Map<string, { pat: CanvasPattern; s: number }>();
@@ -39,41 +39,199 @@ export function paperPattern(ctx: CanvasRenderingContext2D, area: string, s: num
   return pat;
 }
 
-// ---------------------------------------------------------------- 地形タイルの変種（16×16 を実解像度で 4 種）
-interface TileSet { body: Baked[]; deep: Baked[]; s: number }
-const tileSets = new Map<string, TileSet>();
-function tileSet(area: string, s: number): TileSet {
-  const key = area + ':' + s; const hit = tileSets.get(key); if (hit) return hit;
-  const A = AREA_ART[area];
-  const mk = (base: string, seed: number, deep: boolean) => {
-    const b = bake(TILE, TILE, s), x = b.x, R = rng(seed);
-    x.fillStyle = base; x.fillRect(0, 0, TILE, TILE);
-    // 岩絵具の粒子: 胴色の ±8% 明度の点 25〜35 個
-    const n = 25 + Math.floor(R() * 10);
-    for (let i = 0; i < n; i++) {
-      x.globalAlpha = 0.15 + R() * 0.15;
-      x.fillStyle = R() < 0.5 ? mix(base, '#ffffff', 0.08 + R() * 0.06) : mix(base, '#000000', 0.08 + R() * 0.06);
-      const r = 0.35 + R() * 0.35;
-      x.fillRect(R() * TILE, R() * TILE, r, r);
-    }
-    x.globalAlpha = 1;
-    if (deep) { // 皴: 薄墨の短い斜線 2〜3 本
-      x.strokeStyle = rgba(P.usuzumi, 0.3); x.lineWidth = 0.5;
-      const m = 2 + Math.floor(R() * 2);
-      for (let i = 0; i < m; i++) {
-        const px = 2 + R() * 10, py = 2 + R() * 10, l = 3 + R() * 3;
-        x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + l * 0.6, py + l * 0.2, px + l, py + l * 0.7); x.stroke();
-      }
-    }
-    return b;
+// ---------------------------------------------------------------- 岩絵具のテクスチャ（§4.2-4: 明暗 2 色の粒＋下地のむら）。層の色ごとに 128×128
+const grainTex = new Map<string, Baked>();
+function grainTexture(base: string, seed: number, s: number): Baked {
+  const key = base + ':' + seed + ':' + s; const hit = grainTex.get(key); if (hit) return hit;
+  const N = 128, b = bake(N, N, s), x = b.x, R = rng(seed);
+  const lt = shiftL(base, 10, P.odo, 0.3), dk = shiftL(base, -10, P.hiwada, 0.3);
+  x.fillStyle = base; x.fillRect(0, 0, N, N);
+  const wrap = (px: number, py: number, r: number, f: (X: number, Y: number) => void) => {
+    const xs = [0], ys = [0];
+    if (px < r) xs.push(N); else if (px > N - r) xs.push(-N);
+    if (py < r) ys.push(N); else if (py > N - r) ys.push(-N);
+    for (const ox of xs) for (const oy of ys) f(px + ox, py + oy);
   };
-  const ts: TileSet = { body: [], deep: [], s };
-  for (let i = 0; i < 4; i++) { ts.body.push(mk(A.body, 101 + i * 7, false)); ts.deep.push(mk(A.deep, 301 + i * 13, true)); }
-  tileSets.set(key, ts);
-  return ts;
+  // 下地のむら（岩絵具の塗りむら。大きな斑はごく淡く）
+  for (let i = 0; i < 60; i++) {
+    const px = R() * N, py = R() * N, r = 4 + R() * 7;
+    x.globalAlpha = 0.06 + R() * 0.07; x.fillStyle = R() < 0.5 ? lt : dk;
+    wrap(px, py, r, (X, Y) => { x.beginPath(); x.ellipse(X, Y, r, r * (0.5 + R() * 0.4), R() * 3, 0, Math.PI * 2); x.fill(); });
+  }
+  // 中くらいの斑（r 1〜2px）
+  for (let i = 0; i < 1050; i++) {
+    const px = R() * N, py = R() * N, r = 0.9 + R() * 1.1;
+    x.globalAlpha = 0.32 + R() * 0.14; x.fillStyle = R() < 0.5 ? lt : dk;
+    wrap(px, py, r, (X, Y) => { x.beginPath(); x.ellipse(X, Y, r, r * (0.55 + R() * 0.4), R() * 3, 0, Math.PI * 2); x.fill(); });
+  }
+  // 岩絵具の細かな結晶（粒より小さく淡い砂目。面のざらつき）
+  for (let i = 0; i < 8000; i++) {
+    const px = R() * N, py = R() * N, d = 0.45 + R() * 0.5;
+    x.globalAlpha = 0.34 + R() * 0.14; x.fillStyle = R() < 0.5 ? lt : dk;
+    x.fillRect(px, py, d, d * (0.6 + R() * 0.4));
+  }
+  // 粒: 16×16 あたり 25〜35 個、0.7〜1.2px、α0.35〜0.6
+  const n = Math.round((N * N) / 256 * (32 + R() * 3));
+  for (let i = 0; i < n; i++) {
+    const px = R() * N, py = R() * N, d = 1.0 + R() * 0.2;
+    x.globalAlpha = 0.5 + R() * 0.1; x.fillStyle = R() < 0.5 ? lt : dk;
+    wrap(px, py, d, (X, Y) => { x.beginPath(); x.ellipse(X, Y, d / 2, d * (0.35 + R() * 0.15), R() * 3, 0, Math.PI * 2); x.fill(); });
+  }
+  x.globalAlpha = 1;
+  grainTex.set(key, b);
+  return b;
+}
+function grainPattern(ctx: CanvasRenderingContext2D, base: string, seed: number, s: number): CanvasPattern {
+  const pat = ctx.createPattern(grainTexture(base, seed, s).c, 'repeat')!;
+  pat.setTransform(new DOMMatrix([1 / s, 0, 0, 1 / s, 0, 0]));
+  return pat;
+}
+
+// ---------------------------------------------------------------- 距離場と等値線（層線: 外縁を内側へオフセットした曲線）
+const CELL = 4, PAD = 32;
+/** 1 次元の二乗距離変換（Felzenszwalb） */
+function edt1(f: Float32Array, n: number, d: Float32Array, v: Int32Array, z: Float32Array) {
+  let k = 0; v[0] = 0; z[0] = -1e20; z[1] = 1e20;
+  for (let q = 1; q < n; q++) {
+    let sx = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    while (sx <= z[k]) { k--; sx = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
+    k++; v[k] = q; z[k] = sx; z[k + 1] = 1e20;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) * (q - v[k]) + f[v[k]]; }
+}
+/** 空気からの距離（論理 px）。グリッドは CELL px、周囲 PAD px（部屋の外は固体） */
+function distField(gw: number, gh: number, solid: (i: number, j: number) => boolean): Float32Array {
+  const INF = 1e10, D = new Float32Array(gw * gh);
+  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) D[j * gw + i] = solid(i, j) ? INF : 0;
+  const n = Math.max(gw, gh), f = new Float32Array(n), d = new Float32Array(n), v = new Int32Array(n), z = new Float32Array(n + 1);
+  for (let i = 0; i < gw; i++) { for (let j = 0; j < gh; j++) f[j] = D[j * gw + i]; edt1(f, gh, d, v, z); for (let j = 0; j < gh; j++) D[j * gw + i] = d[j]; }
+  for (let j = 0; j < gh; j++) { for (let i = 0; i < gw; i++) f[i] = D[j * gw + i]; edt1(f, gw, d, v, z); for (let i = 0; i < gw; i++) D[j * gw + i] = d[i]; }
+  for (let k = 0; k < D.length; k++) D[k] = D[k] > 0 ? Math.sqrt(D[k]) * CELL - CELL / 2 : 0;
+  return D;
+}
+/** 箱ぼかし（横・縦を 2 回ずつ＝ほぼガウス）。端は端の値を延長 */
+function blur(src: Float32Array, gw: number, gh: number, r: number): Float32Array {
+  const a = Float32Array.from(src), b = new Float32Array(src.length), inv = 1 / (2 * r + 1);
+  const row = (from: Float32Array, to: Float32Array) => {
+    for (let j = 0; j < gh; j++) {
+      const o = j * gw; let acc = from[o] * (r + 1);
+      for (let l = 1; l <= r; l++) acc += from[o + Math.min(gw - 1, l)];
+      for (let i = 0; i < gw; i++) { to[o + i] = acc * inv; acc += from[o + Math.min(gw - 1, i + r + 1)] - from[o + Math.max(0, i - r)]; }
+    }
+  };
+  const col = (from: Float32Array, to: Float32Array) => {
+    for (let i = 0; i < gw; i++) {
+      let acc = from[i] * (r + 1);
+      for (let l = 1; l <= r; l++) acc += from[Math.min(gh - 1, l) * gw + i];
+      for (let j = 0; j < gh; j++) { to[j * gw + i] = acc * inv; acc += from[Math.min(gh - 1, j + r + 1) * gw + i] - from[Math.max(0, j - r) * gw + i]; }
+    }
+  };
+  for (let k = 0; k < 2; k++) { row(a, b); col(b, a); }
+  return a;
+}
+/** 粗い格子（8px）で求めたノイズを双一次補間してセルに配る */
+function noiseGrid(gw: number, gh: number, scale: number, amp: number, base: number, seed: number): Float32Array {
+  const st = 2, cw = Math.ceil(gw / st) + 2, ch = Math.ceil(gh / st) + 2, c = new Float32Array(cw * ch);
+  for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) c[j * cw + i] = noise2((i * st * CELL - PAD) / scale, (j * st * CELL - PAD) / scale, seed);
+  const out = new Float32Array(gw * gh);
+  for (let j = 0; j < gh; j++) {
+    const fj = j / st, j0 = Math.floor(fj), v = fj - j0;
+    for (let i = 0; i < gw; i++) {
+      const fi = i / st, i0 = Math.floor(fi), u = fi - i0, k = j0 * cw + i0;
+      out[j * gw + i] = base + amp * ((c[k] * (1 - u) + c[k + 1] * u) * (1 - v) + (c[k + cw] * (1 - u) + c[k + cw + 1] * u) * v);
+    }
+  }
+  return out;
+}
+/** 2 次元の値ノイズ -1..1（部屋 ID から決まる） */
+function noise2(x: number, y: number, seed: number) { return (noise1(x + noise1(y * 0.7, seed ^ 0x55) * 3.1, seed) + noise1(y + noise1(x * 0.6, seed ^ 0x99) * 2.7, seed ^ 0x1234)) - 1; }
+
+const MS: number[][] = [[], [3, 0], [0, 1], [3, 1], [1, 2], [], [0, 2], [3, 2], [2, 3], [0, 2], [], [1, 2], [1, 3], [0, 1], [3, 0], []];
+/** 等値線（f ≥ 0 が内側）。グリッド外周は外側扱いで、すべて閉じたループになる。返す座標は論理 px */
+function contours(f: Float32Array, gw: number, gh: number): number[][][] {
+  const val = (i: number, j: number) => (i <= 0 || j <= 0 || i >= gw - 1 || j >= gh - 1 ? -1 : f[j * gw + i]);
+  const NE = gw * gh * 2, px = new Float32Array(NE), py = new Float32Array(NE), adj = new Int32Array(NE * 2).fill(-1);
+  const used: number[] = [];
+  const edgePt = (id: number, i: number, j: number, vert: boolean) => {
+    if (adj[id * 2] !== -1) return;
+    const a = val(i, j), b = vert ? val(i, j + 1) : val(i + 1, j), t = a / (a - b);
+    px[id] = (i + (vert ? 0 : t)) * CELL + CELL / 2 - PAD; py[id] = (j + (vert ? t : 0)) * CELL + CELL / 2 - PAD;
+  };
+  const link1 = (a: number, b: number) => { if (adj[a * 2] === -1) { adj[a * 2] = b; used.push(a); } else adj[a * 2 + 1] = b; };
+  for (let j = 0; j < gh - 1; j++) for (let i = 0; i < gw - 1; i++) {
+    const v0 = val(i, j), v1 = val(i + 1, j), v2 = val(i + 1, j + 1), v3 = val(i, j + 1);
+    const cs = (v0 >= 0 ? 1 : 0) | (v1 >= 0 ? 2 : 0) | (v2 >= 0 ? 4 : 0) | (v3 >= 0 ? 8 : 0);
+    if (cs === 0 || cs === 15) continue;
+    const E0 = (j * gw + i) * 2, E1 = (j * gw + i + 1) * 2 + 1, E2 = ((j + 1) * gw + i) * 2, E3 = (j * gw + i) * 2 + 1;
+    const E = [E0, E1, E2, E3];
+    let segs: number[][];
+    if (cs === 5 || cs === 10) {
+      const ctr = (v0 + v1 + v2 + v3) / 4 >= 0;
+      segs = (cs === 5) === ctr ? [[0, 1], [2, 3]] : [[3, 0], [1, 2]];
+    } else segs = [MS[cs]];
+    for (const [a, b] of segs) {
+      const ea = E[a], eb = E[b];
+      for (const [e, k] of [[ea, a], [eb, b]]) edgePt(e, k === 0 ? i : k === 1 ? i + 1 : i, k === 2 ? j + 1 : j, k === 1 || k === 3);
+      link1(ea, eb); link1(eb, ea);
+    }
+  }
+  const loops: number[][][] = [], seen = new Uint8Array(NE);
+  for (const start of used) {
+    if (seen[start]) continue;
+    const loop: number[][] = []; let prev = -1, cur = start;
+    for (let guard = 0; guard < 400000; guard++) {
+      seen[cur] = 1; loop.push([px[cur], py[cur]]);
+      const n0 = adj[cur * 2], n1 = adj[cur * 2 + 1], nx = n0 !== prev ? n0 : n1;
+      if (nx < 0 || nx === start || seen[nx]) break;
+      prev = cur; cur = nx;
+    }
+    if (loop.length > 3) loops.push(loop);
+  }
+  return loops;
+}
+function chaikin(p: number[][], it: number): number[][] {
+  let a = p;
+  for (let k = 0; k < it; k++) {
+    const o: number[][] = [];
+    for (let i = 0; i < a.length; i++) { const P0 = a[i], P1 = a[(i + 1) % a.length]; o.push([P0[0] * 0.75 + P1[0] * 0.25, P0[1] * 0.75 + P1[1] * 0.25], [P0[0] * 0.25 + P1[0] * 0.75, P0[1] * 0.25 + P1[1] * 0.75]); }
+    a = o;
+  }
+  return a;
+}
+function loopStats(p: number[][]) {
+  let area = 0, per = 0;
+  for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; area += a[0] * b[1] - b[0] * a[1]; per += Math.hypot(b[0] - a[0], b[1] - a[1]); }
+  return { area: Math.abs(area / 2), per };
+}
+/** 層線: 24〜64px ごとに 2〜4px 切る（筆継ぎ）。太さ 0.6〜1.2 の肥痩、両端を抜く */
+function strataLine(x: CanvasRenderingContext2D, loop: number[][], R: () => number, seed: number, wMin: number, wMax: number) {
+  const n = loop.length; if (n < 4) return;
+  const pts = [...loop, loop[0]];
+  const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const total = cum[cum.length - 1];
+  let s0 = R() * 20, i = 0;
+  while (s0 < total - 4) {
+    const len = Math.min(24 + R() * 40, total - s0), s1 = s0 + len;
+    while (i < pts.length - 1 && cum[i + 1] < s0) i++;
+    const seg: number[][] = []; let k = i;
+    while (k < pts.length && cum[k] <= s1) { if (cum[k] >= s0) seg.push(pts[k]); k++; }
+    if (seg.length >= 3) {
+      const L = len;
+      brush(x, seg, (t, j) => {
+        const sAt = t * L, p = seg[j];
+        const nz = noise1((p[0] * 0.7 + p[1] * 0.4) / 9, seed);
+        const w = wMin + (wMax - wMin) * nz;
+        return w * Math.min(1, sAt / 4 + 0.15, (L - sAt) / 5 + 0.1);
+      });
+    }
+    s0 = s1 + 2 + R() * 2;
+  }
 }
 
 // ---------------------------------------------------------------- 部屋の焼き込み
+/** 焼き込みの内訳（描画専用の計測） */
+export const bakeParts: { room: string; fill: number; field: number; loops: number; shun: number; strata: number; rest: number }[] = [];
 export interface RoomArt {
   room: RoomRT; key: string; s: number; terrain: Baked;
   water: { x: number; y: number; w: number; h: number; surf: boolean }[];
@@ -84,46 +242,118 @@ const isSolidC = (c: string) => SOLID.includes(c);
 
 export function roomKey(r: RoomRT, broken: number, s: number) { return r.def.id + ':' + broken + ':' + s; }
 
+/** 深部の色（§4.2: 層線より内側＝深部色、2 本目の内側＝さらに L*−6） */
+export function areaArt(area: string) {
+  const A = AREA_ART[area] ?? AREA_ART.A1;
+  if (!A.deep2) A.deep2 = shiftL(A.deep, -6);
+  return A as Required<typeof A>;
+}
+/** 皴の役のエリア別読み替え（§4.2）: A1＝薄墨の皴、A2＝銀泥の石垣の継ぎ目、A3＝板目、A4＝苔の毛羽 */
+const AREA_SHUN: Record<string, 'sumi' | 'stone' | 'wood' | 'moss'> = { A1: 'sumi' };
+const SHUN_COLOR: Record<string, string> = { sumi: mix(P.usuzumi, P.sumi, 0.45), stone: P.gindei, wood: P.hiwada, moss: P.byakuroku };
+
 export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
   const t0 = performance.now();
-  const area = r.def.area, A = AREA_ART[area] ?? AREA_ART.A1;
+  const area = r.def.area, A = areaArt(area);
   const W = r.pw, H = r.ph, tw = r.tw, th = r.th;
   const tb = bake(W, H, s), x = tb.x;
-  const ts = tileSet(AREA_ART[area] ? area : 'A1', s);
   const seed = hashStr(r.def.id);
   const T = (tx: number, ty: number) => (tx < 0 || ty < 0 || tx >= tw || ty >= th ? '#' : r.tiles[ty][tx]);
   const solid = (tx: number, ty: number) => isSolidC(T(tx, ty));
   const inR = (tx: number, ty: number) => tx >= 0 && ty >= 0 && tx < tw && ty < th;
 
-  // 表面からの距離（4 近傍 BFS。部屋の外は固体）
-  const dist = new Int16Array(tw * th).fill(99);
-  const q: number[] = [];
-  for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) if (!solid(tx, ty)) { dist[ty * tw + tx] = 0; q.push(ty * tw + tx); }
-  for (let qi = 0; qi < q.length; qi++) {
-    const k = q[qi], tx = k % tw, ty = (k - tx) / tw, d = dist[k] + 1;
-    for (const [nx, ny] of [[tx + 1, ty], [tx - 1, ty], [tx, ty + 1], [tx, ty - 1]]) {
-      if (!inR(nx, ny)) continue; const nk = ny * tw + nx;
-      if (dist[nk] > d) { dist[nk] = d; q.push(nk); }
+  // 1) 地（平塗り＋粒）: 固体タイルをまとめて胴のテクスチャで塗る
+  x.fillStyle = grainPattern(x, A.body, 101, s);
+  x.beginPath();
+  for (let ty = 0; ty < th; ty++) {
+    let run = -1;
+    for (let tx = 0; tx <= tw; tx++) {
+      const c = tx < tw ? r.tiles[ty][tx] : '.';
+      const on = c === '#' || c === 'h' || c === 'x';
+      if (on && run < 0) run = tx;
+      if (!on && run >= 0) { x.rect(run * TILE, ty * TILE, (tx - run) * TILE, TILE); run = -1; }
     }
   }
+  x.fill();
 
-  // 1) 胴の平塗り（変種）
-  for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
-    const c = r.tiles[ty][tx]; if (c !== '#' && c !== 'h' && c !== 'x') continue;
-    const v = (Math.imul(tx * 73856093 ^ ty * 19349663, 1) >>> 0) % 4;
-    const deep = dist[ty * tw + tx] >= 3;
-    const src = (deep ? ts.deep : ts.body)[v];
-    x.drawImage(src.c, tx * TILE, ty * TILE, TILE, TILE);
+  const tA = performance.now();
+  // 2) 層線と深部（外縁から 8px / 20px 内側の等値線。タイル格子の段を作らない）
+  const gw = Math.ceil((W + PAD * 2) / CELL), gh = Math.ceil((H + PAD * 2) / CELL);
+  const solidT = new Uint8Array((tw + 4) * (th + 4));
+  for (let ty = -2; ty < th + 2; ty++) for (let tx = -2; tx < tw + 2; tx++) solidT[(ty + 2) * (tw + 4) + tx + 2] = solid(tx, ty) ? 1 : 0;
+  const D = distField(gw, gh, (i, j) => solidT[(Math.floor((j * CELL + CELL / 2 - PAD) / TILE) + 2) * (tw + 4) + Math.floor((i * CELL + CELL / 2 - PAD) / TILE) + 2] === 1);
+  const S1 = blur(D, gw, gh, 1), S2 = blur(S1, gw, gh, 1);
+  const f1 = noiseGrid(gw, gh, 30, 1.5, 8.5, seed), f2 = noiseGrid(gw, gh, 44, 2.8, 21, seed ^ 0x777);
+  for (let k = 0; k < f1.length; k++) { f1[k] = S1[k] - f1[k]; f2[k] = S2[k] - f2[k]; }
+  const tB = performance.now();
+  const keep = (l: number[][]) => { const st = loopStats(l); return st.per > 18 && st.area > 40 && (2 * st.area) / st.per > 2.2; };
+  const L1 = contours(f1, gw, gh).map((l) => chaikin(l, 2)).filter(keep);
+  const L2 = contours(f2, gw, gh).map((l) => chaikin(l, 3)).filter(keep);
+  const fillLoops = (loops: number[][][], pat: CanvasPattern) => {
+    if (!loops.length) return;
+    x.fillStyle = pat; x.beginPath();
+    for (const l of loops) { x.moveTo(l[0][0], l[0][1]); for (let i = 1; i < l.length; i++) x.lineTo(l[i][0], l[i][1]); x.closePath(); }
+    x.fill('evenodd');
+  };
+  fillLoops(L1, grainPattern(x, A.deep, 303, s));
+  fillLoops(L2, grainPattern(x, A.deep2, 505, s));
+
+  const tC = performance.now();
+  // 3) 皴（打ち込み→抜きの短線。層線とほぼ平行 ±20°、2〜3 本の束）
+  const Dat = (px: number, py: number) => { const i = Math.round((px + PAD - CELL / 2) / CELL), j = Math.round((py + PAD - CELL / 2) / CELL); return i < 0 || j < 0 || i >= gw || j >= gh ? 0 : S1[j * gw + i]; };
+  const F1at = (px: number, py: number) => { const i = Math.round((px + PAD - CELL / 2) / CELL), j = Math.round((py + PAD - CELL / 2) / CELL); return i < 0 || j < 0 || i >= gw || j >= gh ? -1 : f1[j * gw + i]; };
+  const okTile = (px: number, py: number) => { const c = T(Math.floor(px / TILE), Math.floor(py / TILE)); return c === '#' || c === 'h'; };
+  let deepCells = 0, bandCells = 0;
+  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) {
+    const px = i * CELL + 1 - PAD, py = j * CELL + 1 - PAD;
+    if (px < 0 || py < 0 || px >= W || py >= H) continue;
+    const k = j * gw + i;
+    if (f1[k] > 0) deepCells++; else if (D[k] > 3) bandCells++;
   }
-  // 深部との境に薄い隈（段の重なりを示す）
-  x.fillStyle = rgba(A.deep, 0.5);
-  for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
-    if (dist[ty * tw + tx] !== 2) continue;
-    for (const [nx, ny, rx, ry, rw, rh] of [[tx, ty + 1, 0, 13, 16, 3], [tx, ty - 1, 0, 0, 16, 3], [tx + 1, ty, 13, 0, 3, 16], [tx - 1, ty, 0, 0, 3, 16]]) {
-      if (inR(nx, ny) && dist[ny * tw + nx] >= 3) x.fillRect(tx * TILE + rx, ty * TILE + ry, rw, rh);
+  const R = rng(seed ^ 0xbeef);
+  const shunMode = AREA_SHUN[area] ?? 'sumi';
+  const cluster = (cx0: number, cy0: number, deep: boolean) => {
+    const gx = Dat(cx0 + 1, cy0) - Dat(cx0 - 1, cy0), gy = Dat(cx0, cy0 + 1) - Dat(cx0, cy0 - 1);
+    let ang = Math.atan2(gx, -gy); // 接線（等値線に沿う）
+    if (shunMode === 'stone' || shunMode === 'wood') ang = (R() - 0.5) * 0.25; // 石垣・板目は横に流れる
+    const m = 2 + (R() < 0.5 ? 1 : 0); let drawn = 0;
+    for (let k = 0; k < m; k++) {
+      const a = ang + (R() - 0.5) * 0.7, off = (k - (m - 1) / 2) * (1.6 + R() * 0.9), sh = (R() - 0.5) * 4;
+      const px = cx0 - Math.sin(ang) * off + Math.cos(ang) * sh, py = cy0 + Math.cos(ang) * off + Math.sin(ang) * sh;
+      const L = 4 + R() * 5, ux = Math.cos(a) * L / 2, uy = Math.sin(a) * L / 2;
+      if (!okTile(px - ux, py - uy) || !okTile(px + ux, py + uy) || Dat(px - ux, py - uy) < 3 || Dat(px + ux, py + uy) < 3) continue;
+      if (!deep && (F1at(px - ux, py - uy) > -0.5 || F1at(px + ux, py + uy) > -0.5)) continue;
+      const bend = (R() - 0.5) * 1.6;
+      const pts = [[px - ux, py - uy], [px - Math.sin(a) * bend * 0.5, py + Math.cos(a) * bend * 0.5], [px + ux, py + uy]];
+      x.globalAlpha = deep ? 0.45 : 0.3;
+      brush(x, pts, harai(1.0));
+      drawn++;
     }
-  }
+    return drawn;
+  };
+  x.fillStyle = SHUN_COLOR[shunMode]; // 薄墨は深部色と明度が近く沈むので、薄墨の明度を下げた色（§2.1 末尾の「明度だけ変えた色」）
+  const place = (target: number, deep: boolean) => {
+    let made = 0;
+    for (let tries = 0; made < target && tries < target * 12; tries++) {
+      const px = R() * W, py = R() * H, v = F1at(px, py);
+      if (deep ? v < 1 : (v > -1 || Dat(px, py) < 3.5)) continue;
+      if (!okTile(px, py)) continue;
+      made += cluster(px, py, deep);
+    }
+  };
+  place(Math.round(deepCells * CELL * CELL / 256 * 1.5), true);
+  place(Math.round(bandCells * CELL * CELL / 5 / 32), false);
+  x.globalAlpha = 1;
 
+  const tD = performance.now();
+  // 層線（薄墨、0.6〜1.2、α0.55）
+  x.fillStyle = rgba(P.usuzumi, 0.55);
+  const RL = rng(seed ^ 0x51);
+  for (const l of L1) strataLine(x, l, RL, seed, 0.6, 1.2);
+  for (const l of L2) strataLine(x, l, RL, seed ^ 3, 0.6, 1.1);
+
+  const tE = performance.now();
+  bakeParts.push({ room: r.def.id, fill: +(tA - t0).toFixed(1), field: +(tB - tA).toFixed(1), loops: +(tC - tB).toFixed(1), shun: +(tD - tC).toFixed(1), strata: +(tE - tD).toFixed(1), rest: 0 });
   // 2) つるつる壁 I: 黒漆＋銀泥の縦縞＋蒔絵の金粒
   for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
     if (r.tiles[ty][tx] !== 'I') continue;
@@ -162,6 +392,21 @@ export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
     if (!solid(tx, ty) || !inR(tx, ty) || solid(tx, ty - 1) || !inR(tx, ty - 1)) continue;
     x.fillStyle = A.top; x.fillRect(tx * TILE, ty * TILE, TILE, 3);
     x.fillStyle = rgba(mix(A.top, '#000000', 0.3), 0.6); x.fillRect(tx * TILE, ty * TILE + 2.4, TILE, 0.6);
+  }
+
+  // 苔点（A1/A4）: 上縁の帯の上と直下に、上縁色の L*−12 の 1.5×1px の点を 16px あたり 2〜4 個、2〜3 個ずつ群に
+  if (area === 'A1' || area === 'A4') {
+    const moss = shiftL(A.top, -12), RM = rng(seed ^ 0x3a3);
+    x.fillStyle = moss;
+    for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
+      if (!solid(tx, ty) || !inR(tx, ty) || solid(tx, ty - 1) || !inR(tx, ty - 1) || r.tiles[ty][tx] === 'I') continue;
+      let n = 2 + Math.floor(RM() * 3);
+      while (n > 0) {
+        const g = Math.min(n, 2 + (RM() < 0.5 ? 1 : 0)), gx = tx * TILE + 2 + RM() * 12, gy = ty * TILE + (RM() < 0.6 ? 0.6 + RM() * 1.6 : 3.4 + RM() * 1.6);
+        for (let k = 0; k < g; k++) { x.beginPath(); x.ellipse(gx + (k - g / 2) * 1.9 + RM() * 0.6, gy + (RM() - 0.5) * 0.9, 0.75, 0.5, 0, 0, Math.PI * 2); x.fill(); }
+        n -= g;
+      }
+    }
   }
 
   // 6) 墨の外縁（空気に接する辺のみ。肥痩あり・凸角で太く溜める）
@@ -227,6 +472,8 @@ export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
       }
     }
   }
+  bakeParts[bakeParts.length - 1].rest = +(performance.now() - tE).toFixed(1);
+  if (bakeParts.length > 40) bakeParts.shift();
   return { room: r, key, s, terrain: tb, water, bakeMs: performance.now() - t0 };
 }
 
@@ -288,7 +535,7 @@ function inkOutline(x: CanvasRenderingContext2D, r: RoomRT, solid: (tx: number, 
     }
     if (corners.length < 2) continue;
     // 角を小さく丸めながら 1px 間隔の点列に
-    const pts: number[][] = []; const cv: number[] = [];
+    const pts: number[][] = []; const cv: number[] = []; const thin: number[] = [];
     const m = corners.length, loop = closed ? m : m - 1;
     for (let i = 0; i < loop; i++) {
       const A0 = corners[i], B0 = corners[(i + 1) % m];
@@ -297,20 +544,23 @@ function inkOutline(x: CanvasRenderingContext2D, r: RoomRT, solid: (tx: number, 
       for (let s = ra; s <= len - rb; s += 1) {
         pts.push([A0.p[0] + ux * s, A0.p[1] + uy * s]);
         const dc = Math.min(s, len - s);
-        cv.push(dc < 4 ? ((s < len / 2 ? A0.convex : B0.convex) ? 1 - dc / 4 : 0) : 0);
+        cv.push(dc < 5 ? ((s < len / 2 ? A0.convex : B0.convex) ? 1 - dc / 5 : 0) : 0);
+        // 32px 以上の直線区間の中ほどで細く
+        const u = len >= 32 ? Math.max(0, Math.min(1, (dc - 6) / 14)) : 0; thin.push(u * u * (3 - 2 * u));
       }
       if (closed || i < loop - 1) {
         const C = B0, N0 = corners[(i + 2) % m];
         const ex = N0.p[0] - C.p[0], ey = N0.p[1] - C.p[1], el = Math.hypot(ex, ey);
         const p0 = [C.p[0] - ux * rb, C.p[1] - uy * rb], p2 = [C.p[0] + ex / el * 1.6, C.p[1] + ey / el * 1.6];
-        for (let t = 0.25; t < 1; t += 0.25) { const u = 1 - t; pts.push([u * u * p0[0] + 2 * u * t * C.p[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * C.p[1] + t * t * p2[1]]); cv.push(C.convex ? 1 : 0); }
+        for (let t = 0.25; t < 1; t += 0.25) { const u = 1 - t; pts.push([u * u * p0[0] + 2 * u * t * C.p[0] + t * t * p2[0], u * u * p0[1] + 2 * u * t * C.p[1] + t * t * p2[1]]); cv.push(C.convex ? 1 : 0); thin.push(0); }
       }
     }
-    if (closed && pts.length) { pts.push(pts[0]); cv.push(cv[0]); }
+    if (closed && pts.length) { pts.push(pts[0]); cv.push(cv[0]); thin.push(thin[0]); }
     const base = (seed & 1023) * 0.37;
     brush(x, pts, (_t, i) => {
       const p = pts[i]; const nz = noise1((p[0] + p[1]) / 22 + base, seed);
-      return Math.max(1.0, Math.min(2.0, 1.3 + (nz - 0.5) * 0.7 + cv[i] * 0.55));
+      // §3/§4.2-6: 最細 0.8・最太 2.2。凸角で溜め、長い直線の中ほどで細く
+      return Math.max(0.8, Math.min(2.2, 1.45 + (nz - 0.5) * 0.6 + cv[i] * 0.8 - thin[i] * 0.55));
     });
   }
 }

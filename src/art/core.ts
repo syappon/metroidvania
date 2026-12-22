@@ -11,7 +11,7 @@ export const P = {
 } as const;
 
 /** エリアの主調（§2.2） */
-export const AREA_ART: Record<string, { bg: string; body: string; deep: string; top: string; acc: string }> = {
+export const AREA_ART: Record<string, { bg: string; body: string; deep: string; deep2?: string; top: string; acc: string }> = {
   A1: { bg: '#d6c296', body: '#8a5a36', deep: '#6b4a2e', top: '#3f8a6a', acc: '#d4ad4a' },
 };
 
@@ -76,6 +76,27 @@ export function mix(a: string, b: string, k: number): string {
   const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
   const f = (sh: number) => Math.round(((pa >> sh) & 255) * (1 - k) + ((pb >> sh) & 255) * k);
   return '#' + ((1 << 24) | (f(16) << 16) | (f(8) << 8) | f(0)).toString(16).slice(1);
+}
+// CIELAB（D65）: L* を基準に明度だけずらした色を作る（§4.2 の粒 L*±10 など）
+function lin(c: number) { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }
+function unlin(c: number) { const v = c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055; return Math.max(0, Math.min(255, Math.round(v * 255))); }
+const fL = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+const fLi = (t: number) => (t ** 3 > 0.008856 ? t ** 3 : (t - 16 / 116) / 7.787);
+export function toLab(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16), r = lin((n >> 16) & 255), g = lin((n >> 8) & 255), b = lin(n & 255);
+  const X = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, Y = 0.2126 * r + 0.7152 * g + 0.0722 * b, Z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+  return [116 * fL(Y) - 16, 500 * (fL(X) - fL(Y)), 200 * (fL(Y) - fL(Z))];
+}
+export function fromLab(L: number, a: number, bb: number): string {
+  const fy = (L + 16) / 116, X = fLi(fy + a / 500) * 0.95047, Y = fLi(fy), Z = fLi(fy - bb / 200) * 1.08883;
+  const r = 3.2406 * X - 1.5372 * Y - 0.4986 * Z, g = -0.9689 * X + 1.8758 * Y + 0.0415 * Z, b = 0.0557 * X - 0.204 * Y + 1.057 * Z;
+  return '#' + ((1 << 24) | (unlin(r) << 16) | (unlin(g) << 8) | unlin(b)).toString(16).slice(1);
+}
+/** base の L* を dL だけずらす。towards を k だけ混ぜて色相を寄せる（明＝黄土寄り、暗＝檜皮寄り） */
+export function shiftL(base: string, dL: number, towards?: string, k = 0): string {
+  const L0 = toLab(base)[0];
+  const [, a, b] = toLab(towards ? mix(base, towards, k) : base);
+  return fromLab(Math.max(0, Math.min(100, L0 + dL)), a, b);
 }
 export function rgba(hex: string, a: number): string {
   const n = parseInt(hex.slice(1), 16);
