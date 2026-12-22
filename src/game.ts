@@ -59,7 +59,7 @@ export class Game {
   fadeT = 0;
   freezeT = 0;
   toast: { text: string; t: number } | null = null;
-  banner: { title: string; desc: string; t: number; tutorial?: string; tutT: number } | null = null;
+  banner: { title: string; desc: string; t: number; tutorial?: string; tutT: number; low?: boolean } | null = null;
   loreText: string | null = null;
   tele: Telemetry;
   speed = 1;
@@ -203,9 +203,12 @@ export class Game {
   private buildGates(def: RoomDef) {
     this.gates = [];
     const r = this.room; const seen = new Set<number>();
+    // 仕立て場（B5, dyeField）の足場の色ブロックは戦闘用で A07 のゲートではない（PT R3 バグ2）
+    const dyeRoom = !!def.entities.find((e) => e.kind === 'boss')?.props?.dyeField;
     for (let ty = 0; ty < r.th; ty++) for (let tx = 0; tx < r.tw; tx++) {
       const c = r.tiles[ty][tx]; const tg = TILE_GATES[c];
       if (!tg || seen.has(ty * r.tw + tx)) continue;
+      if (dyeRoom && tg.type === 'color') continue;
       const comp = r.component(tx, ty, c);
       let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1; const cells = new Set<number>();
       for (const [x, y] of comp) { seen.add(y * r.tw + x); cells.add(y * r.tw + x); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
@@ -241,6 +244,10 @@ export class Game {
     if (inp.pressed('map')) { this.openMap(false); return; }
 
     this.st.playTimeSec += dt;
+    // 罠戻しの入力無効（holdBlock）は、フェード・停止中でもキーを離した瞬間に解く（review R3 軽-1）
+    { const p0 = this.player;
+      if (p0.holdBlock < 0 && !inp.held('left')) p0.holdBlock = 0;
+      if (p0.holdBlock > 0 && !inp.held('right')) p0.holdBlock = 0; }
     if (this.freezeT > 0) { this.freezeT -= dt; return; }
     if (this.fadeT > 0) { this.fadeT -= dt; if (this.fadeT > 0.1) return; }
     if (this.banner) {
@@ -255,6 +262,7 @@ export class Game {
     if (this.mode !== 'play') return;
     this.checkTransition();
     if (this.mode !== 'play') return;
+    this.checkColorPass();
 
     // 攻撃判定
     this.resolveAttack();
@@ -501,7 +509,9 @@ export class Game {
     if (debug) return;
     sfx(it.kind === 'major' ? 'major' : it.kind === 'hp' ? 'hp' : 'item');
     this.freezeT = 0.8;
-    this.banner = { title: it.name, desc: it.desc, t: 0, tutorial: it.tutorial, tutT: 0 };
+    // 帯はツムギと重ならない側に出す（取得時の画面上の位置で決めて固定。PT R3 バグ5）
+    const low = this.player.cy - this.cam.y < VIEW_H / 2;
+    this.banner = { title: it.name, desc: it.desc, t: 0, tutorial: it.tutorial, tutT: 0, low };
     this.burst(this.player.cx, this.player.cy, '#ffe080', 16);
   }
 
@@ -525,10 +535,32 @@ export class Game {
     for (let tx = 1; tx < r.tw - 1; tx++) out.push(tx, (r.th - 1) * r.tw + tx);
     return out;
   }
+  /** 体が固体に重なっていれば、最寄り（4px 刻み・最大 8 タイル）の空き位置へ移す。封鎖中のセルも固体として扱う */
+  pushOutOfSolid(): boolean {
+    const b = this.player.b, r = this.room;
+    if (!r.rectSolid(b.x, b.y, b.w, b.h)) return true;
+    let best: { x: number; y: number } | null = null, bd = 1e9;
+    for (let dy = -128; dy <= 128; dy += 4) for (let dx = -128; dx <= 128; dx += 4) {
+      const d = Math.hypot(dx, dy); if (d >= bd) continue;
+      const x = b.x + dx, y = b.y + dy;
+      if (x < 16 || x + b.w > r.pw - 16 || y < 0 || y + b.h > r.ph) continue;
+      if (!r.rectSolid(x, y, b.w, b.h)) { bd = d; best = { x, y }; }
+    }
+    if (!best) return false;
+    b.x = best.x; b.y = best.y; b.vx = 0; b.vy = 0;
+    return true;
+  }
   bossDefeated(b: Boss) {
     const st = this.st, r = this.room;
     st.bosses.add(b.bossId);
     this.bossActive = false;
+    // 仕立て場で藍のまま朱ブロックの中にいて撃破すると、A07 なしで藍のまま封鎖の外へ出られた（review R3 重-1）。
+    // 撃破の瞬間に朱へ戻し、埋まるなら最寄りの空きへ押し出す
+    if (!st.has('A07') && st.color === 'b') {
+      r.color = 'r';
+      this.pushOutOfSolid();
+      st.color = 'r';
+    }
     for (const k of this.arenaSeal()) r.override.delete(k);
     // 扉セルを戻す
     for (const e of this.ents) if (e.kind === 'door' && !e.open) this.setDoorCells(e, true);
@@ -638,7 +670,21 @@ export class Game {
     if (r.rectSolid(b.x, b.y, b.w, b.h)) { r.color = prev; sfx('deny'); return; }
     st.color = next; sfx('dye');
     this.player.use(this, 'A07');
-    for (const g of this.gates) if (g.type === 'color' && overlap(g.x - 48, g.y - 48, g.w + 96, g.h + 96, b.x, b.y, b.w, b.h)) this.passGate(g);
+  }
+  /** 色ゲートの通過（PT R3 バグ2）: 非実体の色ブロックを体が通り抜けた時か、藍の実体ブロックの上に立った時だけ。
+   *  F を押しただけでは出さない（朱の実体ブロックは A07 なしでも乗れるので通過扱いにしない） */
+  private checkColorPass() {
+    const b = this.player.b, r = this.room;
+    const x0 = Math.floor(b.x / TILE), x1 = Math.floor((b.x + b.w - 0.01) / TILE);
+    const y0 = Math.floor(b.y / TILE), y1 = Math.floor((b.y + b.h - 0.01) / TILE);
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+      const c = r.raw(tx, ty);
+      if ((c === 'r' || c === 'b') && c !== r.color) this.tilePass(c, tx, ty);
+    }
+    if (b.onGround && r.color === 'b') {
+      const fy = Math.round((b.y + b.h) / TILE);
+      for (let tx = x0; tx <= x1; tx++) if (r.raw(tx, fy) === 'b') this.tilePass('b', tx, fy);
+    }
   }
   onPlatform(b: Body): boolean {
     const ty = Math.round((b.y + b.h) / TILE);
@@ -696,8 +742,20 @@ export class Game {
     else this.tele.emit('spikeReturn', { room: this.room.def.id, hp: st.hp, src });
     if (this.mode !== 'play') return;
     const hitCx = p.cx;
-    const pos = this.safeReturnPos(p.lastSafe.x, p.lastSafe.y, p.b.w, p.b.h);
+    // 色ブロック上の安全地点（PT R3 バグ1）: いまの色で立てない・埋まるなら、色に関わらない最後の地点へ
+    const saved = { s: { ...p.lastSafe }, c: p.lastSafeColored, f: { ...p.lastSafeFixed } };
+    let useFixed = false;
+    if (saved.c) {
+      const q = this.safeReturnPos(saved.s.x, saved.s.y, p.b.w, p.b.h), r = this.room;
+      const fty = Math.round((q.y + p.b.h) / TILE);
+      const stand = r.solidAt(Math.floor(q.x / TILE), fty) || r.solidAt(Math.floor((q.x + p.b.w - 0.01) / TILE), fty);
+      if (!stand || r.rectSolid(q.x, q.y, p.b.w, p.b.h)) useFixed = true;
+    }
+    const src0 = useFixed ? saved.f : saved.s;
+    const pos = this.safeReturnPos(src0.x, src0.y, p.b.w, p.b.h);
     p.place(pos.x, pos.y);
+    p.lastSafeColored = saved.c && !useFixed;
+    if (p.lastSafeColored) p.lastSafeFixed = saved.f;
     // 戻した直後に罠の方向へキーを押しっぱなしでも再被弾しないよう、その方向の入力は一度離すまで無効（PT R2 §1-4 / バグ6）。
     // 横入力のロック（hurtLock）も解除する（PT R2 バグ7: フェード中に横入力が効かない）
     const toward = hitCx > p.cx + 1 ? 1 : hitCx < p.cx - 1 ? -1 : 0;

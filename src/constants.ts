@@ -9,6 +9,8 @@ export const DT = 1 / 60;
 
 export const PLAYER_W = 12;
 export const PLAYER_H = 24;
+/** 張り爪（A03）で張り付ける壁の最小の縦の長さ（タイル）。これ未満の箱・段には自動で張り付かない（PT R3 バグ3） */
+export const CLING_MIN_RUN = 4;
 
 export const PHYS = {
   gravity: 1800,

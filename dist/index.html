@@ -24,6 +24,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   var DT = 1 / 60;
   var PLAYER_W = 12;
   var PLAYER_H = 24;
+  var CLING_MIN_RUN = 4;
   var PHYS = {
     gravity: 1800,
     maxFall: 600,
@@ -2022,7 +2023,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         "#..........................................................#",
         "#.......................====...............................#",
         "........=====...............................................",
-        "............................................................",
+        "............................................===.............",
         "....................................................#####...",
         "..................^^^..........^^^..................#####...",
         "############################################################",
@@ -6837,11 +6838,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     return false;
   }
-  function wallTouch(b, dir, get, clingable) {
+  function wallTouch(b, dir, clingAt) {
     const px = dir > 0 ? b.x + b.w + 0.5 : b.x - 0.5;
     const tx = Math.floor(px / TILE);
     const t0 = Math.floor((b.y + 2) / TILE), t1 = Math.floor((b.y + b.h - 2) / TILE);
-    for (let ty = t0; ty <= t1; ty++) if (clingable(get(tx, ty))) return true;
+    for (let ty = t0; ty <= t1; ty++) if (clingAt(tx, ty)) return true;
     return false;
   }
   function overlap(ax, ay, aw, ah, bx, by, bw, bh) {
@@ -7010,6 +7011,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       this.combo = /* @__PURE__ */ new Set();
       this.airborne = false;
       this.lastSafe = { x: 0, y: 0 };
+      /** lastSafe が色ブロックに関わる地点か */
+      this.lastSafeColored = false;
+      /** 色ブロックに関わらない最後の安全地点 */
+      this.lastSafeFixed = { x: 0, y: 0 };
       /** 罠から戻された直後、罠の方向（-1/1）の横入力を一度離すまで無効にする */
       this.holdBlock = 0;
       this.dead = false;
@@ -7018,6 +7023,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       this._swimLogged = false;
       this.b = makeBody(x, y, PLAYER_W, PLAYER_H);
       this.lastSafe = { x, y };
+      this.lastSafeFixed = { x, y };
     }
     get cx() {
       return this.b.x + this.b.w / 2;
@@ -7039,6 +7045,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       this.cling = 0;
       this.glide = false;
       this.lastSafe = { x, y };
+      this.lastSafeFixed = { x, y };
+      this.lastSafeColored = false;
       this.lastPeg = null;
     }
     use(g2, id) {
@@ -7303,14 +7311,22 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
           b.vy = Math.min(b.vy + PHYS.gravity * dt, PHYS.maxFall);
         }
         moveBody(b, dt, room, opts);
-        if (st.has("A03") && !b.onGround && b.vy > 0 && dir !== 0 && this.wallLock <= 0 && !inWater && wallTouch(b, dir, (x, y) => room.get(x, y), (c) => CLING(c) || c === "r" && room.color === "r" || c === "b" && room.color === "b")) {
+        const clingC = (c) => CLING(c) || c === "r" && room.color === "r" || c === "b" && room.color === "b";
+        const clingAt = (tx, ty) => {
+          if (!clingC(room.get(tx, ty))) return false;
+          let n = 1;
+          for (let y = ty - 1; n < CLING_MIN_RUN && y >= ty - CLING_MIN_RUN && clingC(room.get(tx, y)); y--) n++;
+          for (let y = ty + 1; n < CLING_MIN_RUN && y <= ty + CLING_MIN_RUN && clingC(room.get(tx, y)); y++) n++;
+          return n >= CLING_MIN_RUN;
+        };
+        if (st.has("A03") && !b.onGround && b.vy > 0 && dir !== 0 && this.wallLock <= 0 && !inWater && wallTouch(b, dir, clingAt)) {
           if (this.cling === 0) {
             this.canDouble = true;
             this.airDashLeft = st.airDashes;
           }
           this.cling = dir;
         } else if (this.cling !== 0) {
-          if (b.onGround || dir !== this.cling || !wallTouch(b, this.cling, (x, y) => room.get(x, y), CLING)) this.cling = 0;
+          if (b.onGround || dir !== this.cling || !wallTouch(b, this.cling, clingAt)) this.cling = 0;
         }
       }
       if (inWater && !st.has("A05")) {
@@ -7324,12 +7340,19 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       if (b.onGround && !inWater && this.hurtLock <= 0) {
         const ty = Math.round((b.y + b.h) / TILE);
         const lx = Math.floor(b.x / TILE), rx = Math.floor((b.x + b.w - 0.01) / TILE);
-        const bad = (c) => c === "^" || c === "~" || c === "x" || c === "r" || c === "b";
-        let ok = true;
+        const bad = (c) => c === "^" || c === "~" || c === "x";
+        const col = (c) => c === "r" || c === "b";
+        let ok = true, colored = false;
         for (let tx = lx - 1; tx <= rx + 1; tx++) {
-          if (bad(room.raw(tx, ty)) || bad(room.raw(tx, ty - 1))) ok = false;
+          const a = room.raw(tx, ty), u = room.raw(tx, ty - 1);
+          if (bad(a) || bad(u)) ok = false;
+          if (col(a) || col(u)) colored = true;
         }
-        if (ok && room.solidAt(lx, ty) && room.solidAt(rx, ty) && !g2.unsafeAt(b)) this.lastSafe = { x: b.x, y: b.y };
+        if (ok && room.solidAt(lx, ty) && room.solidAt(rx, ty) && !g2.unsafeAt(b)) {
+          this.lastSafe = { x: b.x, y: b.y };
+          this.lastSafeColored = colored;
+          if (!colored) this.lastSafeFixed = { x: b.x, y: b.y };
+        }
       }
       const air = !b.onGround && !swim;
       if (air) this.airborne = true;
@@ -9134,10 +9157,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       this.gates = [];
       const r = this.room;
       const seen = /* @__PURE__ */ new Set();
+      const dyeRoom = !!def.entities.find((e) => e.kind === "boss")?.props?.dyeField;
       for (let ty = 0; ty < r.th; ty++) for (let tx = 0; tx < r.tw; tx++) {
         const c = r.tiles[ty][tx];
         const tg = TILE_GATES[c];
         if (!tg || seen.has(ty * r.tw + tx)) continue;
+        if (dyeRoom && tg.type === "color") continue;
         const comp = r.component(tx, ty, c);
         let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
         const cells = /* @__PURE__ */ new Set();
@@ -9193,6 +9218,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         return;
       }
       this.st.playTimeSec += dt;
+      {
+        const p0 = this.player;
+        if (p0.holdBlock < 0 && !inp.held("left")) p0.holdBlock = 0;
+        if (p0.holdBlock > 0 && !inp.held("right")) p0.holdBlock = 0;
+      }
       if (this.freezeT > 0) {
         this.freezeT -= dt;
         return;
@@ -9212,6 +9242,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       if (this.mode !== "play") return;
       this.checkTransition();
       if (this.mode !== "play") return;
+      this.checkColorPass();
       this.resolveAttack();
       for (const e of this.enemies) if (!e.dead && !(e.isBoss && !this.bossActive)) e.tick(this, dt);
       for (const e of this.enemies) {
@@ -9503,7 +9534,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       if (debug) return;
       sfx(it.kind === "major" ? "major" : it.kind === "hp" ? "hp" : "item");
       this.freezeT = 0.8;
-      this.banner = { title: it.name, desc: it.desc, t: 0, tutorial: it.tutorial, tutT: 0 };
+      const low = this.player.cy - this.cam.y < VIEW_H / 2;
+      this.banner = { title: it.name, desc: it.desc, t: 0, tutorial: it.tutorial, tutT: 0, low };
       this.burst(this.player.cx, this.player.cy, "#ffe080", 16);
     }
     updateBoss() {
@@ -9530,10 +9562,37 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       for (let tx = 1; tx < r.tw - 1; tx++) out.push(tx, (r.th - 1) * r.tw + tx);
       return out;
     }
+    /** 体が固体に重なっていれば、最寄り（4px 刻み・最大 8 タイル）の空き位置へ移す。封鎖中のセルも固体として扱う */
+    pushOutOfSolid() {
+      const b = this.player.b, r = this.room;
+      if (!r.rectSolid(b.x, b.y, b.w, b.h)) return true;
+      let best = null, bd = 1e9;
+      for (let dy = -128; dy <= 128; dy += 4) for (let dx = -128; dx <= 128; dx += 4) {
+        const d = Math.hypot(dx, dy);
+        if (d >= bd) continue;
+        const x = b.x + dx, y = b.y + dy;
+        if (x < 16 || x + b.w > r.pw - 16 || y < 0 || y + b.h > r.ph) continue;
+        if (!r.rectSolid(x, y, b.w, b.h)) {
+          bd = d;
+          best = { x, y };
+        }
+      }
+      if (!best) return false;
+      b.x = best.x;
+      b.y = best.y;
+      b.vx = 0;
+      b.vy = 0;
+      return true;
+    }
     bossDefeated(b) {
       const st = this.st, r = this.room;
       st.bosses.add(b.bossId);
       this.bossActive = false;
+      if (!st.has("A07") && st.color === "b") {
+        r.color = "r";
+        this.pushOutOfSolid();
+        st.color = "r";
+      }
       for (const k of this.arenaSeal()) r.override.delete(k);
       for (const e of this.ents) if (e.kind === "door" && !e.open) this.setDoorCells(e, true);
       this.tele.emit("bossKill", { boss: b.bossId, room: r.def.id });
@@ -9673,7 +9732,21 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       st.color = next;
       sfx("dye");
       this.player.use(this, "A07");
-      for (const g2 of this.gates) if (g2.type === "color" && overlap(g2.x - 48, g2.y - 48, g2.w + 96, g2.h + 96, b.x, b.y, b.w, b.h)) this.passGate(g2);
+    }
+    /** 色ゲートの通過（PT R3 バグ2）: 非実体の色ブロックを体が通り抜けた時か、藍の実体ブロックの上に立った時だけ。
+     *  F を押しただけでは出さない（朱の実体ブロックは A07 なしでも乗れるので通過扱いにしない） */
+    checkColorPass() {
+      const b = this.player.b, r = this.room;
+      const x0 = Math.floor(b.x / TILE), x1 = Math.floor((b.x + b.w - 0.01) / TILE);
+      const y0 = Math.floor(b.y / TILE), y1 = Math.floor((b.y + b.h - 0.01) / TILE);
+      for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+        const c = r.raw(tx, ty);
+        if ((c === "r" || c === "b") && c !== r.color) this.tilePass(c, tx, ty);
+      }
+      if (b.onGround && r.color === "b") {
+        const fy = Math.round((b.y + b.h) / TILE);
+        for (let tx = x0; tx <= x1; tx++) if (r.raw(tx, fy) === "b") this.tilePass("b", tx, fy);
+      }
     }
     onPlatform(b) {
       const ty = Math.round((b.y + b.h) / TILE);
@@ -9755,8 +9828,19 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       else this.tele.emit("spikeReturn", { room: this.room.def.id, hp: st.hp, src });
       if (this.mode !== "play") return;
       const hitCx = p.cx;
-      const pos = this.safeReturnPos(p.lastSafe.x, p.lastSafe.y, p.b.w, p.b.h);
+      const saved = { s: { ...p.lastSafe }, c: p.lastSafeColored, f: { ...p.lastSafeFixed } };
+      let useFixed = false;
+      if (saved.c) {
+        const q = this.safeReturnPos(saved.s.x, saved.s.y, p.b.w, p.b.h), r = this.room;
+        const fty = Math.round((q.y + p.b.h) / TILE);
+        const stand = r.solidAt(Math.floor(q.x / TILE), fty) || r.solidAt(Math.floor((q.x + p.b.w - 0.01) / TILE), fty);
+        if (!stand || r.rectSolid(q.x, q.y, p.b.w, p.b.h)) useFixed = true;
+      }
+      const src0 = useFixed ? saved.f : saved.s;
+      const pos = this.safeReturnPos(src0.x, src0.y, p.b.w, p.b.h);
       p.place(pos.x, pos.y);
+      p.lastSafeColored = saved.c && !useFixed;
+      if (p.lastSafeColored) p.lastSafeFixed = saved.f;
       const toward = hitCx > p.cx + 1 ? 1 : hitCx < p.cx - 1 ? -1 : 0;
       p.holdBlock = toward;
       if (toward) p.facing = -toward;
@@ -10338,17 +10422,17 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     if (g2.banner) {
       const b = g2.banner;
+      const bY = b.low ? 150 : 70;
       if ((b.t > 0 || g2.freezeT > 0) && b.t < 3.2) {
         ctx3.fillStyle = "rgba(10,8,6,0.75)";
-        ctx3.fillRect(VIEW_W / 2 - 130, 92, 260, 52);
+        ctx3.fillRect(VIEW_W / 2 - 130, bY, 260, 52);
         ctx3.strokeStyle = "#f0d090";
-        ctx3.strokeRect(VIEW_W / 2 - 129.5, 92.5, 259, 51);
-        text(ctx3, b.title, VIEW_W / 2, 113, "#ffe8a0", "center", 14);
-        text(ctx3, b.desc, VIEW_W / 2, 133, "#e8e0d0", "center", 9);
+        ctx3.strokeRect(VIEW_W / 2 - 129.5, bY + 0.5, 259, 51);
+        text(ctx3, b.title, VIEW_W / 2, bY + 21, "#ffe8a0", "center", 14);
+        text(ctx3, b.desc, VIEW_W / 2, bY + 41, "#e8e0d0", "center", 9);
       }
       if (b.tutorial && b.t > 0.8 && b.t < 4) {
-        const py = g2.player.cy - g2.cam.y;
-        const by = py > VIEW_H / 2 ? 64 : VIEW_H - 46;
+        const by = b.low ? VIEW_H - 46 : 44;
         ctx3.fillStyle = "rgba(0,0,0,0.6)";
         ctx3.fillRect(VIEW_W / 2 - 120, by, 240, 20);
         text(ctx3, b.tutorial, VIEW_W / 2, by + 14, "#ffffff", "center", 10);
@@ -10440,12 +10524,16 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     const top = 28, bottom = VIEW_H - 34, availW = VIEW_W - 24, availH = bottom - top;
     const fitW = availW / Math.max(1, gx1 - gx0), fitH = availH / Math.max(1, gy1 - gy0) * 30 / 17;
-    CW = Math.max(12, Math.min(30, Math.floor(Math.min(fitW, fitH))));
+    CW = Math.max(3, Math.min(30, Math.floor(Math.min(fitW, fitH))));
     CH = CW * 17 / 30;
     const fits = (gx1 - gx0) * CW <= availW && (gy1 - gy0) * CH <= availH;
     const ccx = fits ? (gx0 + gx1) / 2 : cur.gx + cur.w / 2, ccy = fits ? (gy0 + gy1) / 2 : cur.gy + cur.h / 2;
     const ox = Math.round(VIEW_W / 2 - ccx * CW), oy = Math.round(top + availH / 2 - ccy * CH);
     const warpSel = g2.mapWarp ? g2.warpList()[g2.mapSel] : void 0;
+    ctx3.save();
+    ctx3.beginPath();
+    ctx3.rect(4, top - 4, VIEW_W - 8, availH + 8);
+    ctx3.clip();
     for (const r of ROOM_LIST) {
       const visited = st.visited.has(r.id);
       const mapped = st.hasMap(r.area);
@@ -10508,6 +10596,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       ctx3.fillStyle = "#ff60c0";
       ctx3.fillRect(x - 1.5, y - 1.5, 3, 3);
     }
+    ctx3.restore();
     text(ctx3, `\u53CE\u96C6\u7387 ${st.collected}/${TOTAL_ITEMS}`, VIEW_W - 12, VIEW_H - 24, "#f0e0c0", "right", 10);
     text(ctx3, `\u30D7\u30EC\u30A4\u6642\u9593 ${fmtTime(st.playTimeSec)}`, VIEW_W - 12, VIEW_H - 10, "#f0e0c0", "right", 10);
     if (g2.mapWarp) {

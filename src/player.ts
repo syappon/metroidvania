@@ -1,4 +1,4 @@
-import { PHYS, PLAYER_H, PLAYER_W, TILE } from './constants';
+import { CLING_MIN_RUN, PHYS, PLAYER_H, PLAYER_W, TILE } from './constants';
 import { Body, makeBody, moveBody, wallTouch } from './physics';
 import { sfx } from './audio';
 import type { Game } from './game';
@@ -35,6 +35,10 @@ export class Player {
   combo = new Set<string>();
   airborne = false;
   lastSafe = { x: 0, y: 0 };
+  /** lastSafe が色ブロックに関わる地点か */
+  lastSafeColored = false;
+  /** 色ブロックに関わらない最後の安全地点 */
+  lastSafeFixed = { x: 0, y: 0 };
   /** 罠から戻された直後、罠の方向（-1/1）の横入力を一度離すまで無効にする */
   holdBlock = 0;
   dead = false;
@@ -43,7 +47,7 @@ export class Player {
 
   constructor(x: number, y: number) {
     this.b = makeBody(x, y, PLAYER_W, PLAYER_H);
-    this.lastSafe = { x, y };
+    this.lastSafe = { x, y }; this.lastSafeFixed = { x, y };
   }
   get cx() { return this.b.x + this.b.w / 2; }
   get cy() { return this.b.y + this.b.h / 2; }
@@ -52,7 +56,7 @@ export class Player {
   place(x: number, y: number) {
     this.b.x = x; this.b.y = y; this.b.vx = 0; this.b.vy = 0;
     this.hook = null; this.dashT = 0; this.slam = false; this.cling = 0; this.glide = false;
-    this.lastSafe = { x, y };
+    this.lastSafe = { x, y }; this.lastSafeFixed = { x, y }; this.lastSafeColored = false;
     this.lastPeg = null; // 部屋をまたいで前の部屋の杭座標が残らないように（review R2 軽-2）
   }
 
@@ -248,13 +252,20 @@ export class Player {
       }
       moveBody(b, dt, room, opts);
 
-      // 壁張り付き
-      if (st.has('A03') && !b.onGround && b.vy > 0 && dir !== 0 && this.wallLock <= 0 && !inWater &&
-          wallTouch(b, dir, (x, y) => room.get(x, y), (c) => CLING(c) || (c === 'r' && room.color === 'r') || (c === 'b' && room.color === 'b'))) {
+      // 壁張り付き（縦に CLING_MIN_RUN タイル以上続く壁だけ。箱や低い段の側面には張り付かない: PT R3 バグ3）
+      const clingC = (c: string) => CLING(c) || (c === 'r' && room.color === 'r') || (c === 'b' && room.color === 'b');
+      const clingAt = (tx: number, ty: number) => {
+        if (!clingC(room.get(tx, ty))) return false;
+        let n = 1;
+        for (let y = ty - 1; n < CLING_MIN_RUN && y >= ty - CLING_MIN_RUN && clingC(room.get(tx, y)); y--) n++;
+        for (let y = ty + 1; n < CLING_MIN_RUN && y <= ty + CLING_MIN_RUN && clingC(room.get(tx, y)); y++) n++;
+        return n >= CLING_MIN_RUN;
+      };
+      if (st.has('A03') && !b.onGround && b.vy > 0 && dir !== 0 && this.wallLock <= 0 && !inWater && wallTouch(b, dir, clingAt)) {
         if (this.cling === 0) { this.canDouble = true; this.airDashLeft = st.airDashes; }
         this.cling = dir;
       } else if (this.cling !== 0) {
-        if (b.onGround || dir !== this.cling || !wallTouch(b, this.cling, (x, y) => room.get(x, y), CLING)) this.cling = 0;
+        if (b.onGround || dir !== this.cling || !wallTouch(b, this.cling, clingAt)) this.cling = 0;
       }
     }
 
@@ -267,14 +278,25 @@ export class Player {
     // 棘
     if (room.overlapsChar(b.x + 2, b.y + 6, b.w - 4, b.h - 6, '^') && !this.dead) g.spikeHit();
 
-    // 安全地点の記録（最後に立った地面）
+    // 安全地点の記録（最後に立った地面）。色ブロックの上も記録する（PT R3 バグ1）。
+    // ただし色ブロックに関わる地点は、戻すときに色が変わっていて立てない／埋まる場合があるので、
+    // 色に関わらない地点を lastSafeFixed として別に持つ（Game.hazardHit で使い分ける）
     if (b.onGround && !inWater && this.hurtLock <= 0) {
       const ty = Math.round((b.y + b.h) / TILE);
       const lx = Math.floor(b.x / TILE), rx = Math.floor((b.x + b.w - 0.01) / TILE);
-      const bad = (c: string) => c === '^' || c === '~' || c === 'x' || c === 'r' || c === 'b';
-      let ok = true;
-      for (let tx = lx - 1; tx <= rx + 1; tx++) { if (bad(room.raw(tx, ty)) || bad(room.raw(tx, ty - 1))) ok = false; }
-      if (ok && room.solidAt(lx, ty) && room.solidAt(rx, ty) && !g.unsafeAt(b)) this.lastSafe = { x: b.x, y: b.y };
+      const bad = (c: string) => c === '^' || c === '~' || c === 'x';
+      const col = (c: string) => c === 'r' || c === 'b';
+      let ok = true, colored = false;
+      for (let tx = lx - 1; tx <= rx + 1; tx++) {
+        const a = room.raw(tx, ty), u = room.raw(tx, ty - 1);
+        if (bad(a) || bad(u)) ok = false;
+        if (col(a) || col(u)) colored = true;
+      }
+      if (ok && room.solidAt(lx, ty) && room.solidAt(rx, ty) && !g.unsafeAt(b)) {
+        this.lastSafe = { x: b.x, y: b.y };
+        this.lastSafeColored = colored;
+        if (!colored) this.lastSafeFixed = { x: b.x, y: b.y };
+      }
     }
 
     // 空中コンボ記録

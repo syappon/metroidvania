@@ -5,7 +5,7 @@ import { TOTAL_ITEMS } from './items';
 import type { Game } from './game';
 import { text } from './render';
 
-// 1画面あたりのセル寸法（px）は表示する部屋の範囲から決める（30:17 の比を保つ。最小 12×7）
+// 1画面あたりのセル寸法（px）は表示する部屋の範囲から決める（30:17 の比を保つ。全体が収まるまで縮める: PT R3 バグ4）
 let CW = 12, CH = 7;
 
 export function mapStep(g: Game) {
@@ -38,12 +38,13 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   }
   const top = 28, bottom = VIEW_H - 34, availW = VIEW_W - 24, availH = bottom - top;
   const fitW = availW / Math.max(1, gx1 - gx0), fitH = availH / Math.max(1, gy1 - gy0) * 30 / 17;
-  CW = Math.max(12, Math.min(30, Math.floor(Math.min(fitW, fitH))));
+  CW = Math.max(3, Math.min(30, Math.floor(Math.min(fitW, fitH))));
   CH = CW * 17 / 30;
   const fits = (gx1 - gx0) * CW <= availW && (gy1 - gy0) * CH <= availH;
   const ccx = fits ? (gx0 + gx1) / 2 : cur.gx + cur.w / 2, ccy = fits ? (gy0 + gy1) / 2 : cur.gy + cur.h / 2;
   const ox = Math.round(VIEW_W / 2 - ccx * CW), oy = Math.round(top + availH / 2 - ccy * CH);
   const warpSel = g.mapWarp ? g.warpList()[g.mapSel] : undefined;
+  ctx.save(); ctx.beginPath(); ctx.rect(4, top - 4, VIEW_W - 8, availH + 8); ctx.clip();
   for (const r of ROOM_LIST) {
     const visited = st.visited.has(r.id); const mapped = st.hasMap(r.area);
     if (!visited && !mapped) continue;
@@ -80,6 +81,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, time: number) {
     const p = g.player; const x = ox + cur.gx * CW + p.cx / 480 * CW, y = oy + cur.gy * CH + p.cy / 272 * CH;
     ctx.fillStyle = '#ff60c0'; ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
   }
+  ctx.restore();
   text(ctx, `収集率 ${st.collected}/${TOTAL_ITEMS}`, VIEW_W - 12, VIEW_H - 24, '#f0e0c0', 'right', 10);
   text(ctx, `プレイ時間 ${fmtTime(st.playTimeSec)}`, VIEW_W - 12, VIEW_H - 10, '#f0e0c0', 'right', 10);
   if (g.mapWarp) {

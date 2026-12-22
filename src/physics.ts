@@ -72,12 +72,12 @@ export function groundBelow(b: Body, q: SolidQuery, o: CollideOpts = {}): boolea
   return false;
 }
 
-/** 壁張り付き判定（dir=1 右, -1 左）。chars に含まれるタイルだけを張り付き可能とみなす */
-export function wallTouch(b: Body, dir: number, get: (tx: number, ty: number) => string, clingable: (c: string) => boolean): boolean {
+/** 壁張り付き判定（dir=1 右, -1 左）。clingAt(tx, ty) が真のセルだけを張り付き可能とみなす */
+export function wallTouch(b: Body, dir: number, clingAt: (tx: number, ty: number) => boolean): boolean {
   const px = dir > 0 ? b.x + b.w + 0.5 : b.x - 0.5;
   const tx = Math.floor(px / TILE);
   const t0 = Math.floor((b.y + 2) / TILE), t1 = Math.floor((b.y + b.h - 2) / TILE);
-  for (let ty = t0; ty <= t1; ty++) if (clingable(get(tx, ty))) return true;
+  for (let ty = t0; ty <= t1; ty++) if (clingAt(tx, ty)) return true;
   return false;
 }
 

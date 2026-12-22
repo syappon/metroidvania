@@ -17,7 +17,7 @@
 import { ROOM_LIST, ROOMS, AREAS } from '../src/rooms';
 import { ITEMS, ITEM_BY_ID, BOSSES } from '../src/items';
 import type { RoomDef } from '../src/rooms/types';
-import { PLAYER_W, PLAYER_H, TILE } from '../src/constants';
+import { PLAYER_W, PLAYER_H, TILE, CLING_MIN_RUN } from '../src/constants';
 
 /** プレイヤーの当たり判定（タイル単位）: 幅 0.75・高さ 1.5 */
 const BODY_W = PLAYER_W / TILE, BODY_H = PLAYER_H / TILE;
@@ -71,6 +71,16 @@ class Explorer {
       const k = y * m.tw + x;
       cell[col][k] = CODE[this.cellRaw(m, x, y, col)]; sup[col][k] = this.supportRaw(m, x, y, col) ? 1 : 0;
       const c = m.c(x, y); cling[col][k] = c === '#' || c === 'h' || c === 'x' || (c === 'r' && col === 0) || (c === 'b' && col === 1) ? 1 : 0;
+    }
+    // ゲーム側と同じく、縦に 4 タイル未満しか続かない壁（箱・低い段）には張り付かない（PT R3 バグ3）
+    for (let col = 0; col < 2; col++) for (let x = 0; x < m.tw; x++) {
+      let y = 0;
+      while (y < m.th) {
+        if (!cling[col][y * m.tw + x]) { y++; continue; }
+        let y2 = y; while (y2 + 1 < m.th && cling[col][(y2 + 1) * m.tw + x]) y2++;
+        if (y2 - y + 1 < CLING_MIN_RUN) for (let yy = y; yy <= y2; yy++) cling[col][yy * m.tw + x] = 0;
+        y = y2 + 1;
+      }
     }
     // 圧搾機（H05 の罠）: 疾走ボビン A02 で抜ける。未所持なら通れない壁として扱う
     if (!this.h('A02')) for (const e of m.def.entities) if (e.kind === 'crusher') {

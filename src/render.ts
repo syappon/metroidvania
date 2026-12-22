@@ -190,16 +190,16 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   }
   if (g.banner) {
     const b = g.banner;
+    // ツムギが画面の上半分なら帯は下寄り（150〜）、下半分なら上寄り（70〜）。字幕帯は帯と反対の端（PT R3 バグ5）
+    const bY = b.low ? 150 : 70;
     if ((b.t > 0 || g.freezeT > 0) && b.t < 3.2) {
-      ctx.fillStyle = 'rgba(10,8,6,0.75)'; ctx.fillRect(VIEW_W / 2 - 130, 92, 260, 52);
-      ctx.strokeStyle = '#f0d090'; ctx.strokeRect(VIEW_W / 2 - 129.5, 92.5, 259, 51);
-      text(ctx, b.title, VIEW_W / 2, 113, '#ffe8a0', 'center', 14);
-      text(ctx, b.desc, VIEW_W / 2, 133, '#e8e0d0', 'center', 9);
+      ctx.fillStyle = 'rgba(10,8,6,0.75)'; ctx.fillRect(VIEW_W / 2 - 130, bY, 260, 52);
+      ctx.strokeStyle = '#f0d090'; ctx.strokeRect(VIEW_W / 2 - 129.5, bY + 0.5, 259, 51);
+      text(ctx, b.title, VIEW_W / 2, bY + 21, '#ffe8a0', 'center', 14);
+      text(ctx, b.desc, VIEW_W / 2, bY + 41, '#e8e0d0', 'center', 9);
     }
     if (b.tutorial && b.t > 0.8 && b.t < 4.0) {
-      // 字幕帯はプレイヤーと重ならない側（画面の上か下）に出す（プレイテスト R1 UI）
-      const py = g.player.cy - g.cam.y;
-      const by = py > VIEW_H / 2 ? 64 : VIEW_H - 46;
+      const by = b.low ? VIEW_H - 46 : 44;
       ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(VIEW_W / 2 - 120, by, 240, 20);
       text(ctx, b.tutorial, VIEW_W / 2, by + 14, '#ffffff', 'center', 10);
     }
