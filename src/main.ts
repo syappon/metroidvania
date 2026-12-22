@@ -3,7 +3,7 @@ import { Input } from './input';
 import { Game } from './game';
 import { drawHud, drawWorld, text } from './render';
 import { drawMap, mapStep, fmtTime } from './map';
-import { hasSave, clearSave } from './save';
+import { hasSave, clearSave, saveClearInfo } from './save';
 import { initAudio, setSound, sfx, soundOn } from './audio';
 import { ITEMS, ITEM_BY_ID } from './items';
 import { ROOM_LIST, ROOMS } from './rooms';
@@ -69,6 +69,8 @@ function drawTitle(time: number) {
   for (let i = 0; i < 16; i++) { ctx.beginPath(); ctx.moveTo(0, i * 17); ctx.lineTo(VIEW_W, i * 17 + Math.cos(time * 0.7 + i) * 4); ctx.stroke(); }
   text(ctx, '綻び織りのツムギ', VIEW_W / 2, 92, '#f0e0c0', 'center', 26);
   text(ctx, '― ほどけていく布の世界を、糸の力で縫い直す ―', VIEW_W / 2, 114, '#b0a080', 'center', 9);
+  const ci = saveClearInfo();
+  if (ci) text(ctx, `✦ 縫い留め済み — 初回 ${fmtTime(ci.time)} / 収集 ${ci.collected}/${ITEMS.length} / 死亡 ${ci.deaths}（いま ${ci.now}/${ITEMS.length}）`, VIEW_W / 2, 132, '#ff9ae8', 'center', 9);
   const opts = titleOptions();
   opts.forEach((o, i) => text(ctx, (i === titleSel ? '▶ ' : '　') + o, VIEW_W / 2 - 34, 158 + i * 18, i === titleSel ? '#ffe8a0' : '#c0b090', 'left', 12));
   if (confirm) {
@@ -77,6 +79,46 @@ function drawTitle(time: number) {
     text(ctx, (confirmSel === 0 ? '▶はい' : '　はい') + '　　' + (confirmSel === 1 ? '▶いいえ' : '　いいえ'), VIEW_W / 2, 186, '#ffffff', 'center', 11);
   }
   text(ctx, '←→移動 Z跳 X攻撃 C疾走 V鉤糸 F染め替え R縫い直し ↑調べる M地図 Esc中断', VIEW_W / 2, VIEW_H - 14, '#807060', 'center', 8);
+}
+/** エンディング: 白い閃光 → 左右から布が閉じ、縫い目に結び目 8 つが灯る → 記録（プレイ時間・収集率・死亡回数） */
+function drawEnding() {
+  const t = g.endingT, W = VIEW_W, H = VIEW_H;
+  if (t < 1.5) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, t / 1.2)})`; ctx.fillRect(0, 0, W, H); return; }
+  ctx.fillStyle = '#0a020a'; ctx.fillRect(0, 0, W, H);
+  const k = Math.min(1, (t - 1.5) / 3); const e = 1 - (1 - k) * (1 - k);
+  const half = W / 2 * e;
+  // 布（織り目の縦横の糸）
+  for (const side of [-1, 1]) {
+    const x0 = side < 0 ? 0 : W - half;
+    ctx.fillStyle = '#3a2030'; ctx.fillRect(x0, 0, half, H);
+    ctx.strokeStyle = 'rgba(240,200,220,0.12)';
+    for (let x = 0; x < half; x += 6) { ctx.beginPath(); ctx.moveTo(x0 + x, 0); ctx.lineTo(x0 + x, H); ctx.stroke(); }
+    for (let y = 0; y < H; y += 6) { ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + half, y); ctx.stroke(); }
+  }
+  // 縫い目と結び目（布が閉じてから上から順に）
+  if (k >= 1) {
+    const s = Math.min(1, (t - 4.5) / 1.5);
+    ctx.strokeStyle = '#ff3ad0'; ctx.lineWidth = 2; ctx.beginPath();
+    for (let y = 0; y < H * s; y += 8) { ctx.moveTo(W / 2 - 5, y); ctx.lineTo(W / 2 + 5, y + 8); }
+    ctx.stroke(); ctx.lineWidth = 1;
+    for (let i = 0; i < 8; i++) {
+      const y = 20 + i * (H - 40) / 7; if (y > H * s) break;
+      ctx.fillStyle = i === 7 ? '#ffffff' : '#ff9ae8'; ctx.beginPath(); ctx.arc(W / 2, y, 3.5, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (t > 6) {
+    const a = Math.min(1, (t - 6) / 1);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = 'rgba(10,2,10,0.75)'; ctx.fillRect(W / 2 - 150, 52, 300, 166);
+    const st = g.endingStats;
+    text(ctx, '綻びは縫い留められ、布は閉じた', W / 2, 80, '#f0e0c0', 'center', 14);
+    text(ctx, '― 綻び織りのツムギ　おしまい ―', W / 2, 100, '#ff9ae8', 'center', 10);
+    text(ctx, `プレイ時間　${fmtTime(st.time)}`, W / 2, 132, '#f0e0c0', 'center', 11);
+    text(ctx, `収集率　${st.collected} / ${ITEMS.length}（${Math.round(st.collected / ITEMS.length * 100)}%）`, W / 2, 152, '#f0e0c0', 'center', 11);
+    text(ctx, `死亡回数　${st.deaths}`, W / 2, 172, '#f0e0c0', 'center', 11);
+    if (t > 7) text(ctx, 'Z でタイトルへ（つづきからは最後の糸車から、残りの収集へ）', W / 2, 202, '#b0a080', 'center', 8);
+    ctx.globalAlpha = 1;
+  }
 }
 function drawPause() {
   ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
@@ -110,6 +152,7 @@ function render() {
   ctx.imageSmoothingEnabled = false;
   if (g.mode === 'title') { drawTitle(time); return; }
   drawWorld(ctx, g, time);
+  if (g.mode === 'ending') { drawEnding(); return; }
   // 地図は HUD の代わりに描く（「地図」の文字と体力のハートが重なる: PT R2 バグ3）
   if (g.mode === 'map') drawMap(ctx, g, time);
   else drawHud(ctx, g, time);

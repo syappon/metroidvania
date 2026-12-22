@@ -5,7 +5,7 @@ import { RoomRT } from './world';
 import { Player } from './player';
 import { Enemy, Proj, isEnemyKind, makeEnemy } from './enemies';
 import { Boss, makeBoss } from './bosses';
-import { ITEM_BY_ID, BOSSES } from './items';
+import { ITEM_BY_ID, ITEMS, BOSSES } from './items';
 import { ROOMS, ROOM_LIST, START_ROOM } from './rooms';
 import type { EntityDef, ExitDef, RoomDef, Side } from './rooms/types';
 import { Telemetry } from './telemetry';
@@ -13,7 +13,7 @@ import { writeSave, loadSave } from './save';
 import { overlap, Body } from './physics';
 import { sfx } from './audio';
 
-export type Mode = 'title' | 'play' | 'pause' | 'map' | 'dying' | 'lore';
+export type Mode = 'title' | 'play' | 'pause' | 'map' | 'dying' | 'lore' | 'ending';
 
 /** ゲート種別（タイル由来）と必要能力（DESIGN §3.4） */
 export const TILE_GATES: Record<string, { type: string; req: string }> = {
@@ -56,6 +56,9 @@ export class Game {
   cam = { x: 0, y: 0 };
   shakeT = 0;
   mode: Mode = 'title';
+  /** エンディング（B8 撃破後）の経過秒と、撃破の瞬間の記録 */
+  endingT = 0;
+  endingStats = { time: 0, collected: 0, deaths: 0 };
   fadeT = 0;
   freezeT = 0;
   toast: { text: string; t: number } | null = null;
@@ -239,6 +242,11 @@ export class Game {
       this.dyingT -= dt;
       this.player.anim += dt;
       if (this.dyingT <= 0) this.respawn();
+      return;
+    }
+    if (this.mode === 'ending') {
+      this.endingT += dt;
+      if (this.endingT > 7 && (inp.pressed('jump') || inp.pressed('attack') || inp.pressed('pause'))) { this.mode = 'title'; inp.clearAll(); }
       return;
     }
     if (this.mode !== 'play') return;
@@ -598,8 +606,27 @@ export class Game {
       this.ents.push({ def: { kind: 'item', x: tx, y: ty, props: { id: reward } }, kind: 'item', x: tx * TILE, y: ty * TILE, w: TILE, h: TILE, id: reward });
     }
     for (const e of this.enemies) if (!e.isBoss) e.dead = true;
+    if (b.bossId === 'B8') { this.beginEnding(); return; }
     writeSave(st);
     this.showToast(`結び目「${b.name}」を縫い留めた`, 3);
+  }
+  /** B8 撃破 → エンディング。クリアの印（初回の記録）をセーブに残す。位置は最後の糸車のまま（つづきからは収集の続き） */
+  beginEnding() {
+    const st = this.st;
+    this.endingStats = { time: st.playTimeSec, collected: st.collected, deaths: st.deaths };
+    if (!st.cleared) { st.cleared = true; st.clearTimeSec = Math.floor(st.playTimeSec); st.clearCollected = st.collected; st.clearDeaths = st.deaths; }
+    this.projs = [];
+    this.mode = 'ending'; this.endingT = 0;
+    writeSave(st);
+    this.tele.emit('ending', { playTimeSec: Math.round(st.playTimeSec), collected: st.collected, total: ITEMS.length, deaths: st.deaths });
+  }
+  /** ボスが部屋の色を切り替える（B8 第 2 段階）。埋まるなら最寄りの空きへ押し出す */
+  forceRoomColor(c: 'r' | 'b') {
+    const r = this.room; if (r.color === c) return;
+    r.color = c; this.st.color = c;
+    this.pushOutOfSolid();
+    sfx('dye'); this.shake(0.1);
+    this.tele.emit('roomColor', { room: r.def.id, color: c });
   }
 
   private updateSeen() {
@@ -770,7 +797,14 @@ export class Game {
       if (!stand || r.rectSolid(q.x, q.y, p.b.w, p.b.h)) useFixed = true;
     }
     const src0 = useFixed ? saved.f : saved.s;
-    const pos = this.safeReturnPos(src0.x, src0.y, p.b.w, p.b.h);
+    let pos = this.safeReturnPos(src0.x, src0.y, p.b.w, p.b.h);
+    // ボス戦で床が崩れる・消える（B8）: 戻し先に立てなければ、ボスが示す安全地点（残っている柱の上）へ
+    const bs = this.boss as (Boss & { safeSpot?: (g: Game, x: number) => { x: number; y: number } | null }) | null;
+    if (this.bossActive && bs?.safeSpot) {
+      const r = this.room, fty = Math.round((pos.y + p.b.h) / TILE);
+      const stand = r.solidAt(Math.floor(pos.x / TILE), fty) || r.solidAt(Math.floor((pos.x + p.b.w - 0.01) / TILE), fty);
+      if (!stand || r.rectSolid(pos.x, pos.y, p.b.w, p.b.h)) { const q = bs.safeSpot(this, hitCx); if (q) pos = { x: q.x - p.b.w / 2, y: q.y - p.b.h }; }
+    }
     p.place(pos.x, pos.y);
     p.lastSafeColored = saved.c && !useFixed;
     if (p.lastSafeColored) p.lastSafeFixed = saved.f;

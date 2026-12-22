@@ -21,6 +21,11 @@ export class GameState {
   playTimeSec = 0;
   deaths = 0;
   color: 'r' | 'b' = 'r';
+  /** クリアの印（B8 撃破）と初回クリア時の記録 */
+  cleared = false;
+  clearTimeSec = 0;
+  clearCollected = 0;
+  clearDeaths = 0;
 
   has(id: string) { return this.items.has(id); }
   get maxHp() { let n = START_STATS.hp; for (const i of this.items) if (ITEM_BY_ID[i]?.kind === 'hp') n++; return n; }

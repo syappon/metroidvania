@@ -715,6 +715,212 @@ export class FrostHeron extends Boss {
   }
 }
 
+// B8 ほどく者（DESIGN §6.2）: 150 = 50 × 3 段。部屋は「芯」(60×34)。床（props.floorY の 2 行）の下は棘の穴、柱 3 本（props.pillars）は最後まで残る。
+// 第 1 段階: 床を両端から 1 列ずつ崩す（崩れる列が 0.6 秒点滅。外側の柱まで）＋色影の召喚（props.summoned＝召喚直後も 0.4 秒の実体化中）。
+// 第 2 段階: 床を朱/藍 4 列ずつの交互に張り替え、5 秒ごとに部屋の色を切り替える（0.6 秒前から次に消える色が点滅）。本体は高く、杭（鉤糸）か急降下の隙に斬る。
+// 第 3 段階: 床が消える（1.2 秒点滅の予告）。柱の上と上昇気流（props.winds）だけ。核は柱の真上の高所（props.coreY）を渡り歩き、天上糸で届く。
+// 段階の切替の間（1.2 秒）は無敵。棘から戻す先が崩れていれば、最寄りの柱の上（safeSpot）へ
+export class Unraveler extends Boss {
+  stage = 1;
+  transT = 0;
+  inited = false;
+  floorY = 26;
+  pillars: [number, number][] = [];
+  crumbleK = 0; crumbleT = 0; crumbling: { x: number; t: number }[] = [];
+  summonT = 2; atkT = 0; aim: { x: number; y: number } | null = null;
+  colorT = 0; diveT = 0;
+  coreIdx = 1; moveT = 0; from = { x: 0, y: 0 };
+  hx = 0; hy = 0;
+  constructor(x: number, y: number, area: AreaId, props: Record<string, any>) {
+    super('B8', x, y, area, props, 36, 36);
+    this.st = 'hover';
+  }
+  init(g: Game) {
+    if (this.inited) return; this.inited = true;
+    this.floorY = (this.props.floorY as number) ?? 26;
+    this.pillars = (this.props.pillars as [number, number][]) ?? [[9, 10], [29, 30], [49, 50]];
+    this.hx = this.cx; this.hy = this.cy;
+    void g;
+  }
+  isPillar(tx: number) { return this.pillars.some(([a, b]) => tx >= a && tx <= b); }
+  pillarCx(i: number) { const [a, b] = this.pillars[i]; return (a + b + 1) / 2 * TILE; }
+  /** 棘からの戻し先: 叩かれた位置に最も近い柱の上 */
+  safeSpot(_g: Game, x: number) {
+    let best = 0;
+    for (let i = 1; i < this.pillars.length; i++) if (Math.abs(this.pillarCx(i) - x) < Math.abs(this.pillarCx(best) - x)) best = i;
+    return { x: this.pillarCx(best), y: this.floorY * TILE };
+  }
+  hit(g: Game, dmg: number, fromX: number, down: boolean): boolean {
+    if (this.introT > 0 || this.transT > 0) return false;
+    const before = this.hp;
+    const ok = Enemy.prototype.hit.call(this, g, dmg, fromX, down);
+    if (ok && this.hp > 0) {
+      const third = this.maxHp / 3;
+      if (this.stage === 1 && this.hp <= third * 2 && before > third * 2) this.beginStage(g, 2);
+      else if (this.stage === 2 && this.hp <= third && before > third) this.beginStage(g, 3);
+    }
+    return ok;
+  }
+  beginStage(g: Game, n: number) {
+    this.stage = n; this.phase = n >= 2 ? 2 : 1; this.transT = 1.2; this.aim = null;
+    g.shake(0.5); g.burst(this.cx, this.cy, '#ff3ad0', 30);
+    g.tele.emit('bossPhase', { boss: 'B8', stage: n });
+    // 召喚した色影は段階の切替で消える
+    for (const e of g.enemies) if (e.kind === 'E8' && e.props.summoned) { e.dead = true; g.burst(e.cx, e.cy, '#ff3ad0', 8); }
+    if (n === 2) {
+      const r = g.room;
+      for (let tx = 1; tx < r.tw - 1; tx++) {
+        if (this.isPillar(tx)) continue;
+        const c = Math.floor((tx - 1) / 4) % 2 === 0 ? 'r' : 'b';
+        for (let k = 0; k < 2; k++) r.set(tx, this.floorY + k, c);
+      }
+      this.crumbling = [];
+      g.pushOutOfSolid();
+      this.colorT = 0; this.diveT = 0;
+    }
+  }
+  /** 第 3 段階の床消し・気流（予告が終わった瞬間） */
+  applyStage3(g: Game) {
+    const r = g.room;
+    for (let tx = 1; tx < r.tw - 1; tx++) if (!this.isPillar(tx)) for (let k = 0; k < 2; k++) r.set(tx, this.floorY + k, '.');
+    const top = (this.props.windTop as number) ?? 6;
+    for (const [a, b] of (this.props.winds as [number, number][]) ?? []) for (let tx = a; tx <= b; tx++) for (let ty = top; ty < r.th - 3; ty++) if (r.raw(tx, ty) === '.') r.set(tx, ty, 'w');
+    this.coreIdx = 1; this.from = { x: this.b.x, y: this.b.y }; this.moveT = 0; this.setState('coreMove');
+  }
+  update(g: Game, dt: number) {
+    this.init(g);
+    const p = g.player, r = g.room;
+    if (this.transT > 0) {
+      this.transT -= dt;
+      if (this.transT <= 0 && this.stage === 3) this.applyStage3(g);
+      this.contact = 0;
+      return;
+    }
+    // 崩れる列（第 1 段階）
+    for (const c of this.crumbling) {
+      c.t -= dt;
+      if (c.t <= 0) { for (let k = 0; k < 2; k++) r.set(c.x, this.floorY + k, '.'); g.burst(c.x * TILE + 8, this.floorY * TILE + 8, '#5a1a50', 6); }
+    }
+    this.crumbling = this.crumbling.filter((c) => c.t > 0);
+    if (this.stage <= 2) {
+      // 色影の召喚（最大 2 体）
+      this.summonT -= dt;
+      const shades = g.enemies.filter((e) => e.kind === 'E8' && !e.dead).length;
+      if (this.summonT <= 0) {
+        this.summonT = this.stage === 1 ? 5 : 7;
+        if (shades < 2) {
+          let tx = 0;
+          for (let n = 0; n < 12; n++) { const c = 12 + Math.floor(Math.random() * (r.tw - 24)); if (Math.abs(c * TILE - p.cx) > 5 * TILE && !this.isPillar(c)) { tx = c; break; } }
+          if (tx) {
+            const col = Math.random() < 0.5 ? 'r' : 'b';
+            g.enemies.push(makeEnemy('E8', tx, this.floorY - 1, this.props.area ?? 'A8', { color: col, summoned: true }));
+            g.burst(tx * TILE + 8, (this.floorY - 1) * TILE, col === 'r' ? '#e04a3a' : '#3a5ae0', 12);
+            g.tele.emit('shadeSummon', { boss: 'B8', color: col });
+          }
+        }
+      }
+    }
+    if (this.stage === 1) {
+      // 床を端から崩す
+      this.crumbleT += dt;
+      if (this.crumbleT >= 1.6 && this.crumbleK < this.pillars[0][0] - 1) {
+        this.crumbleT = 0;
+        const L = 1 + this.crumbleK, R = r.tw - 2 - this.crumbleK; this.crumbleK++;
+        this.crumbling.push({ x: L, t: 0.6 }, { x: R, t: 0.6 });
+      }
+      // 本体: 中央の上空を左右に漂い、3 秒ごとに狙い撃ち（0.5 秒の予告）
+      this.hx = r.pw / 2 + Math.sin(this.t * 0.45) * 14 * TILE; this.hy = ((this.props.hoverY1 as number) ?? 20) * TILE;
+      this.shoot(g, dt, 3.0, 3);
+      this.contact = 2;
+    } else if (this.stage === 2) {
+      // 部屋の色の切替（5 秒ごと、0.6 秒前から予告）
+      this.colorT += dt;
+      if (this.colorT >= 5) { this.colorT = 0; g.forceRoomColor(r.color === 'r' ? 'b' : 'r'); }
+      // 本体: 高い所（杭から届く）を漂い、6.4 秒ごとに降りてくる（0.6 秒点滅で予告 → 2 秒低空に留まる＝床から跳んで斬れる）
+      this.diveT += dt;
+      if (this.diveT >= 6.4) this.diveT = 0;
+      const low = this.diveT >= 4.4, warnDive = this.diveT >= 3.8 && !low;
+      this.hx = r.pw / 2 + Math.sin(this.t * 0.6) * 16 * TILE;
+      this.hy = (low ? ((this.props.hoverY1 as number) ?? 20) + 1 : (this.props.hoverY2 as number) ?? 16) * TILE;
+      if (!low && !warnDive) this.shoot(g, dt, 2.6, 5);
+      this.contact = 2;
+    } else {
+      // 第 3 段階: 核は柱の真上を渡り歩く（5 秒ごと、0.8 秒前から次の柱が光る）。8 方向の針（予告 0.5 秒）
+      const coreY = ((this.props.coreY as number) ?? 12) * TILE;
+      if (this.st === 'coreMove') {
+        this.moveT += dt;
+        const k = Math.min(1, this.moveT / 1.0);
+        this.hx = this.from.x + this.b.w / 2 + (this.pillarCx(this.coreIdx) - this.from.x - this.b.w / 2) * k;
+        this.hy = this.from.y + this.b.h / 2 + (coreY - this.from.y - this.b.h / 2) * k;
+        if (k >= 1) this.setState('core');
+      } else {
+        this.hx = this.pillarCx(this.coreIdx); this.hy = coreY + Math.sin(this.t * 2) * 4;
+        if (this.stT >= 5) {
+          const opts = [0, 1, 2].filter((i) => i !== this.coreIdx);
+          this.coreIdx = opts[Math.floor(Math.random() * opts.length)];
+          this.from = { x: this.b.x, y: this.b.y }; this.moveT = 0; this.setState('coreMove');
+        }
+        this.atkT += dt;
+        if (this.atkT >= 3.2) {
+          this.atkT = 0;
+          for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + Math.PI / 8; g.projs.push(new Proj(this.cx, this.cy, Math.cos(a) * 120, Math.sin(a) * 120, 4, 2, true, 4, 0, '#ff9ae8')); }
+        }
+      }
+      this.contact = 0;
+    }
+    // 位置（なめらかに目標へ）
+    const k = Math.min(1, dt * (this.stage === 3 ? 20 : this.stage === 2 ? 4 : 2.5));
+    this.b.x += (this.hx - this.b.w / 2 - this.b.x) * k; this.b.y += (this.hy - this.b.h / 2 - this.b.y) * k;
+    this.facing = p.cx > this.cx ? 1 : -1;
+  }
+  /** 狙い撃ち: 周期 per 秒、0.5 秒前にプレイヤーの位置を記憶して予告線、n 発の扇 */
+  shoot(g: Game, dt: number, per: number, n: number) {
+    const p = g.player;
+    this.atkT += dt;
+    if (!this.aim && this.atkT >= per - 0.5) this.aim = { x: p.cx, y: p.cy };
+    if (this.aim && this.atkT >= per) {
+      const a = Math.atan2(this.aim.y - this.cy, this.aim.x - this.cx);
+      for (let i = 0; i < n; i++) { const da = (i - (n - 1) / 2) * 0.22; g.projs.push(new Proj(this.cx, this.cy, Math.cos(a + da) * 150, Math.sin(a + da) * 150, 4, 2, true, 4, 0, '#ff9ae8')); }
+      this.atkT = 0; this.aim = null;
+    }
+  }
+  drawBody(ctx: CanvasRenderingContext2D, g: Game) {
+    const r = g.room; const T = TILE;
+    const blink = Math.floor(this.t * 12) % 2 === 0;
+    // 崩れる列の予告
+    for (const c of this.crumbling) if (blink) { ctx.fillStyle = 'rgba(255,58,208,0.55)'; ctx.fillRect(c.x * T, this.floorY * T, T, 2 * T); }
+    // 第 2 段階: 次に消える色の床が点滅
+    if (this.stage === 2 && this.transT <= 0 && this.colorT >= 4.4 && blink) {
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      for (let tx = 1; tx < r.tw - 1; tx++) if (r.raw(tx, this.floorY) === r.color) ctx.fillRect(tx * T, this.floorY * T, T, 2 * T);
+    }
+    // 第 3 段階の予告（床が消える）
+    if (this.stage === 3 && this.transT > 0 && blink) {
+      ctx.fillStyle = 'rgba(255,58,208,0.5)';
+      for (let tx = 1; tx < r.tw - 1; tx++) if (!this.isPillar(tx) && r.raw(tx, this.floorY) !== '.') ctx.fillRect(tx * T, this.floorY * T, T, 2 * T);
+    }
+    // 第 3 段階: 次の柱が光る
+    if (this.stage === 3 && this.st === 'core' && this.stT >= 4.2 && blink) {
+      for (let i = 0; i < 3; i++) if (i !== this.coreIdx) { ctx.fillStyle = 'rgba(255,58,208,0.35)'; ctx.fillRect(this.pillars[i][0] * T, this.floorY * T - 4, 2 * T, 4); }
+    }
+    // 狙い撃ちの予告線
+    if (this.aim) { ctx.strokeStyle = blink ? 'rgba(255,154,232,0.8)' : 'rgba(255,154,232,0.3)'; ctx.beginPath(); ctx.moveTo(this.cx, this.cy); ctx.lineTo(this.aim.x, this.aim.y); ctx.stroke(); }
+    // 本体: ほどけた糸の塊（第 3 段階は核だけ）
+    const { x, y, w, h } = this.b; const cx = x + w / 2, cy = y + h / 2;
+    const n = this.stage === 3 ? 6 : 14;
+    for (let i = 0; i < n; i++) {
+      const a = this.t * (0.8 + i * 0.07) + i * 2.1, rr = (this.stage === 3 ? 14 : 22) + Math.sin(this.t * 2 + i) * 4;
+      ctx.strokeStyle = i % 3 === 0 ? '#e04a3a' : i % 3 === 1 ? '#3a5ae0' : '#ff3ad0';
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.quadraticCurveTo(cx + Math.cos(a) * rr * 1.4, cy + Math.sin(a * 1.3) * rr, cx + Math.cos(a + 1) * rr * 1.8, cy + Math.sin(a + 1) * rr * 1.6); ctx.stroke();
+    }
+    const flash = (this.transT > 0 || (this.stage === 2 && this.diveT >= 3.8 && this.diveT < 4.4)) && blink;
+    ctx.fillStyle = flash ? '#ffffff' : this.stage === 2 ? (r.color === 'r' ? '#c03a70' : '#5a3ad0') : '#ff3ad0';
+    ctx.beginPath(); ctx.arc(cx, cy, this.stage === 3 ? 12 : 16, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#0a020a'; ctx.beginPath(); ctx.arc(cx, cy, this.stage === 3 ? 5 : 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - 1, cy - 1, 2, 2);
+  }
+}
+
 export function makeBoss(id: string, x: number, y: number, area: AreaId, props: Record<string, any>): Boss | null {
   if (id === 'B1') return new Hamikajiri(x, y, area, props);
   if (id === 'B2') return new OriNamazu(x, y, area, props);
@@ -723,5 +929,6 @@ export function makeBoss(id: string, x: number, y: number, area: AreaId, props: 
   if (id === 'B5') return new TwoColorTailor(x, y, area, props);
   if (id === 'B6') return new WindKite(x, y, area, props);
   if (id === 'B7') return new FrostHeron(x, y, area, props);
+  if (id === 'B8') return new Unraveler(x, y, area, { ...props, area });
   return null;
 }
