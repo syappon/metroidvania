@@ -10,20 +10,28 @@ export const P = {
   murasaki: '#5a3a78', shuBlock: '#e04a3a', aiBlock: '#3a5ae0',
 } as const;
 
-/** エリアの主調（§2.2） */
-export const AREA_ART: Record<string, { bg: string; body: string; deep: string; deep2?: string; top: string; acc: string }> = {
-  A1: { bg: '#d6c296', body: '#8a5a36', deep: '#6b4a2e', top: '#3f8a6a', acc: '#d4ad4a' },
-  // 暗い地のエリア: 深部は胴の L*−8（A1 と同じ段差）。値は §2.2
-  A2: { bg: '#182448', body: '#4a68a8', deep: '#3b5690', top: '#8fb8d0', acc: '#a8adb3' },
-  A3: { bg: '#3a1a14', body: '#8e5c3e', deep: '#764a30', top: '#c19a4b', acc: '#e0703a' },
-  A4: { bg: '#1e2e1c', body: '#4f8a5a', deep: '#3f7449', top: '#a8cfa8', acc: '#a8c050' },
+/** エリアの主調（§2.2）。深部は §4.2 の L* 表（Round 2 改訂）: 胴の明度だけ変えた色。deep2L が無いエリアは 2 本目の層線の内側に塗りを足さない
+ *  （層線・皴の上塗りで窓の平均が色の L* より 1〜2 下がるので、表の値より少し明るめに置いて表の値に入れる） */
+export const AREA_ART: Record<string, { bg: string; body: string; deep: string; deep2?: string | null; top: string; acc: string; deepL?: number; deep2L?: number | null }> = {
+  A1: { bg: '#d6c296', body: '#8a5a36', deep: '#6b4a2e', top: '#3f8a6a', acc: '#d4ad4a', deepL: 34, deep2L: 28 },
+  A2: { bg: '#182448', body: '#4a68a8', deep: '', top: '#8fb8d0', acc: '#a8adb3', deepL: 41.5, deep2L: null },
+  A3: { bg: '#3a1a14', body: '#8e5c3e', deep: '', top: '#c19a4b', acc: '#e0703a', deepL: 41.5, deep2L: null },
+  A4: { bg: '#1e2e1c', body: '#4f8a5a', deep: '', top: '#a8cfa8', acc: '#a8c050', deepL: 48.5, deep2L: 45 },
+  A5: { bg: '#1b1a22', body: '#6a6474', deep: '', top: '#a8adb3', acc: '#e04a3a', deepL: 40, deep2L: 37.5 },
+  A6: { bg: '#b89850', body: '#4a3020', deep: '', top: '#e8c766', acc: '#2f4fa0', deepL: 18, deep2L: 13 },
 };
+/** 地の L*（§2.2）。背景の帯 = 地 ±15（§2.4-1 Round 2 改訂） */
+export const BG_L: Record<string, number> = { A1: 79, A2: 15, A3: 14, A4: 17, A5: 10, A6: 64 };
 /** エリアの画材の読み替え: 暗い地（紺紙金泥の要領）・背景の線色・霞の色・粒の寄せ色 */
 export const AREA_STYLE: Record<string, { dark: boolean; line: string; kasumi: string; front: string; lt: string; dk: string; silk: boolean }> = {
   A1: { dark: false, line: '#5b544c', kasumi: '#f4efe2', front: '#f4efe2', lt: '#c19a4b', dk: '#6b3f2a', silk: false },
-  A2: { dark: true, line: '#a8adb3', kasumi: '#5a6a8e', front: '#7c88a6', lt: '#8fb8d0', dk: '#23365e', silk: false },
-  A3: { dark: true, line: '#d4ad4a', kasumi: '#5b4a44', front: '#6e5a50', lt: '#c19a4b', dk: '#3a1a14', silk: false },
-  A4: { dark: true, line: '#d4ad4a', kasumi: '#4e6a4c', front: '#6a8668', lt: '#a8c050', dk: '#1e2e1c', silk: true },
+  // 暗い地の霞は地 +11〜13 の明度（重ねても背景の帯 地+15 を越えない）
+  A2: { dark: true, line: '#a8adb3', kasumi: '#34446a', front: '#2c3a60', lt: '#2f4fa0', dk: '#23365e', silk: false },
+  A3: { dark: true, line: '#d4ad4a', kasumi: '#4e3a33', front: '#45302a', lt: '#c19a4b', dk: '#3a1a14', silk: false },
+  A4: { dark: true, line: '#d4ad4a', kasumi: '#3c5238', front: '#34492f', lt: '#a8c050', dk: '#1e2e1c', silk: true },
+  A5: { dark: true, line: '#a8adb3', kasumi: '#3a3844', front: '#302e3a', lt: '#a8adb3', dk: '#1b1a22', silk: false },
+  // A6 金地（明るい地・暗い地形）: 霞は金雲＝地の帯の上限 L*79 以下の金箔寄りの色
+  A6: { dark: false, line: '#6b3f2a', kasumi: '#d9bd6e', front: '#d4b868', lt: '#6b3f2a', dk: '#1e1a17', silk: false },
 };
 export const styleOf = (area: string) => AREA_STYLE[area] ?? AREA_STYLE.A1;
 
@@ -109,6 +117,15 @@ export function shiftL(base: string, dL: number, towards?: string, k = 0): strin
   const L0 = toLab(base)[0];
   const [, a, b] = toLab(towards ? mix(base, towards, k) : base);
   return fromLab(Math.max(0, Math.min(100, L0 + dL)), a, b);
+}
+/** 明度を絶対値 L* に置いた色（色相は保つ） */
+export function atL(base: string, L: number): string { const [, a, b] = toLab(base); return fromLab(Math.max(0, Math.min(100, L)), a, b); }
+/** 背景の帯（§2.4-1）: 地 ±m に L* を収めた色。背景・霞・当たり判定のない装飾の面の色はすべてこれを通す */
+const bandCache = new Map<string, string>();
+export function inBand(c: string, area: string, m = 13): string {
+  const k = c + area + m; const hit = bandCache.get(k); if (hit) return hit;
+  const B = BG_L[area] ?? 79, [L, a, b] = toLab(c), L2 = Math.max(B - m, Math.min(B + m, L));
+  const out = L2 === L ? c : fromLab(L2, a, b); bandCache.set(k, out); return out;
 }
 export function rgba(hex: string, a: number): string {
   const n = parseInt(hex.slice(1), 16);

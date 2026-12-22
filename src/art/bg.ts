@@ -2,7 +2,12 @@
 // すべて部屋入場時に実解像度のオフスクリーンへ焼き、毎フレームは drawImage だけ
 import { TILE, VIEW_H, VIEW_W } from '../constants';
 import type { RoomRT } from '../world';
-import { AREA_ART, Baked, P, bake, brush, hashStr, mix, putPart, rgba, rng, styleOf, sunago } from './core';
+import { AREA_ART, Baked, P, bake, brush, hashStr, inBand, mix, putPart, rgba, rng, styleOf, sunago } from './core';
+
+/** 背景の帯（§2.4-1）: 背景の面の色はすべて地 ±13 に収める（重ねても帯を出ない）。CUR は焼き込み中のエリア */
+let CUR = 'A1';
+const M = (a: string, b: string, k: number) => inBand(mix(a, b, k), CUR);
+const K = (c: string) => inBand(c, CUR, 12);
 
 interface Layer { b: Baked; f: number }
 export interface BgArt { key: string; layers: Layer[]; front: Layer | null; yatai: Baked | null; yataiAt: { x: number; y: number } | null; ms: number }
@@ -40,7 +45,8 @@ export function kasumi(x: CanvasRenderingContext2D, R: () => number, cx: number,
   for (const [g, a] of [[3, 0.18], [1.5, 0.35]] as const) { x.globalAlpha = alpha * a; shape(g); x.fill(); }
   x.globalAlpha = alpha; shape(0); x.fill();
   x.globalAlpha = 1;
-  if (gold) sunago(x, R, cx - len / 2 + hgt * 0.3, cy - hgt / 2 + 2, len - hgt * 0.6, hgt - 4, 40, 0.85);
+  // 暗い地では金砂子を疎らに（霞の窓の平均を背景の帯に収める: §2.4-1）
+  if (gold) sunago(x, R, cx - len / 2 + hgt * 0.3, cy - hgt / 2 + 2, len - hgt * 0.6, hgt - 4, styleOf(CUR).dark ? 120 : 40, styleOf(CUR).dark ? 0.7 : 0.85);
 }
 
 /** 秋草（すすき・萩）の束 */
@@ -73,6 +79,7 @@ function minka(x: CanvasRenderingContext2D, R: () => number, bx: number, by: num
 export function bakeBg(r: RoomRT, s: number, key: string): BgArt {
   const t0 = performance.now();
   const id = r.def.id, A = AREA_ART.A1, bg = A.bg;
+  CUR = r.def.area;
   const seed = hashStr(id + 'bg');
   const layers: Layer[] = [];
   const under = UNDERGROUND.has(id);
@@ -82,9 +89,9 @@ export function bakeBg(r: RoomRT, s: number, key: string): BgArt {
     layers.push(...L);
   }
   // 色（背景模様は地から ΔL* ≤ 15: §2.4-1）
-  const mtn = mix(bg, P.byakuroku, 0.55), mtn2 = mix(bg, P.byakuroku, 0.35);
+  const mtn = M(bg, P.byakuroku, 0.55), mtn2 = M(bg, P.byakuroku, 0.35);
   const line = rgba(P.usuzumi, 0.4);
-  const roof = mix(bg, P.hiwada, 0.3), wall = mix(bg, P.gofun, 0.45), grass = mix(bg, P.rokusho, 0.35);
+  const roof = M(bg, P.hiwada, 0.3), wall = M(bg, K(P.gofun), 0.45), grass = M(bg, P.rokusho, 0.35);
 
   if (area !== 'A1') { /* 上で作った */ } else if (!under) {
     // L1 遠景（山並み・遠い屋根）
@@ -110,7 +117,7 @@ export function bakeBg(r: RoomRT, s: number, key: string): BgArt {
         }
       }
       // 遠い屋根
-      for (let i = 0; i < 3 + Math.floor(sz.w / 220); i++) minka(x, R, 20 + R() * (sz.w - 60), horizon + 4 + R() * 8, 14 + R() * 8, mix(bg, P.hiwada, 0.18), mix(bg, P.gofun, 0.3), rgba(P.usuzumi, 0.3), 0.5);
+      for (let i = 0; i < 3 + Math.floor(sz.w / 220); i++) minka(x, R, 20 + R() * (sz.w - 60), horizon + 4 + R() * 8, 14 + R() * 8, M(bg, P.hiwada, 0.18), M(bg, P.gofun, 0.3), rgba(P.usuzumi, 0.3), 0.5);
       layers.push({ b, f });
     }
     // L2 遠霞（遠景の下半分を切る）
@@ -118,13 +125,13 @@ export function bakeBg(r: RoomRT, s: number, key: string): BgArt {
       const f = 0.3, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 2);
       const y0 = sz.h * 0.62;
       let px = -60;
-      while (px < sz.w + 60) { const len = 160 + R() * 220; kasumi(x, R, px + len / 2, y0 + (R() - 0.3) * 16, len, 16 + R() * 18, P.gofun, 0.55); px += len * (0.6 + R() * 0.5); }
+      while (px < sz.w + 60) { const len = 160 + R() * 220; kasumi(x, R, px + len / 2, y0 + (R() - 0.3) * 16, len, 16 + R() * 18, K(P.gofun), 0.55); px += len * (0.6 + R() * 0.5); }
       // 上空のすやり霞（段違いに 2 枚重ね、空の余白を区切る）
       px = -80 + R() * 60;
       while (px < sz.w + 60) {
         const len = 150 + R() * 200, yy = sz.h * (0.14 + R() * 0.16);
-        kasumi(x, R, px + len / 2, yy, len, 12 + R() * 10, P.gofun, 0.5);
-        if (R() < 0.6) kasumi(x, R, px + len * 0.75, yy + 11, len * 0.55, 9 + R() * 5, P.gofun, 0.45);
+        kasumi(x, R, px + len / 2, yy, len, 12 + R() * 10, K(P.gofun), 0.5);
+        if (R() < 0.6) kasumi(x, R, px + len * 0.75, yy + 11, len * 0.55, 9 + R() * 5, K(P.gofun), 0.45);
         px += len + 80 + R() * 160;
       }
       layers.push({ b, f });
@@ -149,12 +156,12 @@ export function bakeBg(r: RoomRT, s: number, key: string): BgArt {
           const w = 36 + R() * 30; x.strokeStyle = rgba(P.usuzumi, 0.4); x.lineWidth = 0.5;
           x.beginPath(); x.moveTo(px, gy); x.lineTo(px, gy - 20); x.moveTo(px + w, gy); x.lineTo(px + w, gy - 20); x.stroke();
           x.beginPath(); x.moveTo(px, gy - 19); x.quadraticCurveTo(px + w / 2, gy - 16, px + w, gy - 19); x.stroke();
-          const cols = [mix(bg, P.shu, 0.3), mix(bg, P.gunjo, 0.25), mix(bg, P.moegi, 0.35), mix(bg, P.gofun, 0.5), mix(bg, P.kindei, 0.3)];
+          const cols = [M(bg, P.shu, 0.3), M(bg, P.gunjo, 0.25), M(bg, P.moegi, 0.35), M(bg, K(P.gofun), 0.5), M(bg, P.kindei, 0.3)];
           for (let i = 4; i < w - 6; i += 7) { const ch = 6 + R() * 6; x.fillStyle = cols[Math.floor(R() * cols.length)]; x.fillRect(px + i, gy - 18 + Math.sin(i) * 0.6, 5, ch); x.strokeRect(px + i, gy - 18 + Math.sin(i) * 0.6, 5, ch); }
-        } else akikusa(x, R, px, gy + 2, 1, grass, mix(bg, P.beni, 0.3));
+        } else akikusa(x, R, px, gy + 2, 1, grass, M(bg, P.beni, 0.3));
         px += 30 + R() * 70;
       }
-      for (let i = 0; i < sz.w / 40; i++) akikusa(x, R, R() * sz.w, gy + 4 + R() * 6, 0.8, grass, mix(bg, P.beni, 0.3));
+      for (let i = 0; i < sz.w / 40; i++) akikusa(x, R, R() * sz.w, gy + 4 + R() * 6, 0.8, grass, M(bg, P.beni, 0.3));
       x.globalAlpha = 1;
       layers.push({ b, f });
     }
@@ -164,8 +171,8 @@ export function bakeBg(r: RoomRT, s: number, key: string): BgArt {
       let px = -40;
       while (px < sz.w + 40) {
         const len = 140 + R() * 200, cy = sz.h * 0.8 + (R() - 0.5) * 14;
-        kasumi(x, R, px + len / 2, cy, len, 14 + R() * 16, P.gofun, 0.65);
-        if (R() < 0.5) kasumi(x, R, px + len * 0.7, cy - 12, len * 0.5, 10 + R() * 6, P.gofun, 0.6);
+        kasumi(x, R, px + len / 2, cy, len, 14 + R() * 16, K(P.gofun), 0.65);
+        if (R() < 0.5) kasumi(x, R, px + len * 0.7, cy - 12, len * 0.5, 10 + R() * 6, K(P.gofun), 0.6);
         px += len * (0.7 + R() * 0.5);
       }
       layers.push({ b, f });
@@ -175,7 +182,7 @@ export function bakeBg(r: RoomRT, s: number, key: string): BgArt {
     const f = 0.5, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 5);
     x.strokeStyle = rgba(P.usuzumi, 0.22); x.lineWidth = 0.6;
     for (let i = 0; i < sz.w * sz.h / 2200; i++) { const px = R() * sz.w, py = R() * sz.h; x.beginPath(); x.moveTo(px, py); x.quadraticCurveTo(px + 6, py + 2, px + 10, py + 8); x.stroke(); }
-    let px = -40; while (px < sz.w) { const len = 120 + R() * 160; kasumi(x, R, px + len / 2, R() * sz.h, len, 14 + R() * 10, mix(bg, '#ffffff', 0.4), 0.4, false); px += len; }
+    let px = -40; while (px < sz.w) { const len = 120 + R() * 160; kasumi(x, R, px + len / 2, R() * sz.h, len, 14 + R() * 10, M(bg, '#ffffff', 0.4), 0.4, false); px += len; }
     layers.push({ b, f });
   }
 
@@ -183,7 +190,7 @@ export function bakeBg(r: RoomRT, s: number, key: string): BgArt {
   let front: Layer | null = null;
   {
     const f = 1.15, sz = layerSize(r, f), b = bake(sz.w, 48, s), x = b.x, R = rng(seed ^ 6);
-    const fc = styleOf(area).front;
+    const fc = K(styleOf(area).front);
     for (const yy of [6, 42]) { let px = -30; while (px < sz.w + 30) { const len = 120 + R() * 160; kasumi(x, R, px + len / 2, yy + (R() - 0.5) * 4, len, 9 + R() * 4, fc, 0.22, false); px += len * (0.9 + R() * 0.5); } }
     front = { b, f };
   }
@@ -198,7 +205,7 @@ export function bakeBg(r: RoomRT, s: number, key: string): BgArt {
 function bakeYatai(I: { w: number; h: number; kind: string }, s: number, seed: number): Baked {
   const W = I.w * TILE, H = I.h * TILE, b = bake(W, H, s), x = b.x, R = rng(seed ^ 77);
   const bg = AREA_ART.A1.bg;
-  const floor = mix(bg, P.hiwada, 0.22), floorL = mix(bg, P.gofun, 0.2), wallC = mix(bg, P.gofun, 0.4), tatami = mix(bg, P.byakuroku, 0.3), heri = mix(bg, P.gunjo, 0.3);
+  const floor = M(bg, P.hiwada, 0.22), floorL = M(bg, P.gofun, 0.2), wallC = M(bg, P.gofun, 0.4), tatami = M(bg, P.byakuroku, 0.3), heri = M(bg, P.gunjo, 0.3);
   const ln = rgba(P.usuzumi, 0.55);
   // 斜投影: 奥行き方向は右上へ 30°（dx = d*0.8, dy = -d*0.5）
   const DX = 0.8, DY = -0.5, depth = 34;
@@ -225,9 +232,9 @@ function bakeYatai(I: { w: number; h: number; kind: string }, s: number, seed: n
     const X0 = px + d * DX, Y0 = fy + d * DY, ox = dd * DX, oy = dd * DY;
     x.fillStyle = col; x.strokeStyle = ln; x.lineWidth = 0.5;
     x.beginPath(); x.moveTo(X0, Y0); x.lineTo(X0 + w, Y0); x.lineTo(X0 + w, Y0 - hgt); x.lineTo(X0, Y0 - hgt); x.closePath(); x.fill(); x.stroke();
-    x.fillStyle = mix(col, '#ffffff', 0.2);
+    x.fillStyle = M(col, '#ffffff', 0.2);
     x.beginPath(); x.moveTo(X0, Y0 - hgt); x.lineTo(X0 + w, Y0 - hgt); x.lineTo(X0 + w + ox, Y0 - hgt + oy); x.lineTo(X0 + ox, Y0 - hgt + oy); x.closePath(); x.fill(); x.stroke();
-    x.fillStyle = mix(col, '#000000', 0.08);
+    x.fillStyle = M(col, '#000000', 0.08);
     x.beginPath(); x.moveTo(X0 + w, Y0); x.lineTo(X0 + w + ox, Y0 + oy); x.lineTo(X0 + w + ox, Y0 - hgt + oy); x.lineTo(X0 + w, Y0 - hgt); x.closePath(); x.fill(); x.stroke();
   };
   const tatamiAt = (px: number, d: number, w: number, dd: number) => {
@@ -241,22 +248,22 @@ function bakeYatai(I: { w: number; h: number; kind: string }, s: number, seed: n
     const X0 = px + d * DX, Y0 = fy + d * DY;
     x.strokeStyle = ln; x.lineWidth = 0.7;
     x.beginPath(); x.moveTo(X0, Y0); x.lineTo(X0, Y0 - hgt); x.moveTo(X0 + w, Y0); x.lineTo(X0 + w, Y0 - hgt); x.moveTo(X0 - 1, Y0 - hgt); x.lineTo(X0 + w + 1, Y0 - hgt); x.stroke();
-    const cols = [mix(bg, P.moegi, 0.45), mix(bg, P.gofun, 0.5), mix(bg, P.moegi, 0.35)];
+    const cols = [M(bg, P.moegi, 0.45), M(bg, K(P.gofun), 0.5), M(bg, P.moegi, 0.35)];
     for (let k = 0; k < 4; k++) {
       const cx0 = X0 + 1 + k * (w - 2) / 4, cw = (w - 2) / 4 - 0.6;
       x.fillStyle = cols[k % 3];
       x.beginPath(); x.moveTo(cx0, Y0 - hgt + 1); x.lineTo(cx0 + cw, Y0 - hgt + 1); x.lineTo(cx0 + cw + 0.5, Y0 - 3 - (k % 2)); x.lineTo(cx0 - 0.3, Y0 - 3 - (k % 2)); x.closePath(); x.fill();
       x.strokeStyle = rgba(P.usuzumi, 0.4); x.lineWidth = 0.4; x.stroke();
-      x.strokeStyle = mix(bg, P.shu, 0.4); x.beginPath(); x.moveTo(cx0 + cw / 2, Y0 - hgt + 2); x.lineTo(cx0 + cw / 2, Y0 - 5); x.stroke();
+      x.strokeStyle = M(bg, P.shu, 0.4); x.beginPath(); x.moveTo(cx0 + cw / 2, Y0 - hgt + 2); x.lineTo(cx0 + cw / 2, Y0 - 5); x.stroke();
     }
   };
   if (I.kind === 'house') {
     tatamiAt(8, 6, 46, 18); tatamiAt(62, 6, 46, 18);
     kicho(18, 26, 26, 30);
-    plinth(98, 16, 14, 10, 8, mix(bg, P.hiwada, 0.3)); // 唐櫃
+    plinth(98, 16, 14, 10, 8, M(bg, P.hiwada, 0.3)); // 唐櫃
     // 灯台（細い柱と皿）
     const lx = 70 + 24 * DX, ly = fy + 24 * DY; x.strokeStyle = ln; x.lineWidth = 0.6; x.beginPath(); x.moveTo(lx, ly); x.lineTo(lx, ly - 26); x.moveTo(lx - 3, ly - 26); x.lineTo(lx + 3, ly - 26); x.stroke();
-    x.fillStyle = mix(bg, P.ni, 0.35); x.beginPath(); x.ellipse(lx, ly - 28, 1.5, 2.2, 0, 0, Math.PI * 2); x.fill();
+    x.fillStyle = M(bg, P.ni, 0.35); x.beginPath(); x.ellipse(lx, ly - 28, 1.5, 2.2, 0, 0, Math.PI * 2); x.fill();
   } else if (I.kind === 'wheel') {
     tatamiAt(6, 4, 40, 16);
     // 奥の糸車（淡彩の線描）
@@ -264,16 +271,16 @@ function bakeYatai(I: { w: number; h: number; kind: string }, s: number, seed: n
     x.strokeStyle = ln; x.lineWidth = 0.6; x.beginPath(); x.ellipse(cx, cy, 14, 14, 0, 0, Math.PI * 2); x.stroke();
     for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * 14, cy + Math.sin(a) * 14); x.stroke(); }
     x.beginPath(); x.moveTo(cx - 10, cy + 22); x.lineTo(cx, cy); x.lineTo(cx + 10, cy + 22); x.stroke();
-    plinth(20, 22, 18, 8, 6, mix(bg, P.hiwada, 0.25));
+    plinth(20, 22, 18, 8, 6, M(bg, P.hiwada, 0.25));
     // 糸綛（かせ）が掛かった竿
     x.beginPath(); x.moveTo(depth * DX + 2, 14); x.lineTo(W - 4, 14); x.stroke();
-    for (let px = depth * DX + 8; px < W - 10; px += 9) { x.fillStyle = [mix(bg, P.shu, 0.3), mix(bg, P.gunjo, 0.3), mix(bg, P.gofun, 0.5)][Math.floor(R() * 3)]; x.beginPath(); x.ellipse(px, 22, 2.5, 7, 0, 0, Math.PI * 2); x.fill(); x.stroke(); }
+    for (let px = depth * DX + 8; px < W - 10; px += 9) { x.fillStyle = [M(bg, P.shu, 0.3), M(bg, P.gunjo, 0.3), M(bg, K(P.gofun), 0.5)][Math.floor(R() * 3)]; x.beginPath(); x.ellipse(px, 22, 2.5, 7, 0, 0, Math.PI * 2); x.fill(); x.stroke(); }
   } else {
     // 蔵: 棚と唐櫃、積まれた反物
-    for (let k = 0; k < 3; k++) plinth(10 + k * 34, 18, 24, 12, 10 + k * 2, mix(bg, P.hiwada, 0.28));
+    for (let k = 0; k < 3; k++) plinth(10 + k * 34, 18, 24, 12, 10 + k * 2, M(bg, P.hiwada, 0.28));
     x.strokeStyle = ln; x.lineWidth = 0.6;
     const sx = depth * DX + 6; for (let yy = 12; yy < by - 6; yy += 12) { x.beginPath(); x.moveTo(sx, yy); x.lineTo(W - 6, yy); x.stroke(); }
-    for (let yy = 12; yy < by - 6; yy += 12) for (let px = sx + 2; px < W - 12; px += 7) { if (R() < 0.3) continue; x.fillStyle = [mix(bg, P.shu, 0.28), mix(bg, P.gunjo, 0.28), mix(bg, P.moegi, 0.35), mix(bg, P.kindei, 0.35)][Math.floor(R() * 4)]; x.fillRect(px, yy - 5, 5, 5); x.strokeRect(px, yy - 5, 5, 5); }
+    for (let yy = 12; yy < by - 6; yy += 12) for (let px = sx + 2; px < W - 12; px += 7) { if (R() < 0.3) continue; x.fillStyle = [M(bg, P.shu, 0.28), M(bg, P.gunjo, 0.28), M(bg, P.moegi, 0.35), M(bg, P.kindei, 0.35)][Math.floor(R() * 4)]; x.fillRect(px, yy - 5, 5, 5); x.strokeRect(px, yy - 5, 5, 5); }
     kicho(W - 50, 24, 22, 28);
   }
   return b;
@@ -346,11 +353,11 @@ function bgA2(r: RoomRT, s: number, seed: number): Layer[] {
   {
     const f = 0.2, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 1);
     const mx = sz.w * (0.2 + R() * 0.6), my = sz.h * 0.2;
-    x.fillStyle = mix(bg, P.gofun, 0.12); x.beginPath(); x.arc(mx, my, 16, 0, Math.PI * 2); x.fill();
+    x.fillStyle = M(bg, P.gofun, 0.12); x.beginPath(); x.arc(mx, my, 16, 0, Math.PI * 2); x.fill();
     x.strokeStyle = rgba(P.gindei, 0.5); x.lineWidth = 0.6; x.stroke();
     const hz = sz.h * 0.6;
-    ridge(x, R, sz.w, sz.h, hz - 10, 26, 90, mix(bg, P.ai, 0.5), 0.9, lineF);
-    ridge(x, R, sz.w, sz.h, hz + 6, 14, 70, mix(bg, P.gunjo, 0.22), 0.9, line);
+    ridge(x, R, sz.w, sz.h, hz - 10, 26, 90, M(bg, P.ai, 0.5), 0.9, lineF);
+    ridge(x, R, sz.w, sz.h, hz + 6, 14, 70, M(bg, P.gunjo, 0.22), 0.9, line);
     for (let i = 0; i < 2 + Math.floor(sz.w / 300); i++) { // 遠い水門
       const gx = 30 + R() * (sz.w - 80), gy = hz + 4, gw = 24 + R() * 12;
       x.strokeStyle = line; x.lineWidth = 0.6; x.beginPath();
@@ -363,16 +370,16 @@ function bgA2(r: RoomRT, s: number, seed: number): Layer[] {
   // L2 遠霞（銀泥寄りの藍。低く長く）
   {
     const f = 0.3, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 2);
-    kasumiRow(x, R, sz.w, sz.h * 0.64, st.kasumi, 0.5, 12, 12, 0.5);
-    kasumiRow(x, R, sz.w, sz.h * 0.3, st.kasumi, 0.32, 9, 8, 0.3);
+    kasumiRow(x, R, sz.w, sz.h * 0.64, K(st.kasumi), 0.5, 12, 12, 0.5);
+    kasumiRow(x, R, sz.w, sz.h * 0.3, K(st.kasumi), 0.32, 9, 8, 0.3);
     out.push({ b, f });
   }
   // L3 中景: 流水文の水面・葦・小舟・橋
   {
     const f = 0.5, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 3);
     const wy = sz.h * 0.76;
-    x.fillStyle = mix(bg, P.gunjo, 0.3); x.fillRect(0, wy, sz.w, sz.h - wy);
-    ryusui(x, R, sz.w, wy + 3, sz.h - wy, rgba(mix(bg, P.gunjo, 0.85), 0.9));
+    x.fillStyle = M(bg, P.gunjo, 0.3); x.fillRect(0, wy, sz.w, sz.h - wy);
+    ryusui(x, R, sz.w, wy + 3, sz.h - wy, rgba(M(bg, P.gunjo, 0.85), 0.9));
     x.strokeStyle = line; x.lineWidth = 0.6; x.beginPath(); x.moveTo(0, wy); x.lineTo(sz.w, wy); x.stroke();
     let px = 10 + R() * 50;
     while (px < sz.w - 20) {
@@ -380,7 +387,7 @@ function bgA2(r: RoomRT, s: number, seed: number): Layer[] {
       if (k < 0.45) ashi(x, R, px, wy + 2, 1, line);
       else if (k < 0.7) { // 小舟
         const bw = 30 + R() * 14, by = wy + 6;
-        x.fillStyle = mix(bg, P.hiwada, 0.3); x.beginPath(); x.moveTo(px, by - 4); x.quadraticCurveTo(px + bw / 2, by + 3, px + bw, by - 5); x.lineTo(px + bw - 4, by - 2); x.quadraticCurveTo(px + bw / 2, by + 0.5, px + 3, by - 1.5); x.closePath(); x.fill();
+        x.fillStyle = M(bg, P.hiwada, 0.3); x.beginPath(); x.moveTo(px, by - 4); x.quadraticCurveTo(px + bw / 2, by + 3, px + bw, by - 5); x.lineTo(px + bw - 4, by - 2); x.quadraticCurveTo(px + bw / 2, by + 0.5, px + 3, by - 1.5); x.closePath(); x.fill();
         x.strokeStyle = line; x.lineWidth = 0.6; x.stroke();
         x.beginPath(); x.moveTo(px + bw * 0.6, by - 2); x.lineTo(px + bw * 0.75, by - 22); x.stroke(); // 竿
       } else if (k < 0.85) { // 反橋
@@ -397,7 +404,7 @@ function bgA2(r: RoomRT, s: number, seed: number): Layer[] {
   // L4 近霞（水面の反射を霞で切る）
   {
     const f = 0.6, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 4);
-    kasumiRow(x, R, sz.w, sz.h * 0.84, st.kasumi, 0.55, 12, 14, 0.5);
+    kasumiRow(x, R, sz.w, sz.h * 0.84, K(st.kasumi), 0.55, 12, 14, 0.5);
     out.push({ b, f });
   }
   return out;
@@ -410,7 +417,7 @@ function bgA3(r: RoomRT, s: number, seed: number): Layer[] {
   {
     const f = 0.2, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 1);
     const hz = sz.h * 0.62;
-    ridge(x, R, sz.w, sz.h, hz, 10, 60, mix(bg, P.sumi, 0.35), 0.9, null);
+    ridge(x, R, sz.w, sz.h, hz, 10, 60, M(bg, P.sumi, 0.35), 0.9, null);
     for (let i = 0; i < 2 + Math.floor(sz.w / 220); i++) {
       const gx = 10 + R() * (sz.w - 60), gw = 40 + R() * 40, gh = 30 + R() * 20;
       x.strokeStyle = lineF; x.lineWidth = 0.6; x.beginPath();
@@ -418,7 +425,7 @@ function bgA3(r: RoomRT, s: number, seed: number): Layer[] {
       x.moveTo(gx - 6, hz - gh + 4); x.lineTo(gx + gw * 0.5, hz - gh - 12); x.lineTo(gx + gw * (0.7 + R() * 0.2), hz - gh - 4); // 折れた垂木
       x.stroke();
       // 煙の柱（煤の淡い帯）
-      x.fillStyle = mix(bg, P.usuzumi, 0.35); x.globalAlpha = 0.5;
+      x.fillStyle = M(bg, P.usuzumi, 0.35); x.globalAlpha = 0.5;
       x.beginPath(); x.moveTo(gx + gw / 2 - 4, hz - gh); x.bezierCurveTo(gx + gw / 2 - 12, hz - gh - 40, gx + gw / 2 + 14, hz - gh - 70, gx + gw / 2 - 2, sz.h * 0.05);
       x.lineTo(gx + gw / 2 + 12, sz.h * 0.05); x.bezierCurveTo(gx + gw / 2 + 26, hz - gh - 70, gx + gw / 2 - 2, hz - gh - 40, gx + gw / 2 + 4, hz - gh); x.closePath(); x.fill(); x.globalAlpha = 1;
     }
@@ -427,8 +434,8 @@ function bgA3(r: RoomRT, s: number, seed: number): Layer[] {
   // L2 遠霞（煤の薄墨）
   {
     const f = 0.3, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 2);
-    kasumiRow(x, R, sz.w, sz.h * 0.62, st.kasumi, 0.5, 12, 14, 0.5);
-    kasumiRow(x, R, sz.w, sz.h * 0.24, st.kasumi, 0.35, 9, 8, 0.3);
+    kasumiRow(x, R, sz.w, sz.h * 0.62, K(st.kasumi), 0.5, 12, 14, 0.5);
+    kasumiRow(x, R, sz.w, sz.h * 0.24, K(st.kasumi), 0.35, 9, 8, 0.3);
     out.push({ b, f });
   }
   // L3 中景: 工房の内部を吹抜屋台で（機台・糸枠が並ぶ）、垂れた茜の反物、炉の火（丹、小さく）
@@ -436,7 +443,7 @@ function bgA3(r: RoomRT, s: number, seed: number): Layer[] {
     const f = 0.5, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 3);
     const fy = sz.h * 0.8, DX = 0.8, DY = -0.5, depth = 30;
     // 床（平行四辺形の帯）と奥の壁の線
-    x.fillStyle = mix(bg, P.hiwada, 0.25); x.beginPath(); x.moveTo(0, fy); x.lineTo(sz.w, fy); x.lineTo(sz.w, fy + depth * DY); x.lineTo(0, fy + depth * DY); x.closePath(); x.fill();
+    x.fillStyle = M(bg, P.hiwada, 0.25); x.beginPath(); x.moveTo(0, fy); x.lineTo(sz.w, fy); x.lineTo(sz.w, fy + depth * DY); x.lineTo(0, fy + depth * DY); x.closePath(); x.fill();
     x.strokeStyle = lineF; x.lineWidth = 0.5;
     for (let d = 5; d < depth; d += 6) { const yy = fy + d * DY; x.beginPath(); x.moveTo(0, yy); x.lineTo(sz.w, yy); x.stroke(); }
     for (let px = -30; px < sz.w; px += 26) { x.beginPath(); x.moveTo(px, fy); x.lineTo(px + depth * DX, fy + depth * DY); x.stroke(); }
@@ -451,13 +458,13 @@ function bgA3(r: RoomRT, s: number, seed: number): Layer[] {
       x.stroke();
       x.strokeStyle = lineF; x.lineWidth = 0.4; x.beginPath(); for (let k = 2; k < w; k += 2.5) { x.moveTo(X0 + k + ox * 0.5, Y0 - hgt + oy * 0.5); x.lineTo(X0 + k, Y0 - hgt * 0.45); } x.stroke();
       // 織りかけの布（茜、小さく）
-      x.fillStyle = mix(bg, mix(P.suou, P.shu, 0.35), 0.55); x.fillRect(X0 + 2, Y0 - hgt * 0.45, w - 4, hgt * 0.18);
+      x.fillStyle = M(bg, mix(P.suou, P.shu, 0.35), 0.55); x.fillRect(X0 + 2, Y0 - hgt * 0.45, w - 4, hgt * 0.18);
     };
     const itowaku = (px: number, d: number, rr: number) => { // 糸枠（四角い枠に糸）
       const X0 = px + d * DX, Y0 = fy + d * DY - rr - 4;
       x.strokeStyle = line; x.lineWidth = 0.6; x.beginPath(); x.moveTo(X0, Y0 + rr + 4); x.lineTo(X0, Y0); x.stroke();
       x.beginPath(); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4; x.moveTo(X0, Y0); x.lineTo(X0 + Math.cos(a) * rr, Y0 + Math.sin(a) * rr); } x.stroke();
-      x.fillStyle = mix(bg, P.odo, 0.4); x.beginPath(); x.ellipse(X0, Y0, rr * 0.55, rr * 0.4, 0.4, 0, Math.PI * 2); x.fill(); x.stroke();
+      x.fillStyle = M(bg, P.odo, 0.4); x.beginPath(); x.ellipse(X0, Y0, rr * 0.55, rr * 0.4, 0.4, 0, Math.PI * 2); x.fill(); x.stroke();
     };
     let px = 10 + R() * 40;
     while (px < sz.w - 40) {
@@ -466,16 +473,16 @@ function bgA3(r: RoomRT, s: number, seed: number): Layer[] {
       else if (k < 0.7) itowaku(px, 8 + R() * 12, 7 + R() * 3);
       else { // 炉（遠景の小さな火）
         const X0 = px + 14 * DX, Y0 = fy + 14 * DY;
-        x.fillStyle = mix(bg, P.taisha, 0.35); x.beginPath(); x.moveTo(X0 - 10, Y0); x.quadraticCurveTo(X0, Y0 - 24, X0 + 10, Y0); x.closePath(); x.fill();
+        x.fillStyle = M(bg, P.taisha, 0.35); x.beginPath(); x.moveTo(X0 - 10, Y0); x.quadraticCurveTo(X0, Y0 - 24, X0 + 10, Y0); x.closePath(); x.fill();
         x.strokeStyle = line; x.lineWidth = 0.6; x.stroke();
-        x.fillStyle = mix(bg, P.ni, 0.65); x.beginPath(); x.ellipse(X0, Y0 - 3, 3.2, 2.4, 0, 0, Math.PI * 2); x.fill();
+        x.fillStyle = M(bg, P.ni, 0.65); x.beginPath(); x.ellipse(X0, Y0 - 3, 3.2, 2.4, 0, 0, Math.PI * 2); x.fill();
       }
       px += 50 + R() * 60;
     }
     // 梁から垂れる茜の反物（尖らせない・面積は小さく）
     for (let i = 0; i < sz.w / 120; i++) {
       const cx = R() * sz.w, len = 30 + R() * 30, cw = 8 + R() * 4, top = sz.h * 0.12 + R() * 20;
-      x.fillStyle = mix(bg, mix(P.suou, P.shu, 0.35), 0.5);
+      x.fillStyle = M(bg, mix(P.suou, P.shu, 0.35), 0.5);
       x.beginPath(); x.moveTo(cx, top); x.lineTo(cx + cw, top); x.quadraticCurveTo(cx + cw + 2, top + len * 0.6, cx + cw - 1, top + len); x.lineTo(cx + 1, top + len); x.quadraticCurveTo(cx - 2, top + len * 0.5, cx, top); x.closePath(); x.fill();
       x.strokeStyle = lineF; x.lineWidth = 0.5; x.stroke();
       x.beginPath(); x.moveTo(cx - 6, top); x.lineTo(cx + cw + 6, top); x.strokeStyle = line; x.stroke();
@@ -485,7 +492,7 @@ function bgA3(r: RoomRT, s: number, seed: number): Layer[] {
   // L4 近霞（煙）
   {
     const f = 0.6, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 4);
-    kasumiRow(x, R, sz.w, sz.h * 0.86, st.kasumi, 0.55, 12, 16, 0.5);
+    kasumiRow(x, R, sz.w, sz.h * 0.86, K(st.kasumi), 0.55, 12, 16, 0.5);
     out.push({ b, f });
   }
   return out;
@@ -506,43 +513,43 @@ function bgA4(r: RoomRT, s: number, seed: number): Layer[] {
     x.strokeStyle = ln; x.lineWidth = 0.4; for (let k = 0; k < 5; k++) { const yy = base - (base - top) * R(); x.beginPath(); x.moveTo(tx - w * 0.2, yy); x.quadraticCurveTo(tx, yy + 2, tx + w * 0.15, yy - 1); x.stroke(); }
   };
   const fuji = (x: CanvasRenderingContext2D, R: () => number, fx: number, fy: number, len: number) => { // 藤の房
-    x.fillStyle = mix(bg, P.murasaki, 0.75);
+    x.fillStyle = M(bg, P.murasaki, 0.75);
     for (let k = 0; k < len; k += 1.6) { const w = (1 - k / len) * 2.6 + 0.6; x.beginPath(); x.ellipse(fx + Math.sin(k * 0.6) * 0.8, fy + k, w, 1.1, 0, 0, Math.PI * 2); x.fill(); }
-    x.fillStyle = mix(bg, P.gofun, 0.3); for (let k = 0; k < len; k += 3) { x.fillRect(fx - 0.5 + Math.sin(k) * 1.2, fy + k, 0.8, 0.8); }
+    x.fillStyle = M(bg, P.gofun, 0.3); for (let k = 0; k < len; k += 3) { x.fillRect(fx - 0.5 + Math.sin(k) * 1.2, fy + k, 0.8, 0.8); }
     void R;
   };
   // L1 遠景: 樹間の遠い幹の列（淡く）
   {
     const f = 0.2, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 1);
-    for (let px = R() * 30; px < sz.w; px += 26 + R() * 30) trunk(x, R, px, sz.h * 0.75, -10, 6 + R() * 5, mix(bg, P.rokusho, 0.2), lineF, mix(bg, P.rokusho, 0.32));
-    ridge(x, R, sz.w, sz.h, sz.h * 0.72, 12, 50, mix(bg, P.rokusho, 0.25), 0.9, lineF);
+    for (let px = R() * 30; px < sz.w; px += 26 + R() * 30) trunk(x, R, px, sz.h * 0.75, -10, 6 + R() * 5, M(bg, P.rokusho, 0.2), lineF, M(bg, P.rokusho, 0.32));
+    ridge(x, R, sz.w, sz.h, sz.h * 0.72, 12, 50, M(bg, P.rokusho, 0.25), 0.9, lineF);
     out.push({ b, f });
   }
   // L2 遠霞（樹間に何層も）
   {
     const f = 0.3, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 2);
-    kasumiRow(x, R, sz.w, sz.h * 0.68, st.kasumi, 0.45, 12, 12, 0.6);
-    kasumiRow(x, R, sz.w, sz.h * 0.42, st.kasumi, 0.35, 10, 10, 0.5);
-    kasumiRow(x, R, sz.w, sz.h * 0.18, st.kasumi, 0.28, 8, 8, 0.3);
+    kasumiRow(x, R, sz.w, sz.h * 0.68, K(st.kasumi), 0.45, 12, 12, 0.6);
+    kasumiRow(x, R, sz.w, sz.h * 0.42, K(st.kasumi), 0.35, 10, 10, 0.5);
+    kasumiRow(x, R, sz.w, sz.h * 0.18, K(st.kasumi), 0.28, 8, 8, 0.3);
     out.push({ b, f });
   }
   // L3 中景: 苔むした大木・藤の房・秋草・沼
   {
     const f = 0.5, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 3);
     const gy = sz.h * 0.8;
-    x.fillStyle = mix(bg, P.ai, 0.35); x.fillRect(0, gy + 4, sz.w, sz.h - gy - 4); // 沼
+    x.fillStyle = M(bg, P.ai, 0.35); x.fillRect(0, gy + 4, sz.w, sz.h - gy - 4); // 沼
     x.strokeStyle = lineF; x.lineWidth = 0.5;
     for (let yy = gy + 7; yy < sz.h; yy += 5) for (let k = 0; k < sz.w / 70; k++) { const xx = R() * sz.w; x.beginPath(); x.moveTo(xx, yy); x.lineTo(xx + 10 + R() * 20, yy); x.stroke(); }
     let px = 20 + R() * 40;
     while (px < sz.w) {
       const w = 16 + R() * 12;
-      trunk(x, R, px, gy + 6, -20, w, mix(bg, P.hiwada, 0.3), line, mix(bg, P.rokusho, 0.55));
+      trunk(x, R, px, gy + 6, -20, w, M(bg, P.hiwada, 0.3), line, M(bg, P.rokusho, 0.55));
       // 枝と藤
       const by = sz.h * (0.15 + R() * 0.15);
-      x.fillStyle = mix(bg, P.hiwada, 0.3);
+      x.fillStyle = M(bg, P.hiwada, 0.3);
       brush(x, [[px, by + 10], [px + 20, by], [px + 46 + R() * 20, by + 4]], (t) => 4 * (1 - t) + 0.8);
       for (let k = 0; k < 4; k++) fuji(x, R, px + 14 + k * 9 + R() * 4, by + 4 + R() * 3, 12 + R() * 14);
-      for (let k = 0; k < 3; k++) akikusa(x, R, px + 20 + R() * 60, gy + 4, 0.9, mix(bg, P.rokusho, 0.5), mix(bg, P.murasaki, 0.7));
+      for (let k = 0; k < 3; k++) akikusa(x, R, px + 20 + R() * 60, gy + 4, 0.9, M(bg, P.rokusho, 0.5), M(bg, P.murasaki, 0.7));
       px += 110 + R() * 90;
     }
     out.push({ b, f });
@@ -550,7 +557,7 @@ function bgA4(r: RoomRT, s: number, seed: number): Layer[] {
   // L4 近霞
   {
     const f = 0.6, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 4);
-    kasumiRow(x, R, sz.w, sz.h * 0.85, st.kasumi, 0.5, 12, 14, 0.5);
+    kasumiRow(x, R, sz.w, sz.h * 0.85, K(st.kasumi), 0.5, 12, 14, 0.5);
     out.push({ b, f });
   }
   return out;

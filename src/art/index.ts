@@ -9,7 +9,7 @@ import { AREA_ART, P, artCfg, artOn, brush, harai, rgba, scaleOf, setArt, styleO
 import { RoomArt, bakeParts, bakeRoom, drawWater, paperPattern, roomKey } from './terrain';
 import { BgArt, bakeBg, drawBgLayers, drawFrontKasumi, isInterior } from './bg';
 import { drawFigure, drawSlash, poseFromPlayer, basePose, Pose } from './tsumugi';
-import { drawFoe } from './foes';
+import { drawFoe, withRim } from './foes';
 import { drawCrusherArt, drawDecoArt, drawDoorArt, drawFenceCell, drawGrainArt, drawItemArt, drawLoreArt, drawProjArt, drawWarpArt, drawWheelArt, setDecoArea } from './props';
 import { drawHudArt } from './hud';
 
@@ -76,14 +76,17 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
     }
   }
   // 設置物
+  // 信号の帯（§2.4-1）: 暗い地では扉・糸車・渡し機・圧搾機を墨＋金泥の縁で地から離す
+  const dark = styleOf(r.def.area).dark;
+  const sig = (cx0: number, cy0: number, fn: (c: CanvasRenderingContext2D) => void) => { if (dark) withRim(ctx, cx0, cy0, fn); else fn(ctx); };
   for (const e of g.ents) {
     if (e.kind === 'item' && !e.taken) drawItemArt(ctx, e.id, e.x + 8, e.y + 8 + Math.sin(time * 3) * 2, time);
-    else if (e.kind === 'save') drawWheelArt(ctx, e.x + 8, e.y + 2, time, g.saveSpinT > 0, g.st.checkRoom === r.def.id ? g.checkFlashT : 0);
-    else if (e.kind === 'warp') drawWarpArt(ctx, e.x + 8, e.y + 4, time, g.st.warps.has(r.def.area));
+    else if (e.kind === 'save') sig(e.x + 8, e.y + 4, (c) => drawWheelArt(c, e.x + 8, e.y + 2, time, g.saveSpinT > 0, g.st.checkRoom === r.def.id ? g.checkFlashT : 0));
+    else if (e.kind === 'warp') sig(e.x + 8, e.y + 4, (c) => drawWarpArt(c, e.x + 8, e.y + 4, time, g.st.warps.has(r.def.area)));
     else if (e.kind === 'lore') drawLoreArt(ctx, e, g, time);
-    else if (e.kind === 'door' && !e.open && !e.def.props?.knots) drawDoorArt(ctx, e);
+    else if (e.kind === 'door' && !e.open && !e.def.props?.knots) sig(e.x + 8, e.y + e.h / 2, (c) => drawDoorArt(c, e));
   }
-  for (const e of g.ents) if (e.kind === 'crusher') drawCrusherArt(ctx, e, r.def.area);
+  for (const e of g.ents) if (e.kind === 'crusher') sig(e.x + e.w / 2, e.y + e.h / 2, (c) => drawCrusherArt(c, e, r.def.area));
   for (const gr of g.grains) drawGrainArt(ctx, gr.x, gr.y);
   for (const e of g.enemies) if (!drawFoe(ctx, e, g)) e.draw(ctx, g);
   for (const p of g.projs) drawProjArt(ctx, p, time);

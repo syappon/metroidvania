@@ -3,7 +3,7 @@ import { TILE } from '../constants';
 import type { DecoDef } from '../rooms/types';
 import type { Game, RtEnt } from '../game';
 import { ITEM_BY_ID } from '../items';
-import { AREA_ART, P, brush, harai, mix, rgba, styleOf } from './core';
+import { AREA_ART, P, brush, harai, inBand, mix, rgba, styleOf } from './core';
 import type { Proj } from '../enemies';
 
 let BG = '#d6c296';
@@ -20,10 +20,13 @@ function nearest(c: string | undefined, fb: string): string {
 }
 // 装飾は「中景の設置物」: 淡彩（地へ寄せた色）＋墨 0.75 の線。暗い地のエリアは地へ深く寄せ、線を金泥/銀泥に
 let SOFTK = 0;
-const soft = (c: string, k = 0.35) => mix(c, BG, Math.min(0.85, k + SOFTK));
+let decoArea = '';
+/** 装飾（当たり判定なし）は背景の帯（地 ±13: §2.4-1 Round 2 改訂）。地へ寄せた淡彩を帯に収める */
+const soft = (c: string, k = 0.35) => inBand(mix(c, BG, Math.min(0.85, k + SOFTK)), decoArea || 'A1');
+/** 装飾の小さな面（金具・灯）も帯へ。細い線と 2px 以下の点は帯の外でよい（窓の平均で吸収される） */
+const band = (c: string) => inBand(c, decoArea || 'A1');
 let WOOD = soft(P.hiwada, 0.25), WOOD_L = soft(P.taisha, 0.3);
 const LN = 0.75;
-let decoArea = '';
 export function setDecoArea(area: string) {
   if (area === decoArea) return; decoArea = area;
   const st = styleOf(area);
@@ -33,7 +36,8 @@ export function setDecoArea(area: string) {
 /** 茜（A3 の反物）: 朱は危険物専用なので、装飾の赤は蘇芳寄りの茜に読み替える */
 const akane = (c: string) => (c === P.shu ? mix(P.suou, P.shu, 0.35) : c);
 
-function inkStroke(ctx: CanvasRenderingContext2D, w = LN) { ctx.strokeStyle = LINE; ctx.lineWidth = w; ctx.stroke(); }
+/** 装飾の描き起こし。暗い地の金泥/銀泥の線は α0.6（細い線でも窓の平均を背景の帯に収める） */
+function inkStroke(ctx: CanvasRenderingContext2D, w = LN) { ctx.strokeStyle = DARK ? rgba(LINE, 0.6) : LINE; ctx.lineWidth = w; ctx.stroke(); }
 
 export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: number, interior: boolean): boolean {
   const T = TILE, x = d.x * T, y = d.y * T, w = (d.w ?? 1) * T, h = (d.h ?? 1) * T;
@@ -53,7 +57,7 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
     case 'post': { // 柱（檜皮、継ぎに金具）
       ctx.beginPath(); ctx.rect(x + 4.5, y, 7, h); ctx.fillStyle = WOOD; ctx.fill(); inkStroke(ctx);
       ctx.strokeStyle = rgba(LINE, 0.35); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(x + 7, y); ctx.lineTo(x + 7.4, y + h); ctx.stroke();
-      ctx.fillStyle = P.kindei; for (let k = 10; k < h - 4; k += 40) { ctx.fillRect(x + 4.5, y + k, 7, 1.5); }
+      ctx.fillStyle = band(P.kindei); for (let k = 10; k < h - 4; k += 40) { ctx.fillRect(x + 4.5, y + k, 7, 1.5); }
       break;
     }
     case 'flag': { // 竿と幟（はためく）
@@ -90,10 +94,10 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
     case 'lantern': { // 釣灯籠
       const ly = y + h;
       ctx.strokeStyle = LINE; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(x + 8, y); ctx.lineTo(x + 8, ly); ctx.stroke();
-      ctx.fillStyle = rgba(P.ni, 0.1 + Math.sin(time * 3 + x) * 0.03); ctx.beginPath(); ctx.arc(x + 8, ly + 8, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = rgba(band(P.ni), 0.1 + Math.sin(time * 3 + x) * 0.03); ctx.beginPath(); ctx.arc(x + 8, ly + 8, 15, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.moveTo(x + 2, ly + 3); ctx.lineTo(x + 8, ly - 0.5); ctx.lineTo(x + 14, ly + 3); ctx.closePath(); ctx.fillStyle = WOOD; ctx.fill(); inkStroke(ctx);
-      ctx.beginPath(); ctx.rect(x + 4, ly + 3, 8, 10); ctx.fillStyle = mix(P.kinpaku, P.gofun, 0.4); ctx.fill(); inkStroke(ctx);
-      ctx.strokeStyle = rgba(LINE, 0.6); ctx.lineWidth = 0.5; ctx.beginPath(); for (let k = 6.5; k < 12; k += 2.5) { ctx.moveTo(x + k, ly + 3); ctx.lineTo(x + k, ly + 13); } ctx.stroke();
+      ctx.beginPath(); ctx.rect(x + 4, ly + 3, 8, 10); ctx.fillStyle = band(mix(P.kinpaku, P.gofun, 0.4)); ctx.fill(); inkStroke(ctx, DARK ? 0.5 : LN);
+      ctx.strokeStyle = rgba(LINE, DARK ? 0.3 : 0.6); ctx.lineWidth = DARK ? 0.4 : 0.5; ctx.beginPath(); for (let k = 6.5; k < 12; k += 2.5) { ctx.moveTo(x + k, ly + 3); ctx.lineTo(x + k, ly + 13); } ctx.stroke();
       ctx.beginPath(); ctx.rect(x + 3.5, ly + 13, 9, 2); ctx.fillStyle = WOOD; ctx.fill(); inkStroke(ctx, 0.6);
       break;
     }
@@ -103,11 +107,11 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       ctx.fillStyle = soft(P.hiwada, 0.3); ctx.fill(); inkStroke(ctx);
       ctx.strokeStyle = rgba(LINE, 0.4); ctx.lineWidth = 0.4;
       for (let k = 4; k < h; k += 3.5) { const t = k / h; ctx.beginPath(); ctx.moveTo(x + w * 0.2 - (w * 0.2 + 4) * t, y + k); ctx.lineTo(x + w * 0.8 + (w * 0.2 + 4) * t, y + k); ctx.stroke(); }
-      ctx.beginPath(); ctx.moveTo(x + w * 0.2, y - 0.5); ctx.lineTo(x + w * 0.8, y - 0.5); ctx.strokeStyle = LINE; ctx.lineWidth = 2; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + w * 0.2, y - 0.5); ctx.lineTo(x + w * 0.8, y - 0.5); ctx.strokeStyle = DARK ? rgba(LINE, 0.6) : LINE; ctx.lineWidth = DARK ? 0.9 : 2; ctx.stroke(); // 棟（暗い地では金泥の細線: 帯の窓を上げない）
       break;
     }
     case 'window': { // 連子窓（格子）
-      ctx.beginPath(); ctx.rect(x, y, w, h); ctx.fillStyle = rgba(P.gofun, interior ? 0.35 : 0.55); ctx.fill(); inkStroke(ctx, 0.7);
+      ctx.beginPath(); ctx.rect(x, y, w, h); ctx.fillStyle = rgba(band(P.gofun), interior ? 0.35 : 0.55); ctx.fill(); inkStroke(ctx, 0.7);
       ctx.strokeStyle = rgba(LINE, 0.7); ctx.lineWidth = 0.6; ctx.beginPath();
       for (let k = 3; k < w - 1; k += 3) { ctx.moveTo(x + k, y); ctx.lineTo(x + k, y + h); }
       ctx.stroke();
@@ -137,7 +141,7 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       for (let k = 6; k < w - 4; k += 10) {
         const sw = Math.sin(time * 2 + k) * 1.2;
         ctx.strokeStyle = LINE; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(x + k, y + 3.5); ctx.lineTo(x + k + sw, y + 10); ctx.stroke();
-        ctx.beginPath(); ctx.arc(x + k + sw, y + 12, 2.2, 0, Math.PI * 2); ctx.rect(x + k + sw - 0.7, y + 14, 1.4, 5); ctx.fillStyle = mix(P.kindei, BG, 0.2); ctx.fill(); inkStroke(ctx, 0.5);
+        ctx.beginPath(); ctx.arc(x + k + sw, y + 12, 2.2, 0, Math.PI * 2); ctx.rect(x + k + sw - 0.7, y + 14, 1.4, 5); ctx.fillStyle = band(mix(P.kindei, BG, 0.2)); ctx.fill(); inkStroke(ctx, 0.5);
       }
       break;
     }
@@ -169,7 +173,7 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       ctx.beginPath(); ctx.rect(x + 0.5, y + 0.5, w - 1, h - 1); ctx.fillStyle = soft(P.taisha, 0.3); ctx.fill(); inkStroke(ctx);
       ctx.beginPath(); ctx.rect(x + 0.5, y + 0.5, w - 1, 3); ctx.fillStyle = soft(P.hiwada, 0.25); ctx.fill(); inkStroke(ctx, 0.5);
       ctx.strokeStyle = rgba(LINE, 0.5); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(x + w / 2, y + 3.5); ctx.lineTo(x + w / 2, y + h - 0.5); ctx.stroke();
-      ctx.fillStyle = P.kindei; ctx.fillRect(x + w / 2 - 1.5, y + h * 0.45, 3, 2.5); ctx.strokeStyle = LINE; ctx.lineWidth = 0.4; ctx.strokeRect(x + w / 2 - 1.5, y + h * 0.45, 3, 2.5);
+      ctx.fillStyle = band(P.kindei); ctx.fillRect(x + w / 2 - 1.5, y + h * 0.45, 3, 2.5); ctx.strokeStyle = LINE; ctx.lineWidth = 0.4; ctx.strokeRect(x + w / 2 - 1.5, y + h * 0.45, 3, 2.5);
       break;
     }
     case 'arch': { // 鳥居風の門（尖らせない。朱は使わず代赭）
@@ -241,20 +245,19 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       ctx.beginPath(); ctx.moveTo(mx - mw / 2, my); ctx.lineTo(mx - mw / 2, my - mh * 0.55); ctx.arc(mx, my - mh * 0.55, mw / 2, Math.PI, 0); ctx.lineTo(mx + mw / 2, my); ctx.closePath();
       ctx.fillStyle = LINE; ctx.fill();
       const fl = 0.75 + Math.sin(time * 6) * 0.15;
-      ctx.globalAlpha = fl; ctx.fillStyle = P.ni;
+      ctx.globalAlpha = fl; ctx.fillStyle = band(P.ni);
       ctx.beginPath(); ctx.ellipse(mx, my - 2.5, mw * 0.32, 2.6 + Math.sin(time * 9) * 0.5, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = P.kinpaku; ctx.beginPath(); ctx.ellipse(mx, my - 2, mw * 0.14, 1.2, 0, 0, Math.PI * 2); ctx.fill();
       break;
     }
-    case 'gear': { // 機の歯車（木）。歯は丸めた凸（三角にしない）
-      const cx = x + w / 2, cy = y + w / 2, rr = w / 2, ang = time * (d.s ?? 0.6), nT = Math.max(8, Math.round(rr * 0.8));
+    case 'gear': { // 機の糸車（review-2: 歯車の鋸歯は「回る刃」に読めるので、丸い輪と輻に）。面は背景の帯
+      const cx = x + w / 2, cy = y + w / 2, rr = w / 2, ang = time * (d.s ?? 0.6) * 0.5, nS = Math.max(6, Math.min(12, Math.round(rr * 0.25) * 2));
       ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
-      ctx.beginPath();
-      for (let i = 0; i < nT; i++) { const a0 = i / nT * Math.PI * 2, a1 = (i + 0.5) / nT * Math.PI * 2; ctx.arc(0, 0, rr * 0.84, a0, a1 - 0.08); ctx.arc(0, 0, rr, a1 - 0.02, (i + 1) / nT * Math.PI * 2 - 0.1); }
-      ctx.closePath(); ctx.fillStyle = soft(P.hiwada, 0.3); ctx.fill(); inkStroke(ctx, 0.8);
-      ctx.beginPath(); ctx.arc(0, 0, rr * 0.62, 0, Math.PI * 2); ctx.strokeStyle = rgba(LINE, 0.6); ctx.lineWidth = 0.5; ctx.stroke();
-      ctx.beginPath(); for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2; ctx.moveTo(Math.cos(a) * rr * 0.2, Math.sin(a) * rr * 0.2); ctx.lineTo(Math.cos(a) * rr * 0.62, Math.sin(a) * rr * 0.62); } ctx.lineWidth = 1.4; ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, 0, rr * 0.18, 0, Math.PI * 2); ctx.fillStyle = soft(P.kindei, 0.15); ctx.fill(); inkStroke(ctx, 0.6);
+      ctx.beginPath(); ctx.arc(0, 0, rr * 0.92, 0, Math.PI * 2); ctx.arc(0, 0, rr * 0.74, 0, Math.PI * 2, true);
+      ctx.fillStyle = soft(P.hiwada, 0.3); ctx.fill('evenodd'); inkStroke(ctx, 0.7);
+      ctx.beginPath(); for (let i = 0; i < nS; i++) { const a = i / nS * Math.PI * 2; ctx.moveTo(Math.cos(a) * rr * 0.16, Math.sin(a) * rr * 0.16); ctx.lineTo(Math.cos(a) * rr * 0.76, Math.sin(a) * rr * 0.76); } ctx.strokeStyle = DARK ? rgba(LINE, 0.55) : LINE; ctx.lineWidth = 0.7; ctx.stroke();
+      ctx.strokeStyle = rgba(LINE, 0.45); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.arc(0, 0, rr * 0.83, 0, Math.PI * 2); ctx.stroke(); // 輪に掛けた糸
+      ctx.beginPath(); ctx.arc(0, 0, rr * 0.17, 0, Math.PI * 2); ctx.fillStyle = soft(P.kindei, 0.15); ctx.fill(); inkStroke(ctx, 0.6);
       ctx.restore();
       break;
     }

@@ -1,7 +1,7 @@
 // 地形の焼き込み（§4.2）: 部屋入場時に静的タイルを部屋サイズのオフスクリーン 1 枚へ。料紙の地のパターン（§4.1）
 import { TILE } from '../constants';
 import type { RoomRT } from '../world';
-import { AREA_ART, Baked, P, bake, brush, harai, hashStr, mix, noise1, rgba, rng, shiftL, styleOf } from './core';
+import { AREA_ART, Baked, P, atL, bake, brush, harai, hashStr, mix, noise1, rgba, rng, shiftL, styleOf } from './core';
 
 // ---------------------------------------------------------------- 料紙（128×128 の繰り返し。エリアごとに 1 枚）
 const paperCache = new Map<string, { pat: CanvasPattern; s: number }>();
@@ -84,7 +84,7 @@ function grainTexture(base: string, seed: number, s: number, tl: string = P.odo,
 function grainPattern(ctx: CanvasRenderingContext2D, base: string, seed: number, s: number, area = 'A1'): CanvasPattern {
   const st = styleOf(area);
   // A3 の焼けた土は粒の明暗をやや強く（L* std ≥ 2.5）
-  const pat = ctx.createPattern(grainTexture(base, seed, s, st.lt, st.dk, area === 'A3' ? 12 : 10).c, 'repeat')!;
+  const pat = ctx.createPattern(grainTexture(base, seed, s, st.lt, st.dk, area === 'A3' ? 12 : area === 'A4' ? 11 : 10).c, 'repeat')!;
   pat.setTransform(new DOMMatrix([1 / s, 0, 0, 1 / s, 0, 0]));
   return pat;
 }
@@ -244,15 +244,16 @@ const isSolidC = (c: string) => SOLID.includes(c);
 
 export function roomKey(r: RoomRT, broken: number, s: number) { return r.def.id + ':' + broken + ':' + s; }
 
-/** 深部の色（§4.2: 層線より内側＝深部色、2 本目の内側＝さらに L*−6） */
+/** 深部の色（§4.2 の L* 表: 層線より内側＝深部 1、2 本目の内側＝深部 2。deep2 が null のエリアは塗りを足さない） */
 export function areaArt(area: string) {
   const A = AREA_ART[area] ?? AREA_ART.A1;
-  if (!A.deep2) A.deep2 = shiftL(A.deep, -6);
-  return A as Required<typeof A>;
+  if (!A.deep && A.deepL != null) A.deep = atL(A.body, A.deepL);
+  if (A.deep2 === undefined) A.deep2 = A.deep2L === null ? null : A.deep2L != null ? atL(A.body, A.deep2L) : shiftL(A.deep, -6);
+  return A as typeof A & { deep2: string | null };
 }
-/** 皴の役のエリア別読み替え（§4.2）: A1＝薄墨の皴、A2＝銀泥の石垣の継ぎ目、A3＝板目、A4＝苔の毛羽 */
-const AREA_SHUN: Record<string, 'sumi' | 'stone' | 'wood' | 'moss'> = { A1: 'sumi', A2: 'stone', A3: 'wood', A4: 'moss' };
-const SHUN_COLOR: Record<string, string> = { sumi: mix(P.usuzumi, P.sumi, 0.45), stone: P.gindei, wood: mix(P.hiwada, P.sumi, 0.35), moss: P.byakuroku };
+/** 皴の役のエリア別読み替え（§4.2）: A1＝薄墨の皴、A2＝銀泥の石垣の継ぎ目、A3＝板目、A4＝苔の毛羽、A5＝板壁の継ぎ目と漆喰、A6＝黒漆の木目 */
+const AREA_SHUN: Record<string, 'sumi' | 'stone' | 'wood' | 'moss' | 'plank' | 'lacquer'> = { A1: 'sumi', A2: 'stone', A3: 'wood', A4: 'moss', A5: 'plank', A6: 'lacquer' };
+const SHUN_COLOR: Record<string, string> = { sumi: mix(P.usuzumi, P.sumi, 0.45), stone: P.gindei, wood: mix(P.hiwada, P.sumi, 0.35), moss: P.byakuroku, plank: mix(P.sumi, P.nibi, 0.3), lacquer: mix(P.hiwada, P.taisha, 0.35) };
 
 export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
   const t0 = performance.now();
@@ -298,7 +299,7 @@ export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
     x.fill('evenodd');
   };
   fillLoops(L1, grainPattern(x, A.deep, 303, s, area));
-  fillLoops(L2, grainPattern(x, A.deep2, 505, s, area));
+  if (A.deep2) fillLoops(L2, grainPattern(x, A.deep2, 505, s, area)); // 暗い地の A2/A3 は 2 本目の層線だけ（地との差 25 を割らない）
 
   const tC = performance.now();
   // 3) 皴（打ち込み→抜きの短線。層線とほぼ平行 ±20°、2〜3 本の束）
@@ -360,28 +361,54 @@ export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
     const ok2 = (px: number, py: number) => okTile(px, py) && Dat(px, py) >= 3;
     let y0 = 2 + RS() * 4, row = 0;
     while (y0 < H) {
-      const ch = 7 + RS() * 3; let px = -RS() * 14 - (row % 2) * 6;
+      const ch = 5.5 + RS() * 6; let px = -RS() * 22;
       while (px < W) {
-        const L = 10 + RS() * 12, wob = (RS() - 0.5) * 1.2;
+        const L = 9 + RS() * 20, wob = (RS() - 0.5) * 1.6;
         const a0 = [px + 1, y0 + wob], a1 = [px + L - 1, y0 - wob * 0.5];
         x.globalAlpha = 0.5;
         if (ok2(a0[0], a0[1]) && ok2(a1[0], a1[1]) && ok2((a0[0] + a1[0]) / 2, a0[1])) brush(x, [a0, [(a0[0] + a1[0]) / 2, y0 + wob * 0.3 + (RS() - 0.5)], a1], (t) => 0.75 * Math.sin(Math.PI * (0.1 + t * 0.8)));
         const jx = px + L + (RS() - 0.5);
-        if (RS() < 0.8 && ok2(jx, y0 + 1) && ok2(jx, y0 + ch - 1)) brush(x, [[jx, y0 + 0.5], [jx + (RS() - 0.5) * 0.8, y0 + ch / 2], [jx + (RS() - 0.5), y0 + ch - 0.5]], (t) => 0.7 * Math.sin(Math.PI * (0.1 + t * 0.8)));
+        if (RS() < 0.7 && ok2(jx, y0 + 1) && ok2(jx, y0 + ch - 1)) brush(x, [[jx, y0 + 0.5], [jx + (RS() - 0.5) * 0.8, y0 + ch / 2], [jx + (RS() - 0.5), y0 + ch - 0.5]], (t) => 0.7 * Math.sin(Math.PI * (0.1 + t * 0.8)));
         px += L;
       }
       y0 += ch; row++;
     }
     x.globalAlpha = 1;
-  } else if (shunMode === 'wood') { // A3 板目: 横に流れる木目（檜皮寄りの暗色）＋ところどころ煤の薄墨 α0.2
+  } else if (shunMode === 'plank') { // A5 板壁: 縦の板の継ぎ目（墨寄りの鈍色、不揃いの幅）＋横の貫＋漆喰の剥げ（胴の L*+6 の斑）
+    const RP = rng(seed ^ 0x5a5);
+    const ok2 = (px: number, py: number) => okTile(px, py) && Dat(px, py) >= 3;
+    x.fillStyle = shiftL(A.body, 6); // 漆喰の剥げ（ごく淡い斑）
+    for (let i = 0, n = Math.round(W * H / 3000); i < n; i++) {
+      const px = RP() * W, py = RP() * H; if (!ok2(px, py) || Dat(px, py) < 6) continue;
+      x.globalAlpha = 0.22; const rr = 3 + RP() * 6; x.beginPath(); x.ellipse(px, py, rr * 1.3, rr * 0.8, RP() * 3, 0, Math.PI * 2); x.fill();
+    }
+    x.fillStyle = SHUN_COLOR.plank;
+    let px0 = -RP() * 10;
+    while (px0 < W) {
+      const pw = 9 + RP() * 9; px0 += pw;
+      let yy = -RP() * 20;
+      while (yy < H) { // 継ぎ目は 18〜50px ごとに切る（筆継ぎ）
+        const L = 18 + RP() * 32, a0 = [px0 + (RP() - 0.5) * 0.6, yy], a1 = [px0 + (RP() - 0.5) * 0.8, yy + L];
+        if (ok2(a0[0], a0[1]) && ok2(a1[0], a1[1]) && ok2(a0[0], yy + L / 2)) { x.globalAlpha = 0.42; brush(x, [a0, [px0 + (RP() - 0.5) * 0.5, yy + L / 2], a1], (t) => 0.75 * Math.sin(Math.PI * (0.08 + t * 0.84)) + 0.1); }
+        yy += L + 3 + RP() * 6;
+      }
+    }
+    for (let yy = 10 + RP() * 30; yy < H; yy += 40 + RP() * 30) { // 貫（横の帯の上下の線）
+      for (let px = 0; px < W; px += 4) {
+        if (!ok2(px, yy) || !ok2(px + 4, yy)) continue;
+        x.globalAlpha = 0.32; x.fillRect(px, yy, 4, 0.6); x.fillRect(px, yy + 4.5, 4, 0.6);
+      }
+    }
+    x.globalAlpha = 1;
+  } else if (shunMode === 'wood' || shunMode === 'lacquer') { // A3 板目: 横に流れる木目（檜皮寄りの暗色）＋煤の薄墨 α0.2 ／ A6 黒漆と檜皮: 胴より明るい檜皮の木目（煤なし）
     const RW = rng(seed ^ 0x3001);
     x.fillStyle = P.usuzumi;
-    for (let i = 0, n = Math.round(W * H / 2600); i < n; i++) {
+    for (let i = 0, n = shunMode === 'lacquer' ? 0 : Math.round(W * H / 2600); i < n; i++) {
       const px = RW() * W, py = RW() * H; if (!okTile(px, py) || Dat(px, py) < 5) continue;
       x.globalAlpha = 0.2; const rr = 4 + RW() * 7;
       x.beginPath(); x.ellipse(px, py, rr * 1.6, rr * 0.7, (RW() - 0.5) * 0.4, 0, Math.PI * 2); x.fill();
     }
-    x.fillStyle = SHUN_COLOR.wood;
+    x.fillStyle = SHUN_COLOR[shunMode];
     let yy = 1 + RW() * 3;
     while (yy < H) {
       let px = -RW() * 30;
@@ -392,7 +419,7 @@ export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
         if (pts.every((p) => okTile(p[0], p[1]) && Dat(p[0], p[1]) >= 3)) {
           x.globalAlpha = 0.38 + RW() * 0.12;
           brush(x, pts, (t) => (0.5 + RW() * 0.05) * Math.sin(Math.PI * (0.08 + t * 0.84)) + 0.15);
-          if (RW() < 0.12) { const kx = px + L * 0.5, ky = yy + 1.2; x.globalAlpha = 0.45; x.beginPath(); x.ellipse(kx, ky, 2.2, 1.1, 0, 0, Math.PI * 2); x.lineWidth = 0.5; x.strokeStyle = SHUN_COLOR.wood; x.stroke(); }
+          if (RW() < 0.12) { const kx = px + L * 0.5, ky = yy + 1.2; x.globalAlpha = 0.45; x.beginPath(); x.ellipse(kx, ky, 2.2, 1.1, 0, 0, Math.PI * 2); x.lineWidth = 0.5; x.strokeStyle = SHUN_COLOR[shunMode]; x.stroke(); }
         }
         px += L + 3 + RW() * 10;
       }

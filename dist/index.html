@@ -13241,17 +13241,23 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     aiBlock: "#3a5ae0"
   };
   var AREA_ART = {
-    A1: { bg: "#d6c296", body: "#8a5a36", deep: "#6b4a2e", top: "#3f8a6a", acc: "#d4ad4a" },
-    // 暗い地のエリア: 深部は胴の L*−8（A1 と同じ段差）。値は §2.2
-    A2: { bg: "#182448", body: "#4a68a8", deep: "#3b5690", top: "#8fb8d0", acc: "#a8adb3" },
-    A3: { bg: "#3a1a14", body: "#8e5c3e", deep: "#764a30", top: "#c19a4b", acc: "#e0703a" },
-    A4: { bg: "#1e2e1c", body: "#4f8a5a", deep: "#3f7449", top: "#a8cfa8", acc: "#a8c050" }
+    A1: { bg: "#d6c296", body: "#8a5a36", deep: "#6b4a2e", top: "#3f8a6a", acc: "#d4ad4a", deepL: 34, deep2L: 28 },
+    A2: { bg: "#182448", body: "#4a68a8", deep: "", top: "#8fb8d0", acc: "#a8adb3", deepL: 41.5, deep2L: null },
+    A3: { bg: "#3a1a14", body: "#8e5c3e", deep: "", top: "#c19a4b", acc: "#e0703a", deepL: 41.5, deep2L: null },
+    A4: { bg: "#1e2e1c", body: "#4f8a5a", deep: "", top: "#a8cfa8", acc: "#a8c050", deepL: 48.5, deep2L: 45 },
+    A5: { bg: "#1b1a22", body: "#6a6474", deep: "", top: "#a8adb3", acc: "#e04a3a", deepL: 40, deep2L: 37.5 },
+    A6: { bg: "#b89850", body: "#4a3020", deep: "", top: "#e8c766", acc: "#2f4fa0", deepL: 18, deep2L: 13 }
   };
+  var BG_L = { A1: 79, A2: 15, A3: 14, A4: 17, A5: 10, A6: 64 };
   var AREA_STYLE = {
     A1: { dark: false, line: "#5b544c", kasumi: "#f4efe2", front: "#f4efe2", lt: "#c19a4b", dk: "#6b3f2a", silk: false },
-    A2: { dark: true, line: "#a8adb3", kasumi: "#5a6a8e", front: "#7c88a6", lt: "#8fb8d0", dk: "#23365e", silk: false },
-    A3: { dark: true, line: "#d4ad4a", kasumi: "#5b4a44", front: "#6e5a50", lt: "#c19a4b", dk: "#3a1a14", silk: false },
-    A4: { dark: true, line: "#d4ad4a", kasumi: "#4e6a4c", front: "#6a8668", lt: "#a8c050", dk: "#1e2e1c", silk: true }
+    // 暗い地の霞は地 +11〜13 の明度（重ねても背景の帯 地+15 を越えない）
+    A2: { dark: true, line: "#a8adb3", kasumi: "#34446a", front: "#2c3a60", lt: "#2f4fa0", dk: "#23365e", silk: false },
+    A3: { dark: true, line: "#d4ad4a", kasumi: "#4e3a33", front: "#45302a", lt: "#c19a4b", dk: "#3a1a14", silk: false },
+    A4: { dark: true, line: "#d4ad4a", kasumi: "#3c5238", front: "#34492f", lt: "#a8c050", dk: "#1e2e1c", silk: true },
+    A5: { dark: true, line: "#a8adb3", kasumi: "#3a3844", front: "#302e3a", lt: "#a8adb3", dk: "#1b1a22", silk: false },
+    // A6 金地（明るい地・暗い地形）: 霞は金雲＝地の帯の上限 L*79 以下の金箔寄りの色
+    A6: { dark: false, line: "#6b3f2a", kasumi: "#d9bd6e", front: "#d4b868", lt: "#6b3f2a", dk: "#1e1a17", silk: false }
   };
   var styleOf = (area) => AREA_STYLE[area] ?? AREA_STYLE.A1;
   var ART_AREAS = /* @__PURE__ */ new Set(["A1", "A2", "A3", "A4"]);
@@ -13366,6 +13372,20 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     const L0 = toLab(base)[0];
     const [, a, b] = toLab(towards ? mix(base, towards, k) : base);
     return fromLab(Math.max(0, Math.min(100, L0 + dL)), a, b);
+  }
+  function atL(base, L) {
+    const [, a, b] = toLab(base);
+    return fromLab(Math.max(0, Math.min(100, L)), a, b);
+  }
+  var bandCache = /* @__PURE__ */ new Map();
+  function inBand(c, area, m = 13) {
+    const k = c + area + m;
+    const hit = bandCache.get(k);
+    if (hit) return hit;
+    const B = BG_L[area] ?? 79, [L, a, b] = toLab(c), L2 = Math.max(B - m, Math.min(B + m, L));
+    const out = L2 === L ? c : fromLab(L2, a, b);
+    bandCache.set(k, out);
+    return out;
   }
   function rgba(hex, a) {
     const n = parseInt(hex.slice(1), 16);
@@ -13528,7 +13548,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   }
   function grainPattern(ctx3, base, seed, s, area = "A1") {
     const st = styleOf(area);
-    const pat = ctx3.createPattern(grainTexture(base, seed, s, st.lt, st.dk, area === "A3" ? 12 : 10).c, "repeat");
+    const pat = ctx3.createPattern(grainTexture(base, seed, s, st.lt, st.dk, area === "A3" ? 12 : area === "A4" ? 11 : 10).c, "repeat");
     pat.setTransform(new DOMMatrix([1 / s, 0, 0, 1 / s, 0, 0]));
     return pat;
   }
@@ -13728,11 +13748,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   }
   function areaArt(area) {
     const A = AREA_ART[area] ?? AREA_ART.A1;
-    if (!A.deep2) A.deep2 = shiftL(A.deep, -6);
+    if (!A.deep && A.deepL != null) A.deep = atL(A.body, A.deepL);
+    if (A.deep2 === void 0) A.deep2 = A.deep2L === null ? null : A.deep2L != null ? atL(A.body, A.deep2L) : shiftL(A.deep, -6);
     return A;
   }
-  var AREA_SHUN = { A1: "sumi", A2: "stone", A3: "wood", A4: "moss" };
-  var SHUN_COLOR = { sumi: mix(P.usuzumi, P.sumi, 0.45), stone: P.gindei, wood: mix(P.hiwada, P.sumi, 0.35), moss: P.byakuroku };
+  var AREA_SHUN = { A1: "sumi", A2: "stone", A3: "wood", A4: "moss", A5: "plank", A6: "lacquer" };
+  var SHUN_COLOR = { sumi: mix(P.usuzumi, P.sumi, 0.45), stone: P.gindei, wood: mix(P.hiwada, P.sumi, 0.35), moss: P.byakuroku, plank: mix(P.sumi, P.nibi, 0.3), lacquer: mix(P.hiwada, P.taisha, 0.35) };
   function bakeRoom(r, s, key) {
     const t0 = performance.now();
     const area = r.def.area, A = areaArt(area);
@@ -13787,7 +13808,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       x.fill("evenodd");
     };
     fillLoops(L1, grainPattern(x, A.deep, 303, s, area));
-    fillLoops(L2, grainPattern(x, A.deep2, 505, s, area));
+    if (A.deep2) fillLoops(L2, grainPattern(x, A.deep2, 505, s, area));
     const tC = performance.now();
     const Dat = (px, py) => {
       const i = Math.round((px + PAD - CELL / 2) / CELL), j = Math.round((py + PAD - CELL / 2) / CELL);
@@ -13859,25 +13880,62 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       const ok2 = (px, py) => okTile(px, py) && Dat(px, py) >= 3;
       let y0 = 2 + RS() * 4, row = 0;
       while (y0 < H) {
-        const ch = 7 + RS() * 3;
-        let px = -RS() * 14 - row % 2 * 6;
+        const ch = 5.5 + RS() * 6;
+        let px = -RS() * 22;
         while (px < W) {
-          const L = 10 + RS() * 12, wob = (RS() - 0.5) * 1.2;
+          const L = 9 + RS() * 20, wob = (RS() - 0.5) * 1.6;
           const a0 = [px + 1, y0 + wob], a1 = [px + L - 1, y0 - wob * 0.5];
           x.globalAlpha = 0.5;
           if (ok2(a0[0], a0[1]) && ok2(a1[0], a1[1]) && ok2((a0[0] + a1[0]) / 2, a0[1])) brush(x, [a0, [(a0[0] + a1[0]) / 2, y0 + wob * 0.3 + (RS() - 0.5)], a1], (t) => 0.75 * Math.sin(Math.PI * (0.1 + t * 0.8)));
           const jx = px + L + (RS() - 0.5);
-          if (RS() < 0.8 && ok2(jx, y0 + 1) && ok2(jx, y0 + ch - 1)) brush(x, [[jx, y0 + 0.5], [jx + (RS() - 0.5) * 0.8, y0 + ch / 2], [jx + (RS() - 0.5), y0 + ch - 0.5]], (t) => 0.7 * Math.sin(Math.PI * (0.1 + t * 0.8)));
+          if (RS() < 0.7 && ok2(jx, y0 + 1) && ok2(jx, y0 + ch - 1)) brush(x, [[jx, y0 + 0.5], [jx + (RS() - 0.5) * 0.8, y0 + ch / 2], [jx + (RS() - 0.5), y0 + ch - 0.5]], (t) => 0.7 * Math.sin(Math.PI * (0.1 + t * 0.8)));
           px += L;
         }
         y0 += ch;
         row++;
       }
       x.globalAlpha = 1;
-    } else if (shunMode === "wood") {
+    } else if (shunMode === "plank") {
+      const RP = rng(seed ^ 1445);
+      const ok2 = (px, py) => okTile(px, py) && Dat(px, py) >= 3;
+      x.fillStyle = shiftL(A.body, 6);
+      for (let i = 0, n = Math.round(W * H / 3e3); i < n; i++) {
+        const px = RP() * W, py = RP() * H;
+        if (!ok2(px, py) || Dat(px, py) < 6) continue;
+        x.globalAlpha = 0.22;
+        const rr = 3 + RP() * 6;
+        x.beginPath();
+        x.ellipse(px, py, rr * 1.3, rr * 0.8, RP() * 3, 0, Math.PI * 2);
+        x.fill();
+      }
+      x.fillStyle = SHUN_COLOR.plank;
+      let px0 = -RP() * 10;
+      while (px0 < W) {
+        const pw = 9 + RP() * 9;
+        px0 += pw;
+        let yy = -RP() * 20;
+        while (yy < H) {
+          const L = 18 + RP() * 32, a0 = [px0 + (RP() - 0.5) * 0.6, yy], a1 = [px0 + (RP() - 0.5) * 0.8, yy + L];
+          if (ok2(a0[0], a0[1]) && ok2(a1[0], a1[1]) && ok2(a0[0], yy + L / 2)) {
+            x.globalAlpha = 0.42;
+            brush(x, [a0, [px0 + (RP() - 0.5) * 0.5, yy + L / 2], a1], (t) => 0.75 * Math.sin(Math.PI * (0.08 + t * 0.84)) + 0.1);
+          }
+          yy += L + 3 + RP() * 6;
+        }
+      }
+      for (let yy = 10 + RP() * 30; yy < H; yy += 40 + RP() * 30) {
+        for (let px = 0; px < W; px += 4) {
+          if (!ok2(px, yy) || !ok2(px + 4, yy)) continue;
+          x.globalAlpha = 0.32;
+          x.fillRect(px, yy, 4, 0.6);
+          x.fillRect(px, yy + 4.5, 4, 0.6);
+        }
+      }
+      x.globalAlpha = 1;
+    } else if (shunMode === "wood" || shunMode === "lacquer") {
       const RW = rng(seed ^ 12289);
       x.fillStyle = P.usuzumi;
-      for (let i = 0, n = Math.round(W * H / 2600); i < n; i++) {
+      for (let i = 0, n = shunMode === "lacquer" ? 0 : Math.round(W * H / 2600); i < n; i++) {
         const px = RW() * W, py = RW() * H;
         if (!okTile(px, py) || Dat(px, py) < 5) continue;
         x.globalAlpha = 0.2;
@@ -13886,7 +13944,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         x.ellipse(px, py, rr * 1.6, rr * 0.7, (RW() - 0.5) * 0.4, 0, Math.PI * 2);
         x.fill();
       }
-      x.fillStyle = SHUN_COLOR.wood;
+      x.fillStyle = SHUN_COLOR[shunMode];
       let yy = 1 + RW() * 3;
       while (yy < H) {
         let px = -RW() * 30;
@@ -13906,7 +13964,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
               x.beginPath();
               x.ellipse(kx, ky, 2.2, 1.1, 0, 0, Math.PI * 2);
               x.lineWidth = 0.5;
-              x.strokeStyle = SHUN_COLOR.wood;
+              x.strokeStyle = SHUN_COLOR[shunMode];
               x.stroke();
             }
           }
@@ -14328,6 +14386,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   }
 
   // src/art/bg.ts
+  var CUR = "A1";
+  var M = (a, b, k) => inBand(mix(a, b, k), CUR);
+  var K = (c) => inBand(c, CUR, 12);
   var INTERIORS = {
     A1_01: { x: 9, y: 8, w: 9, h: 7, kind: "house" },
     A1_09: { x: 11, y: 8, w: 8, h: 7, kind: "wheel" },
@@ -14363,7 +14424,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     shape(0);
     x.fill();
     x.globalAlpha = 1;
-    if (gold) sunago(x, R, cx - len / 2 + hgt * 0.3, cy - hgt / 2 + 2, len - hgt * 0.6, hgt - 4, 40, 0.85);
+    if (gold) sunago(x, R, cx - len / 2 + hgt * 0.3, cy - hgt / 2 + 2, len - hgt * 0.6, hgt - 4, styleOf(CUR).dark ? 120 : 40, styleOf(CUR).dark ? 0.7 : 0.85);
   }
   function akikusa(x, R, bx, by, sc, col2, flower) {
     x.fillStyle = col2;
@@ -14420,6 +14481,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   function bakeBg(r, s, key) {
     const t0 = performance.now();
     const id = r.def.id, A = AREA_ART.A1, bg = A.bg;
+    CUR = r.def.area;
     const seed = hashStr(id + "bg");
     const layers = [];
     const under = UNDERGROUND.has(id);
@@ -14428,9 +14490,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       const L = area === "A2" ? bgA2(r, s, seed) : area === "A3" ? bgA3(r, s, seed) : bgA4(r, s, seed);
       layers.push(...L);
     }
-    const mtn = mix(bg, P.byakuroku, 0.55), mtn2 = mix(bg, P.byakuroku, 0.35);
+    const mtn = M(bg, P.byakuroku, 0.55), mtn2 = M(bg, P.byakuroku, 0.35);
     const line = rgba(P.usuzumi, 0.4);
-    const roof = mix(bg, P.hiwada, 0.3), wall = mix(bg, P.gofun, 0.45), grass = mix(bg, P.rokusho, 0.35);
+    const roof = M(bg, P.hiwada, 0.3), wall = M(bg, K(P.gofun), 0.45), grass = M(bg, P.rokusho, 0.35);
     if (area !== "A1") {
     } else if (!under) {
       {
@@ -14470,7 +14532,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
             x.stroke();
           }
         }
-        for (let i = 0; i < 3 + Math.floor(sz.w / 220); i++) minka(x, R, 20 + R() * (sz.w - 60), horizon + 4 + R() * 8, 14 + R() * 8, mix(bg, P.hiwada, 0.18), mix(bg, P.gofun, 0.3), rgba(P.usuzumi, 0.3), 0.5);
+        for (let i = 0; i < 3 + Math.floor(sz.w / 220); i++) minka(x, R, 20 + R() * (sz.w - 60), horizon + 4 + R() * 8, 14 + R() * 8, M(bg, P.hiwada, 0.18), M(bg, P.gofun, 0.3), rgba(P.usuzumi, 0.3), 0.5);
         layers.push({ b, f });
       }
       {
@@ -14479,14 +14541,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         let px = -60;
         while (px < sz.w + 60) {
           const len = 160 + R() * 220;
-          kasumi(x, R, px + len / 2, y0 + (R() - 0.3) * 16, len, 16 + R() * 18, P.gofun, 0.55);
+          kasumi(x, R, px + len / 2, y0 + (R() - 0.3) * 16, len, 16 + R() * 18, K(P.gofun), 0.55);
           px += len * (0.6 + R() * 0.5);
         }
         px = -80 + R() * 60;
         while (px < sz.w + 60) {
           const len = 150 + R() * 200, yy = sz.h * (0.14 + R() * 0.16);
-          kasumi(x, R, px + len / 2, yy, len, 12 + R() * 10, P.gofun, 0.5);
-          if (R() < 0.6) kasumi(x, R, px + len * 0.75, yy + 11, len * 0.55, 9 + R() * 5, P.gofun, 0.45);
+          kasumi(x, R, px + len / 2, yy, len, 12 + R() * 10, K(P.gofun), 0.5);
+          if (R() < 0.6) kasumi(x, R, px + len * 0.75, yy + 11, len * 0.55, 9 + R() * 5, K(P.gofun), 0.45);
           px += len + 80 + R() * 160;
         }
         layers.push({ b, f });
@@ -14536,17 +14598,17 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
             x.moveTo(px, gy - 19);
             x.quadraticCurveTo(px + w / 2, gy - 16, px + w, gy - 19);
             x.stroke();
-            const cols = [mix(bg, P.shu, 0.3), mix(bg, P.gunjo, 0.25), mix(bg, P.moegi, 0.35), mix(bg, P.gofun, 0.5), mix(bg, P.kindei, 0.3)];
+            const cols = [M(bg, P.shu, 0.3), M(bg, P.gunjo, 0.25), M(bg, P.moegi, 0.35), M(bg, K(P.gofun), 0.5), M(bg, P.kindei, 0.3)];
             for (let i = 4; i < w - 6; i += 7) {
               const ch = 6 + R() * 6;
               x.fillStyle = cols[Math.floor(R() * cols.length)];
               x.fillRect(px + i, gy - 18 + Math.sin(i) * 0.6, 5, ch);
               x.strokeRect(px + i, gy - 18 + Math.sin(i) * 0.6, 5, ch);
             }
-          } else akikusa(x, R, px, gy + 2, 1, grass, mix(bg, P.beni, 0.3));
+          } else akikusa(x, R, px, gy + 2, 1, grass, M(bg, P.beni, 0.3));
           px += 30 + R() * 70;
         }
-        for (let i = 0; i < sz.w / 40; i++) akikusa(x, R, R() * sz.w, gy + 4 + R() * 6, 0.8, grass, mix(bg, P.beni, 0.3));
+        for (let i = 0; i < sz.w / 40; i++) akikusa(x, R, R() * sz.w, gy + 4 + R() * 6, 0.8, grass, M(bg, P.beni, 0.3));
         x.globalAlpha = 1;
         layers.push({ b, f });
       }
@@ -14555,8 +14617,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         let px = -40;
         while (px < sz.w + 40) {
           const len = 140 + R() * 200, cy = sz.h * 0.8 + (R() - 0.5) * 14;
-          kasumi(x, R, px + len / 2, cy, len, 14 + R() * 16, P.gofun, 0.65);
-          if (R() < 0.5) kasumi(x, R, px + len * 0.7, cy - 12, len * 0.5, 10 + R() * 6, P.gofun, 0.6);
+          kasumi(x, R, px + len / 2, cy, len, 14 + R() * 16, K(P.gofun), 0.65);
+          if (R() < 0.5) kasumi(x, R, px + len * 0.7, cy - 12, len * 0.5, 10 + R() * 6, K(P.gofun), 0.6);
           px += len * (0.7 + R() * 0.5);
         }
         layers.push({ b, f });
@@ -14575,7 +14637,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       let px = -40;
       while (px < sz.w) {
         const len = 120 + R() * 160;
-        kasumi(x, R, px + len / 2, R() * sz.h, len, 14 + R() * 10, mix(bg, "#ffffff", 0.4), 0.4, false);
+        kasumi(x, R, px + len / 2, R() * sz.h, len, 14 + R() * 10, M(bg, "#ffffff", 0.4), 0.4, false);
         px += len;
       }
       layers.push({ b, f });
@@ -14583,7 +14645,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     let front = null;
     {
       const f = 1.15, sz = layerSize(r, f), b = bake(sz.w, 48, s), x = b.x, R = rng(seed ^ 6);
-      const fc = styleOf(area).front;
+      const fc = K(styleOf(area).front);
       for (const yy of [6, 42]) {
         let px = -30;
         while (px < sz.w + 30) {
@@ -14605,7 +14667,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   function bakeYatai(I2, s, seed) {
     const W = I2.w * TILE, H = I2.h * TILE, b = bake(W, H, s), x = b.x, R = rng(seed ^ 77);
     const bg = AREA_ART.A1.bg;
-    const floor = mix(bg, P.hiwada, 0.22), floorL = mix(bg, P.gofun, 0.2), wallC = mix(bg, P.gofun, 0.4), tatami = mix(bg, P.byakuroku, 0.3), heri = mix(bg, P.gunjo, 0.3);
+    const floor = M(bg, P.hiwada, 0.22), floorL = M(bg, P.gofun, 0.2), wallC = M(bg, P.gofun, 0.4), tatami = M(bg, P.byakuroku, 0.3), heri = M(bg, P.gunjo, 0.3);
     const ln = rgba(P.usuzumi, 0.55);
     const DX = 0.8, DY = -0.5, depth = 34;
     const fy = H - 2;
@@ -14677,7 +14739,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       x.closePath();
       x.fill();
       x.stroke();
-      x.fillStyle = mix(col2, "#ffffff", 0.2);
+      x.fillStyle = M(col2, "#ffffff", 0.2);
       x.beginPath();
       x.moveTo(X0, Y0 - hgt);
       x.lineTo(X0 + w, Y0 - hgt);
@@ -14686,7 +14748,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       x.closePath();
       x.fill();
       x.stroke();
-      x.fillStyle = mix(col2, "#000000", 0.08);
+      x.fillStyle = M(col2, "#000000", 0.08);
       x.beginPath();
       x.moveTo(X0 + w, Y0);
       x.lineTo(X0 + w + ox, Y0 + oy);
@@ -14730,7 +14792,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       x.moveTo(X0 - 1, Y0 - hgt);
       x.lineTo(X0 + w + 1, Y0 - hgt);
       x.stroke();
-      const cols = [mix(bg, P.moegi, 0.45), mix(bg, P.gofun, 0.5), mix(bg, P.moegi, 0.35)];
+      const cols = [M(bg, P.moegi, 0.45), M(bg, K(P.gofun), 0.5), M(bg, P.moegi, 0.35)];
       for (let k = 0; k < 4; k++) {
         const cx0 = X0 + 1 + k * (w - 2) / 4, cw = (w - 2) / 4 - 0.6;
         x.fillStyle = cols[k % 3];
@@ -14744,7 +14806,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         x.strokeStyle = rgba(P.usuzumi, 0.4);
         x.lineWidth = 0.4;
         x.stroke();
-        x.strokeStyle = mix(bg, P.shu, 0.4);
+        x.strokeStyle = M(bg, P.shu, 0.4);
         x.beginPath();
         x.moveTo(cx0 + cw / 2, Y0 - hgt + 2);
         x.lineTo(cx0 + cw / 2, Y0 - 5);
@@ -14755,7 +14817,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       tatamiAt(8, 6, 46, 18);
       tatamiAt(62, 6, 46, 18);
       kicho(18, 26, 26, 30);
-      plinth(98, 16, 14, 10, 8, mix(bg, P.hiwada, 0.3));
+      plinth(98, 16, 14, 10, 8, M(bg, P.hiwada, 0.3));
       const lx = 70 + 24 * DX, ly = fy + 24 * DY;
       x.strokeStyle = ln;
       x.lineWidth = 0.6;
@@ -14765,7 +14827,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       x.moveTo(lx - 3, ly - 26);
       x.lineTo(lx + 3, ly - 26);
       x.stroke();
-      x.fillStyle = mix(bg, P.ni, 0.35);
+      x.fillStyle = M(bg, P.ni, 0.35);
       x.beginPath();
       x.ellipse(lx, ly - 28, 1.5, 2.2, 0, 0, Math.PI * 2);
       x.fill();
@@ -14789,20 +14851,20 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       x.lineTo(cx, cy);
       x.lineTo(cx + 10, cy + 22);
       x.stroke();
-      plinth(20, 22, 18, 8, 6, mix(bg, P.hiwada, 0.25));
+      plinth(20, 22, 18, 8, 6, M(bg, P.hiwada, 0.25));
       x.beginPath();
       x.moveTo(depth * DX + 2, 14);
       x.lineTo(W - 4, 14);
       x.stroke();
       for (let px = depth * DX + 8; px < W - 10; px += 9) {
-        x.fillStyle = [mix(bg, P.shu, 0.3), mix(bg, P.gunjo, 0.3), mix(bg, P.gofun, 0.5)][Math.floor(R() * 3)];
+        x.fillStyle = [M(bg, P.shu, 0.3), M(bg, P.gunjo, 0.3), M(bg, K(P.gofun), 0.5)][Math.floor(R() * 3)];
         x.beginPath();
         x.ellipse(px, 22, 2.5, 7, 0, 0, Math.PI * 2);
         x.fill();
         x.stroke();
       }
     } else {
-      for (let k = 0; k < 3; k++) plinth(10 + k * 34, 18, 24, 12, 10 + k * 2, mix(bg, P.hiwada, 0.28));
+      for (let k = 0; k < 3; k++) plinth(10 + k * 34, 18, 24, 12, 10 + k * 2, M(bg, P.hiwada, 0.28));
       x.strokeStyle = ln;
       x.lineWidth = 0.6;
       const sx = depth * DX + 6;
@@ -14814,7 +14876,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       }
       for (let yy = 12; yy < by - 6; yy += 12) for (let px = sx + 2; px < W - 12; px += 7) {
         if (R() < 0.3) continue;
-        x.fillStyle = [mix(bg, P.shu, 0.28), mix(bg, P.gunjo, 0.28), mix(bg, P.moegi, 0.35), mix(bg, P.kindei, 0.35)][Math.floor(R() * 4)];
+        x.fillStyle = [M(bg, P.shu, 0.28), M(bg, P.gunjo, 0.28), M(bg, P.moegi, 0.35), M(bg, P.kindei, 0.35)][Math.floor(R() * 4)];
         x.fillRect(px, yy - 5, 5, 5);
         x.strokeRect(px, yy - 5, 5, 5);
       }
@@ -14917,7 +14979,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     {
       const f = 0.2, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 1);
       const mx = sz.w * (0.2 + R() * 0.6), my = sz.h * 0.2;
-      x.fillStyle = mix(bg, P.gofun, 0.12);
+      x.fillStyle = M(bg, P.gofun, 0.12);
       x.beginPath();
       x.arc(mx, my, 16, 0, Math.PI * 2);
       x.fill();
@@ -14925,8 +14987,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       x.lineWidth = 0.6;
       x.stroke();
       const hz = sz.h * 0.6;
-      ridge(x, R, sz.w, sz.h, hz - 10, 26, 90, mix(bg, P.ai, 0.5), 0.9, lineF);
-      ridge(x, R, sz.w, sz.h, hz + 6, 14, 70, mix(bg, P.gunjo, 0.22), 0.9, line);
+      ridge(x, R, sz.w, sz.h, hz - 10, 26, 90, M(bg, P.ai, 0.5), 0.9, lineF);
+      ridge(x, R, sz.w, sz.h, hz + 6, 14, 70, M(bg, P.gunjo, 0.22), 0.9, line);
       for (let i = 0; i < 2 + Math.floor(sz.w / 300); i++) {
         const gx = 30 + R() * (sz.w - 80), gy = hz + 4, gw = 24 + R() * 12;
         x.strokeStyle = line;
@@ -14948,16 +15010,16 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     {
       const f = 0.3, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 2);
-      kasumiRow(x, R, sz.w, sz.h * 0.64, st.kasumi, 0.5, 12, 12, 0.5);
-      kasumiRow(x, R, sz.w, sz.h * 0.3, st.kasumi, 0.32, 9, 8, 0.3);
+      kasumiRow(x, R, sz.w, sz.h * 0.64, K(st.kasumi), 0.5, 12, 12, 0.5);
+      kasumiRow(x, R, sz.w, sz.h * 0.3, K(st.kasumi), 0.32, 9, 8, 0.3);
       out.push({ b, f });
     }
     {
       const f = 0.5, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 3);
       const wy = sz.h * 0.76;
-      x.fillStyle = mix(bg, P.gunjo, 0.3);
+      x.fillStyle = M(bg, P.gunjo, 0.3);
       x.fillRect(0, wy, sz.w, sz.h - wy);
-      ryusui(x, R, sz.w, wy + 3, sz.h - wy, rgba(mix(bg, P.gunjo, 0.85), 0.9));
+      ryusui(x, R, sz.w, wy + 3, sz.h - wy, rgba(M(bg, P.gunjo, 0.85), 0.9));
       x.strokeStyle = line;
       x.lineWidth = 0.6;
       x.beginPath();
@@ -14970,7 +15032,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         if (k < 0.45) ashi(x, R, px, wy + 2, 1, line);
         else if (k < 0.7) {
           const bw = 30 + R() * 14, by = wy + 6;
-          x.fillStyle = mix(bg, P.hiwada, 0.3);
+          x.fillStyle = M(bg, P.hiwada, 0.3);
           x.beginPath();
           x.moveTo(px, by - 4);
           x.quadraticCurveTo(px + bw / 2, by + 3, px + bw, by - 5);
@@ -15019,7 +15081,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     {
       const f = 0.6, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 4);
-      kasumiRow(x, R, sz.w, sz.h * 0.84, st.kasumi, 0.55, 12, 14, 0.5);
+      kasumiRow(x, R, sz.w, sz.h * 0.84, K(st.kasumi), 0.55, 12, 14, 0.5);
       out.push({ b, f });
     }
     return out;
@@ -15030,7 +15092,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     {
       const f = 0.2, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 1);
       const hz = sz.h * 0.62;
-      ridge(x, R, sz.w, sz.h, hz, 10, 60, mix(bg, P.sumi, 0.35), 0.9, null);
+      ridge(x, R, sz.w, sz.h, hz, 10, 60, M(bg, P.sumi, 0.35), 0.9, null);
       for (let i = 0; i < 2 + Math.floor(sz.w / 220); i++) {
         const gx = 10 + R() * (sz.w - 60), gw = 40 + R() * 40, gh = 30 + R() * 20;
         x.strokeStyle = lineF;
@@ -15044,7 +15106,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         x.lineTo(gx + gw * 0.5, hz - gh - 12);
         x.lineTo(gx + gw * (0.7 + R() * 0.2), hz - gh - 4);
         x.stroke();
-        x.fillStyle = mix(bg, P.usuzumi, 0.35);
+        x.fillStyle = M(bg, P.usuzumi, 0.35);
         x.globalAlpha = 0.5;
         x.beginPath();
         x.moveTo(gx + gw / 2 - 4, hz - gh);
@@ -15059,14 +15121,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     {
       const f = 0.3, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 2);
-      kasumiRow(x, R, sz.w, sz.h * 0.62, st.kasumi, 0.5, 12, 14, 0.5);
-      kasumiRow(x, R, sz.w, sz.h * 0.24, st.kasumi, 0.35, 9, 8, 0.3);
+      kasumiRow(x, R, sz.w, sz.h * 0.62, K(st.kasumi), 0.5, 12, 14, 0.5);
+      kasumiRow(x, R, sz.w, sz.h * 0.24, K(st.kasumi), 0.35, 9, 8, 0.3);
       out.push({ b, f });
     }
     {
       const f = 0.5, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 3);
       const fy = sz.h * 0.8, DX = 0.8, DY = -0.5, depth = 30;
-      x.fillStyle = mix(bg, P.hiwada, 0.25);
+      x.fillStyle = M(bg, P.hiwada, 0.25);
       x.beginPath();
       x.moveTo(0, fy);
       x.lineTo(sz.w, fy);
@@ -15123,7 +15185,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
           x.lineTo(X0 + k, Y0 - hgt * 0.45);
         }
         x.stroke();
-        x.fillStyle = mix(bg, mix(P.suou, P.shu, 0.35), 0.55);
+        x.fillStyle = M(bg, mix(P.suou, P.shu, 0.35), 0.55);
         x.fillRect(X0 + 2, Y0 - hgt * 0.45, w - 4, hgt * 0.18);
       };
       const itowaku = (px2, d, rr) => {
@@ -15141,7 +15203,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
           x.lineTo(X0 + Math.cos(a) * rr, Y0 + Math.sin(a) * rr);
         }
         x.stroke();
-        x.fillStyle = mix(bg, P.odo, 0.4);
+        x.fillStyle = M(bg, P.odo, 0.4);
         x.beginPath();
         x.ellipse(X0, Y0, rr * 0.55, rr * 0.4, 0.4, 0, Math.PI * 2);
         x.fill();
@@ -15154,7 +15216,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         else if (k < 0.7) itowaku(px, 8 + R() * 12, 7 + R() * 3);
         else {
           const X0 = px + 14 * DX, Y0 = fy + 14 * DY;
-          x.fillStyle = mix(bg, P.taisha, 0.35);
+          x.fillStyle = M(bg, P.taisha, 0.35);
           x.beginPath();
           x.moveTo(X0 - 10, Y0);
           x.quadraticCurveTo(X0, Y0 - 24, X0 + 10, Y0);
@@ -15163,7 +15225,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
           x.strokeStyle = line;
           x.lineWidth = 0.6;
           x.stroke();
-          x.fillStyle = mix(bg, P.ni, 0.65);
+          x.fillStyle = M(bg, P.ni, 0.65);
           x.beginPath();
           x.ellipse(X0, Y0 - 3, 3.2, 2.4, 0, 0, Math.PI * 2);
           x.fill();
@@ -15172,7 +15234,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       }
       for (let i = 0; i < sz.w / 120; i++) {
         const cx = R() * sz.w, len = 30 + R() * 30, cw = 8 + R() * 4, top = sz.h * 0.12 + R() * 20;
-        x.fillStyle = mix(bg, mix(P.suou, P.shu, 0.35), 0.5);
+        x.fillStyle = M(bg, mix(P.suou, P.shu, 0.35), 0.5);
         x.beginPath();
         x.moveTo(cx, top);
         x.lineTo(cx + cw, top);
@@ -15194,7 +15256,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     {
       const f = 0.6, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 4);
-      kasumiRow(x, R, sz.w, sz.h * 0.86, st.kasumi, 0.55, 12, 16, 0.5);
+      kasumiRow(x, R, sz.w, sz.h * 0.86, K(st.kasumi), 0.55, 12, 16, 0.5);
       out.push({ b, f });
     }
     return out;
@@ -15233,14 +15295,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       }
     };
     const fuji = (x, R, fx, fy, len) => {
-      x.fillStyle = mix(bg, P.murasaki, 0.75);
+      x.fillStyle = M(bg, P.murasaki, 0.75);
       for (let k = 0; k < len; k += 1.6) {
         const w = (1 - k / len) * 2.6 + 0.6;
         x.beginPath();
         x.ellipse(fx + Math.sin(k * 0.6) * 0.8, fy + k, w, 1.1, 0, 0, Math.PI * 2);
         x.fill();
       }
-      x.fillStyle = mix(bg, P.gofun, 0.3);
+      x.fillStyle = M(bg, P.gofun, 0.3);
       for (let k = 0; k < len; k += 3) {
         x.fillRect(fx - 0.5 + Math.sin(k) * 1.2, fy + k, 0.8, 0.8);
       }
@@ -15248,21 +15310,21 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     };
     {
       const f = 0.2, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 1);
-      for (let px = R() * 30; px < sz.w; px += 26 + R() * 30) trunk(x, R, px, sz.h * 0.75, -10, 6 + R() * 5, mix(bg, P.rokusho, 0.2), lineF, mix(bg, P.rokusho, 0.32));
-      ridge(x, R, sz.w, sz.h, sz.h * 0.72, 12, 50, mix(bg, P.rokusho, 0.25), 0.9, lineF);
+      for (let px = R() * 30; px < sz.w; px += 26 + R() * 30) trunk(x, R, px, sz.h * 0.75, -10, 6 + R() * 5, M(bg, P.rokusho, 0.2), lineF, M(bg, P.rokusho, 0.32));
+      ridge(x, R, sz.w, sz.h, sz.h * 0.72, 12, 50, M(bg, P.rokusho, 0.25), 0.9, lineF);
       out.push({ b, f });
     }
     {
       const f = 0.3, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 2);
-      kasumiRow(x, R, sz.w, sz.h * 0.68, st.kasumi, 0.45, 12, 12, 0.6);
-      kasumiRow(x, R, sz.w, sz.h * 0.42, st.kasumi, 0.35, 10, 10, 0.5);
-      kasumiRow(x, R, sz.w, sz.h * 0.18, st.kasumi, 0.28, 8, 8, 0.3);
+      kasumiRow(x, R, sz.w, sz.h * 0.68, K(st.kasumi), 0.45, 12, 12, 0.6);
+      kasumiRow(x, R, sz.w, sz.h * 0.42, K(st.kasumi), 0.35, 10, 10, 0.5);
+      kasumiRow(x, R, sz.w, sz.h * 0.18, K(st.kasumi), 0.28, 8, 8, 0.3);
       out.push({ b, f });
     }
     {
       const f = 0.5, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 3);
       const gy = sz.h * 0.8;
-      x.fillStyle = mix(bg, P.ai, 0.35);
+      x.fillStyle = M(bg, P.ai, 0.35);
       x.fillRect(0, gy + 4, sz.w, sz.h - gy - 4);
       x.strokeStyle = lineF;
       x.lineWidth = 0.5;
@@ -15276,19 +15338,19 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       let px = 20 + R() * 40;
       while (px < sz.w) {
         const w = 16 + R() * 12;
-        trunk(x, R, px, gy + 6, -20, w, mix(bg, P.hiwada, 0.3), line, mix(bg, P.rokusho, 0.55));
+        trunk(x, R, px, gy + 6, -20, w, M(bg, P.hiwada, 0.3), line, M(bg, P.rokusho, 0.55));
         const by = sz.h * (0.15 + R() * 0.15);
-        x.fillStyle = mix(bg, P.hiwada, 0.3);
+        x.fillStyle = M(bg, P.hiwada, 0.3);
         brush(x, [[px, by + 10], [px + 20, by], [px + 46 + R() * 20, by + 4]], (t) => 4 * (1 - t) + 0.8);
         for (let k = 0; k < 4; k++) fuji(x, R, px + 14 + k * 9 + R() * 4, by + 4 + R() * 3, 12 + R() * 14);
-        for (let k = 0; k < 3; k++) akikusa(x, R, px + 20 + R() * 60, gy + 4, 0.9, mix(bg, P.rokusho, 0.5), mix(bg, P.murasaki, 0.7));
+        for (let k = 0; k < 3; k++) akikusa(x, R, px + 20 + R() * 60, gy + 4, 0.9, M(bg, P.rokusho, 0.5), M(bg, P.murasaki, 0.7));
         px += 110 + R() * 90;
       }
       out.push({ b, f });
     }
     {
       const f = 0.6, sz = layerSize(r, f), b = bake(sz.w, sz.h, s), x = b.x, R = rng(seed ^ 4);
-      kasumiRow(x, R, sz.w, sz.h * 0.85, st.kasumi, 0.5, 12, 14, 0.5);
+      kasumiRow(x, R, sz.w, sz.h * 0.85, K(st.kasumi), 0.5, 12, 14, 0.5);
       out.push({ b, f });
     }
     return out;
@@ -17168,11 +17230,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     return best;
   }
   var SOFTK = 0;
-  var soft = (c, k = 0.35) => mix(c, BG, Math.min(0.85, k + SOFTK));
+  var decoArea = "";
+  var soft = (c, k = 0.35) => inBand(mix(c, BG, Math.min(0.85, k + SOFTK)), decoArea || "A1");
+  var band = (c) => inBand(c, decoArea || "A1");
   var WOOD2 = soft(P.hiwada, 0.25);
   var WOOD_L = soft(P.taisha, 0.3);
   var LN = 0.75;
-  var decoArea = "";
   function setDecoArea(area) {
     if (area === decoArea) return;
     decoArea = area;
@@ -17186,7 +17249,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   }
   var akane = (c) => c === P.shu ? mix(P.suou, P.shu, 0.35) : c;
   function inkStroke(ctx3, w = LN) {
-    ctx3.strokeStyle = LINE;
+    ctx3.strokeStyle = DARK ? rgba(LINE, 0.6) : LINE;
     ctx3.lineWidth = w;
     ctx3.stroke();
   }
@@ -17244,7 +17307,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         ctx3.moveTo(x + 7, y);
         ctx3.lineTo(x + 7.4, y + h);
         ctx3.stroke();
-        ctx3.fillStyle = P.kindei;
+        ctx3.fillStyle = band(P.kindei);
         for (let k = 10; k < h - 4; k += 40) {
           ctx3.fillRect(x + 4.5, y + k, 7, 1.5);
         }
@@ -17319,7 +17382,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         ctx3.moveTo(x + 8, y);
         ctx3.lineTo(x + 8, ly);
         ctx3.stroke();
-        ctx3.fillStyle = rgba(P.ni, 0.1 + Math.sin(time2 * 3 + x) * 0.03);
+        ctx3.fillStyle = rgba(band(P.ni), 0.1 + Math.sin(time2 * 3 + x) * 0.03);
         ctx3.beginPath();
         ctx3.arc(x + 8, ly + 8, 15, 0, Math.PI * 2);
         ctx3.fill();
@@ -17333,11 +17396,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         inkStroke(ctx3);
         ctx3.beginPath();
         ctx3.rect(x + 4, ly + 3, 8, 10);
-        ctx3.fillStyle = mix(P.kinpaku, P.gofun, 0.4);
+        ctx3.fillStyle = band(mix(P.kinpaku, P.gofun, 0.4));
         ctx3.fill();
-        inkStroke(ctx3);
-        ctx3.strokeStyle = rgba(LINE, 0.6);
-        ctx3.lineWidth = 0.5;
+        inkStroke(ctx3, DARK ? 0.5 : LN);
+        ctx3.strokeStyle = rgba(LINE, DARK ? 0.3 : 0.6);
+        ctx3.lineWidth = DARK ? 0.4 : 0.5;
         ctx3.beginPath();
         for (let k = 6.5; k < 12; k += 2.5) {
           ctx3.moveTo(x + k, ly + 3);
@@ -17381,15 +17444,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         ctx3.beginPath();
         ctx3.moveTo(x + w * 0.2, y - 0.5);
         ctx3.lineTo(x + w * 0.8, y - 0.5);
-        ctx3.strokeStyle = LINE;
-        ctx3.lineWidth = 2;
+        ctx3.strokeStyle = DARK ? rgba(LINE, 0.6) : LINE;
+        ctx3.lineWidth = DARK ? 0.9 : 2;
         ctx3.stroke();
         break;
       }
       case "window": {
         ctx3.beginPath();
         ctx3.rect(x, y, w, h);
-        ctx3.fillStyle = rgba(P.gofun, interior ? 0.35 : 0.55);
+        ctx3.fillStyle = rgba(band(P.gofun), interior ? 0.35 : 0.55);
         ctx3.fill();
         inkStroke(ctx3, 0.7);
         ctx3.strokeStyle = rgba(LINE, 0.7);
@@ -17486,7 +17549,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
           ctx3.beginPath();
           ctx3.arc(x + k + sw, y + 12, 2.2, 0, Math.PI * 2);
           ctx3.rect(x + k + sw - 0.7, y + 14, 1.4, 5);
-          ctx3.fillStyle = mix(P.kindei, BG, 0.2);
+          ctx3.fillStyle = band(mix(P.kindei, BG, 0.2));
           ctx3.fill();
           inkStroke(ctx3, 0.5);
         }
@@ -17546,7 +17609,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         ctx3.moveTo(x + w / 2, y + 3.5);
         ctx3.lineTo(x + w / 2, y + h - 0.5);
         ctx3.stroke();
-        ctx3.fillStyle = P.kindei;
+        ctx3.fillStyle = band(P.kindei);
         ctx3.fillRect(x + w / 2 - 1.5, y + h * 0.45, 3, 2.5);
         ctx3.strokeStyle = LINE;
         ctx3.lineWidth = 0.4;
@@ -17723,7 +17786,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         ctx3.fill();
         const fl = 0.75 + Math.sin(time2 * 6) * 0.15;
         ctx3.globalAlpha = fl;
-        ctx3.fillStyle = P.ni;
+        ctx3.fillStyle = band(P.ni);
         ctx3.beginPath();
         ctx3.ellipse(mx, my - 2.5, mw * 0.32, 2.6 + Math.sin(time2 * 9) * 0.5, 0, 0, Math.PI * 2);
         ctx3.fill();
@@ -17734,35 +17797,32 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         break;
       }
       case "gear": {
-        const cx = x + w / 2, cy = y + w / 2, rr = w / 2, ang = time2 * (d.s ?? 0.6), nT = Math.max(8, Math.round(rr * 0.8));
+        const cx = x + w / 2, cy = y + w / 2, rr = w / 2, ang = time2 * (d.s ?? 0.6) * 0.5, nS = Math.max(6, Math.min(12, Math.round(rr * 0.25) * 2));
         ctx3.save();
         ctx3.translate(cx, cy);
         ctx3.rotate(ang);
         ctx3.beginPath();
-        for (let i = 0; i < nT; i++) {
-          const a0 = i / nT * Math.PI * 2, a1 = (i + 0.5) / nT * Math.PI * 2;
-          ctx3.arc(0, 0, rr * 0.84, a0, a1 - 0.08);
-          ctx3.arc(0, 0, rr, a1 - 0.02, (i + 1) / nT * Math.PI * 2 - 0.1);
-        }
-        ctx3.closePath();
+        ctx3.arc(0, 0, rr * 0.92, 0, Math.PI * 2);
+        ctx3.arc(0, 0, rr * 0.74, 0, Math.PI * 2, true);
         ctx3.fillStyle = soft(P.hiwada, 0.3);
-        ctx3.fill();
-        inkStroke(ctx3, 0.8);
+        ctx3.fill("evenodd");
+        inkStroke(ctx3, 0.7);
         ctx3.beginPath();
-        ctx3.arc(0, 0, rr * 0.62, 0, Math.PI * 2);
-        ctx3.strokeStyle = rgba(LINE, 0.6);
-        ctx3.lineWidth = 0.5;
-        ctx3.stroke();
-        ctx3.beginPath();
-        for (let i = 0; i < 4; i++) {
-          const a = i / 4 * Math.PI * 2;
-          ctx3.moveTo(Math.cos(a) * rr * 0.2, Math.sin(a) * rr * 0.2);
-          ctx3.lineTo(Math.cos(a) * rr * 0.62, Math.sin(a) * rr * 0.62);
+        for (let i = 0; i < nS; i++) {
+          const a = i / nS * Math.PI * 2;
+          ctx3.moveTo(Math.cos(a) * rr * 0.16, Math.sin(a) * rr * 0.16);
+          ctx3.lineTo(Math.cos(a) * rr * 0.76, Math.sin(a) * rr * 0.76);
         }
-        ctx3.lineWidth = 1.4;
+        ctx3.strokeStyle = DARK ? rgba(LINE, 0.55) : LINE;
+        ctx3.lineWidth = 0.7;
+        ctx3.stroke();
+        ctx3.strokeStyle = rgba(LINE, 0.45);
+        ctx3.lineWidth = 0.4;
+        ctx3.beginPath();
+        ctx3.arc(0, 0, rr * 0.83, 0, Math.PI * 2);
         ctx3.stroke();
         ctx3.beginPath();
-        ctx3.arc(0, 0, rr * 0.18, 0, Math.PI * 2);
+        ctx3.arc(0, 0, rr * 0.17, 0, Math.PI * 2);
         ctx3.fillStyle = soft(P.kindei, 0.15);
         ctx3.fill();
         inkStroke(ctx3, 0.6);
@@ -18872,14 +18932,19 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         drawFenceCell(ctx3, r.def.area, X, Y, r.override.has(k - r.tw) && !doorCells.has(k - r.tw), r.override.has(k + r.tw) && !doorCells.has(k + r.tw), time2);
       }
     }
+    const dark = styleOf(r.def.area).dark;
+    const sig = (cx0, cy0, fn) => {
+      if (dark) withRim(ctx3, cx0, cy0, fn);
+      else fn(ctx3);
+    };
     for (const e of g2.ents) {
       if (e.kind === "item" && !e.taken) drawItemArt(ctx3, e.id, e.x + 8, e.y + 8 + Math.sin(time2 * 3) * 2, time2);
-      else if (e.kind === "save") drawWheelArt(ctx3, e.x + 8, e.y + 2, time2, g2.saveSpinT > 0, g2.st.checkRoom === r.def.id ? g2.checkFlashT : 0);
-      else if (e.kind === "warp") drawWarpArt(ctx3, e.x + 8, e.y + 4, time2, g2.st.warps.has(r.def.area));
+      else if (e.kind === "save") sig(e.x + 8, e.y + 4, (c) => drawWheelArt(c, e.x + 8, e.y + 2, time2, g2.saveSpinT > 0, g2.st.checkRoom === r.def.id ? g2.checkFlashT : 0));
+      else if (e.kind === "warp") sig(e.x + 8, e.y + 4, (c) => drawWarpArt(c, e.x + 8, e.y + 4, time2, g2.st.warps.has(r.def.area)));
       else if (e.kind === "lore") drawLoreArt(ctx3, e, g2, time2);
-      else if (e.kind === "door" && !e.open && !e.def.props?.knots) drawDoorArt(ctx3, e);
+      else if (e.kind === "door" && !e.open && !e.def.props?.knots) sig(e.x + 8, e.y + e.h / 2, (c) => drawDoorArt(c, e));
     }
-    for (const e of g2.ents) if (e.kind === "crusher") drawCrusherArt(ctx3, e, r.def.area);
+    for (const e of g2.ents) if (e.kind === "crusher") sig(e.x + e.w / 2, e.y + e.h / 2, (c) => drawCrusherArt(c, e, r.def.area));
     for (const gr of g2.grains) drawGrainArt(ctx3, gr.x, gr.y);
     for (const e of g2.enemies) if (!drawFoe(ctx3, e, g2)) e.draw(ctx3, g2);
     for (const p of g2.projs) drawProjArt(ctx3, p, time2);
