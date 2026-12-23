@@ -2,6 +2,7 @@
 import type { Enemy } from '../enemies';
 import type { Game } from '../game';
 import { P, brush, harai, mix, rgba, rimOf } from './core';
+const TAU = Math.PI * 2;
 import { drawB2, drawB3, drawB4, drawB5, drawB6, drawB7, drawB8 } from './bosses';
 
 const NEZU = '#8c8378';   // 鼠色（L≈55）
@@ -125,7 +126,12 @@ function drawE3(ctx: CanvasRenderingContext2D, e: Enemy) {
 
 // B1 ハミカジリ: 墨の毛描きの大鼠、胡粉の前歯、齧った反物を尾のように引きずる。予兆は後ろ足の丹の隈＋地面の擦れ線
 function drawB1(ctx: CanvasRenderingContext2D, e: Enemy & { floorY?: number; phase?: number; introT?: number }) {
-  const { x, y, w, h } = e.b; const f = e.facing; const st = e.st;
+  hamiBody(ctx, { x: e.b.x, y: e.b.y, w: e.b.w, h: e.b.h, f: e.facing, st: e.st, t: e.t, stT: e.stT, phase: e.phase, floorY: e.floorY });
+}
+/** B1 の体（drawB1 と演出用アクター drawHamiActor で共有。戦闘の見た目は変えない） */
+interface HamiBody { x: number; y: number; w: number; h: number; f: number; st: string; t: number; stT: number; phase?: number; floorY?: number; jaw?: number; knot?: (c: CanvasRenderingContext2D) => void; tailFlat?: boolean }
+function hamiBody(ctx: CanvasRenderingContext2D, e: HamiBody) {
+  const { x, y, w, h } = e; const f = e.f; const st = e.st;
   const ph2 = (e.phase ?? 1) === 2;
   const onCeil = st === 'ceiling' || st === 'hang';
   if (onCeil) { // 落下点の影（墨の楕円）。最終予告は丹の点滅
@@ -151,8 +157,8 @@ function drawB1(ctx: CanvasRenderingContext2D, e: Enemy & { floorY?: number; pha
   }
   if (run) { ctx.fillStyle = rgba(P.sumi, 0.35); for (let k = 0; k < 4; k++) brush(ctx, [[-20, -6 - k * 5], [-30, -6.5 - k * 5], [-42, -6 - k * 5]], harai(1.6)); }
   // 齧った反物（尾のように引きずる）
-  const sway = Math.sin(t * 2.2) * 1.5;
-  const tail = [[-17, -8], [-24, -5 + sway * 0.3], [-31, -2.5 + sway * 0.6], [-38, -1.5 + sway]];
+  const sway = e.tailFlat ? 0 : Math.sin(t * 2.2) * 1.5;
+  const tail = e.tailFlat ? [[-17, -5], [-24, -2.6], [-31, -2.6], [-38, -2.6]] : [[-17, -8], [-24, -5 + sway * 0.3], [-31, -2.5 + sway * 0.6], [-38, -1.5 + sway]];
   ctx.beginPath();
   ctx.moveTo(tail[0][0], tail[0][1] - 2.5);
   for (let i = 1; i < tail.length; i++) ctx.lineTo(tail[i][0], tail[i][1] - 2.5 + (i === tail.length - 1 ? 1 : 0));
@@ -224,7 +230,9 @@ function drawB1(ctx: CanvasRenderingContext2D, e: Enemy & { floorY?: number; pha
   ctx.beginPath(); ctx.ellipse(13, -24, 3.6, 4.4, -0.4, 0, Math.PI * 2); ctx.fillStyle = mix(NEZU, P.beni, 0.3); ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.2; ctx.stroke();
   ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.arc(13, -23.5, 2, 2.2, 4.4); ctx.stroke();
   // 前歯（胡粉）
+  if (e.jaw) { ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.0; ctx.beginPath(); ctx.moveTo(14, -8.6 + e.jaw); ctx.quadraticCurveTo(20, -6.8 + e.jaw, 25.6, -7.4 + e.jaw); ctx.stroke(); } // 顎（齧る: 演出用だけ）
   ctx.beginPath(); ctx.rect(23.6, -9.8, 1.6, 3.2); ctx.rect(25.3, -9.8, 1.6, 3.0); ctx.fillStyle = P.gofun; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.stroke();
+  if (e.knot) e.knot(ctx);
   // 目（朱の隈）と鼻・髭
   const er = ph2 ? 1.8 : 1.4;
   ctx.fillStyle = rgba(P.shu, 0.35); ctx.beginPath(); ctx.ellipse(19.5, -16.5, er + 1.4, er + 0.6, -0.2, 0, Math.PI * 2); ctx.fill();
@@ -475,6 +483,92 @@ export function withGlow(ctx: CanvasRenderingContext2D, bx: number, by: number, 
   for (let i = 0; i < 8; i++) { const an = i * Math.PI / 4; ctx.drawImage(rimC, 0, 0, rimC.width, rimC.height, bx - RIM_W / 2 + Math.cos(an) * d, by - RIM_H / 2 + Math.sin(an) * d, RIM_W, RIM_H); }
   fn(ctx);
   if (tint > 0) { ctx.globalAlpha = a0 * tint; ctx.drawImage(rimC, 0, 0, rimC.width, rimC.height, bx - RIM_W / 2, by - RIM_H / 2, RIM_W, RIM_H); ctx.globalAlpha = a0; }
+}
+
+// ---------------------------------------------------------------- ハミカジリの演出用の絵（ART_BIBLE §11.4）
+export type HamiPose = 'run' | 'bite' | 'gnaw' | 'turn' | 'windup' | 'throw' | 'shadow' | 'tail';
+export const HAMI_POSES: HamiPose[] = ['run', 'bite', 'gnaw', 'turn', 'windup', 'throw', 'shadow', 'tail'];
+/** fn の絵のシルエットを color 一色で、α で置く（輪郭なしの影法師。スクラッチは withRim と共有） */
+function silhouette(ctx: CanvasRenderingContext2D, bx: number, by: number, fn: (c: CanvasRenderingContext2D) => void, color: string, alpha: number) {
+  const s = Math.max(1, Math.round(ctx.getTransform().a));
+  if (!rimC || rimS !== s) { rimC = document.createElement('canvas'); rimC.width = RIM_W * s; rimC.height = RIM_H * s; rimX = rimC.getContext('2d')!; rimS = s; }
+  const x = rimX!;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, rimC.width, rimC.height);
+  x.setTransform(s, 0, 0, s, (-bx + RIM_W / 2) * s, (-by + RIM_H / 2) * s);
+  fn(x);
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, rimC.width, rimC.height); x.globalCompositeOperation = 'source-over';
+  const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * alpha;
+  ctx.drawImage(rimC, 0, 0, rimC.width, rimC.height, bx - RIM_W / 2, by - RIM_H / 2, RIM_W, RIM_H);
+  ctx.globalAlpha = a0;
+}
+type KnotFn = (ctx: CanvasRenderingContext2D, x: number, y: number, size: 18 | 24, state: 'whole' | 'gnawed' | 'unravel', u: number, time: number) => void;
+let knotFn: KnotFn | null = null;
+/** 要の結び目の描画を受け取る（opening.ts から。循環 import を避ける） */
+export function setHamiKnot(fn: KnotFn) { knotFn = fn; }
+/** ハミカジリの演出用アクター（ワールド座標。足元中央）。shadow/tail は視差 0.3 の座標で呼ぶ */
+export function drawHamiActor(ctx: CanvasRenderingContext2D, x: number, yFeet: number, pose: HamiPose, u: number, facing: 1 | -1, time: number, opt?: { knot?: boolean }) {
+  const U = Math.max(0, Math.min(1, u));
+  const base: HamiBody = { x: x - 20, y: yFeet - 28, w: 40, h: 28, f: facing, st: 'idle', t: time, stT: 0 };
+  const mouthKnot = (state: 'whole' | 'gnawed', dx = 26.5, dy = -6.5) => (c: CanvasRenderingContext2D) => { if (!knotFn) return; c.save(); c.translate(dx, dy); c.scale(1 / 0.8, 1); knotFn(c, 0, 0, 18, state, 0, time); c.restore(); };
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  switch (pose) {
+    case 'run': hamiBody(ctx, { ...base, st: 'charge', knot: opt?.knot ? mouthKnot('whole', 27.5, -3.5) : undefined }); break;
+    case 'bite': { // 前足を柱に掛け体を 30° 起こし、首を 2 回振る。噛み切った瞬間に墨の糸くず 4 本と金泥の糸くず 3 本が散る
+      const px = x - facing * 8, py = yFeet, shake = Math.sin(U * 2 * TAU) * 0.13 * (U < 0.7 ? 1 : 0);
+      ctx.translate(px, py); ctx.rotate(-facing * (0.52 + shake)); ctx.translate(-px, -py);
+      hamiBody(ctx, { ...base, st: 'idle', jaw: U < 0.7 ? Math.abs(Math.sin(U * 2 * TAU)) : 0, knot: U >= 0.7 && opt?.knot !== false ? mouthKnot('whole', 27.5, -3.5) : undefined });
+      if (U > 0.55) {
+        const k = (U - 0.55) / 0.45, mx = x + facing * 22, my = yFeet - 8;
+        ctx.globalAlpha = 1 - k;
+        for (let i = 0; i < 7; i++) {
+          const a = -Math.PI / 2 + (i - 3) * 0.55 + (i % 2) * 0.2, d = 3 + k * 12, sx0 = mx + Math.cos(a) * d * facing, sy0 = my + Math.sin(a) * d + k * k * 6;
+          ctx.fillStyle = i < 4 ? P.sumi : P.kindei; brush(ctx, [[sx0, sy0], [sx0 + 1.6 * facing, sy0 + 1], [sx0 + 2.8 * facing, sy0 + 0.3]], harai(i < 4 ? 0.8 : 0.9));
+        }
+        ctx.globalAlpha = 1;
+      }
+      break;
+    }
+    case 'gnaw': { // 巣の奥で座り、前足で結び目（18px）を抱えて齧る。顎が 4Hz で上下 1px、金泥の糸くずが 1 秒に 2 本落ちる
+      const jaw = 0.5 + 0.5 * Math.sin(time * TAU * 4);
+      ctx.translate(x, yFeet); ctx.rotate(-facing * 0.18); ctx.translate(-x, -yFeet);
+      hamiBody(ctx, { ...base, st: 'idle', jaw, tailFlat: true, knot: mouthKnot('gnawed', 22.5, -2 + jaw * 0.6) });
+      for (let i = 0; i < 2; i++) { const ph = (time * 2 + i * 0.5) % 1, fx = x + facing * (20 + i * 3), fy = yFeet - 6 + ph * 7; ctx.globalAlpha = 1 - ph; ctx.fillStyle = P.kindei; brush(ctx, [[fx, fy], [fx + 1, fy + 1.2], [fx + 0.6, fy + 2.4]], harai(0.7)); }
+      ctx.globalAlpha = 1;
+      break;
+    }
+    case 'turn': { // 振り返り: 横の縮尺を +0.8→0→−0.8 へ（中間は体を 2px 沈めて厚みを見せる）
+      let sx = Math.cos(U * Math.PI); if (Math.abs(sx) < 0.16) sx = 0.16 * (sx < 0 ? -1 : 1);
+      const sink = 2 * (1 - Math.min(1, Math.abs(Math.cos(U * Math.PI)) / 0.5));
+      hamiBody(ctx, { ...base, y: base.y + Math.max(0, sink), f: facing * sx });
+      break;
+    }
+    case 'windup': { // 戦闘の予兆と同じ絵（丹の隈・擦れ線＋体ごとの明滅）
+      const stT = (time % 0.6), on = Math.floor(stT * 12) % 2 === 0;
+      withGlow(ctx, x, yFeet - 18, (c) => hamiBody(c, { ...base, st: 'windup', stT }), on ? P.ni : P.gofun, on ? 2 : 1.4, on ? 0.6 : 0.2);
+      break;
+    }
+    case 'throw': { // 頭を上へ振って結び目を放る（0.3 秒）。結び目の弧は呼ぶ側で drawKanameKnot を動かす
+      const px = x - facing * 8, a = Math.sin(U * Math.PI) * 0.4;
+      ctx.translate(px, yFeet); ctx.rotate(-facing * a); ctx.translate(-px, -yFeet);
+      hamiBody(ctx, { ...base, st: 'idle', knot: U < 0.45 ? mouthKnot('gnawed', 27.5, -3.5) : undefined });
+      break;
+    }
+    case 'shadow': { // 背景の影法師: 薄墨 0.6 倍、輪郭なし、α0.28。走りの形で反物の尾がたなびく
+      silhouette(ctx, x, yFeet - 10, (c) => { c.translate(x, yFeet); c.scale(0.6, 0.6); c.translate(-x, -yFeet); hamiBody(c, { ...base, st: 'charge' }); }, P.usuzumi, 0.28);
+      break;
+    }
+    case 'tail': { // 反物の尾だけが右へ滑って消える（1 秒）。shadow と同じ薄墨 α0.28
+      const off = U * 46, fade = U < 0.8 ? 1 : (1 - U) / 0.2;
+      silhouette(ctx, x, yFeet - 10, (c) => {
+        c.translate(x + off * facing, yFeet); c.scale(facing * 0.6, 0.6);
+        const sw = Math.sin(time * 2.2) * 1.5, T = [[-17, -8], [-24, -5 + sw * 0.3], [-31, -2.5 + sw * 0.6], [-38, -1.5 + sw]];
+        c.beginPath(); c.moveTo(T[0][0], T[0][1] - 2.5); for (let i = 1; i < 4; i++) c.lineTo(T[i][0], T[i][1] - 2.5);
+        c.lineTo(T[3][0] - 1.5, T[3][1] + 1); c.lineTo(T[3][0], T[3][1] + 2.2); for (let i = 3; i >= 0; i--) c.lineTo(T[i][0], T[i][1] + 2.5); c.closePath(); c.fillStyle = '#000'; c.fill();
+      }, P.usuzumi, 0.28 * Math.max(0, fade));
+      break;
+    }
+  }
+  ctx.restore();
 }
 
 /** 敵を描く。対象外は false を返す（旧描画へ） */

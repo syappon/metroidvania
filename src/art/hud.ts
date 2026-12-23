@@ -7,6 +7,8 @@ import { artCfg, Baked, P, bake, fontM, hashStr, put, rgba, rng, scaleOf, styleO
 import { kotobaBand, kotobaToast, paperBand } from './ui';
 import { drawItemArt, knot } from './props';
 import { hudTouch, bossBarTouch } from '../mobile/layout';
+import { getOpView } from './opening';
+import { drawCaption, drawSkipHint, drawSkipTag, skipTagRect } from './caption';
 
 const cache = new Map<string, Baked>();
 function cached(key: string, w: number, h: number, s: number, draw: (x: CanvasRenderingContext2D) => void): Baked {
@@ -35,6 +37,8 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
   const pw = Math.ceil(Math.max(hw, gw) + 10), ph = 32;
   put(ctx, cached('tanzaku', pw, ph, s, (x) => paperBand(x, pw, ph, 0.85, 11)), 4, 4);
   for (let i = 0; i < st.maxHp; i++) knot(ctx, 14 + i * 12, 13, 1.0, P.shu, i >= st.hp);
+  const op = getOpView();
+  if (op?.objective) drawObjectiveArt(ctx, op.objective.text, op.objective.icon, op.objective.hi, hudTouch.on); // 目的の短冊（§11.7 A-9）: 体力の短冊の直後に
   // 糸巻き
   const gy = 27, gx0 = 21;
   ctx.fillStyle = P.sumi; ctx.fillRect(9.5, gy - 3, 4, 6);
@@ -209,5 +213,70 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
       }
     }
   }
+  // ---- 導入演出（§11.7）: 詞書の帯・飛ばすの札・案内は HUD の後（演出が無ければ何も描かない）
+  if (op && (op.captions?.length || op.skipTag || op.skipHint)) {
+    const avoid = hudAvoid(pw, ph, lx, lw, lh, ly, op.objective?.text);
+    if (op.skipTag) { const r = skipTagRect(0, 0); const sx = VIEW_W - r.w - 6 - hudTouch.roomShift, sy = ly + lh + 4; drawSkipTag(ctx, sx, sy); avoid.push({ x: sx, y: sy, w: r.w, h: r.h }); }
+    for (const c of op.captions ?? []) drawCaption(ctx, c, time, avoid);
+    if (op.skipHint && op.skipHint > 0) drawSkipHint(ctx, op.skipHint);
+  }
   ctx.restore();
+}
+/** 詞書が避ける HUD の矩形（左上の短冊・目的の短冊・右上の色紙形） */
+function hudAvoid(pw: number, ph: number, lx: number, lw: number, lh: number, ly: number, obj?: string) {
+  const r = [{ x: 4, y: 4, w: pw, h: ph }, { x: lx - 18, y: ly, w: lw + 18, h: lh }];
+  if (obj) r.push(objectiveRect(obj, hudTouch.on));
+  return r;
+}
+/** HUD の矩形（実装者のテスト用: captionRect に渡す avoid）。g の体力・糸量と部屋名で決まる */
+export function hudRects(g: Game): { x: number; y: number; w: number; h: number }[] {
+  const st = g.st, pw = Math.ceil(Math.max(st.maxHp * 12 + 6, st.maxEnergy * 1.3 + 22) + 10);
+  const area = AREAS[g.room.def.area], label = `${area.name}　${g.room.def.name ?? ''}`;
+  const x = probe ??= bake(1, 1, 1).x; x.font = fontM(10);
+  const lw = Math.ceil(x.measureText(label).width) + 16, lx = VIEW_W - lw - 5 - hudTouch.roomShift;
+  const op = getOpView();
+  return hudAvoid(pw, 32, lx, lw, 17, 5, op?.objective?.text);
+}
+
+// ---------------------------------------------------------------- 目的の短冊（§11.7 A-9）
+export type ObjectiveIcon = 'chase' | 'knot' | 'gate';
+/** HUD の左上の短冊の下 3px（y=39）、左端は短冊と揃える。高さ 14、幅＝文字幅＋22。タッチでも左上の短冊の位置は同じ（hudTouch は右上だけをずらす） */
+export function objectiveRect(text: string, touch: boolean): { x: number; y: number; w: number; h: number } {
+  const x = probe ??= bake(1, 1, 1).x; x.font = fontM(9);
+  void touch;
+  return { x: 4, y: 39, w: Math.ceil(x.measureText(text).width) + 22, h: 14 };
+}
+/** 目的の短冊。hi は強調の残り 0..1（更新時 3 秒）: 枠を金泥 1.3px に替え α1.0、0.6 秒周期で枠の金泥が α0.6↔1.0。その後 α0.6 で常時 */
+export function drawObjectiveArt(ctx: CanvasRenderingContext2D, text: string, icon: ObjectiveIcon, hi: number, touch: boolean) {
+  const r = objectiveRect(text, touch), s = scaleOf(ctx);
+  const b = cached('obj:' + icon + ':' + text, r.w, r.h, s, (x) => {
+    paperBand(x, r.w, r.h, 0.85, hashStr(text), true);
+    textM(x, text, 16, 10.2, P.sumi, 'left', 9);
+    objIcon(x, icon, 8, 7);
+  });
+  ctx.save();
+  ctx.globalAlpha = hi > 0 ? 1 : 0.6;
+  put(ctx, b, r.x, r.y);
+  if (hi > 0) {
+    const t = (1 - Math.min(1, hi)) * 3, a = 0.8 + 0.2 * Math.cos(t * Math.PI * 2 / 0.6);
+    ctx.globalAlpha = a; ctx.strokeStyle = P.kindei; ctx.lineWidth = 1.3; ctx.strokeRect(r.x + 0.65, r.y + 0.65, r.w - 1.3, r.h - 1.3);
+  }
+  ctx.restore();
+}
+/** 目的の印（8px）: 追え＝糸巻きから墨の糸が右上へ／結び目＝金泥の 8 輪の小結び（朱にしない）／芯の門＝紅の小さな渦 */
+export function objIcon(x: CanvasRenderingContext2D, icon: ObjectiveIcon, cx: number, cy: number) {
+  x.save(); x.lineCap = 'round'; x.lineJoin = 'round';
+  if (icon === 'chase') {
+    x.fillStyle = P.sumi; x.fillRect(cx - 2.6, cy - 1.2, 3, 3.4);
+    x.fillStyle = P.kindei; x.fillRect(cx - 3.4, cy - 2.2, 4.6, 1); x.fillRect(cx - 3.4, cy + 2.2, 4.6, 1);
+    x.strokeStyle = P.sumi; x.lineWidth = 0.6; x.beginPath(); x.moveTo(cx, cy); x.quadraticCurveTo(cx + 2, cy - 0.5, cx + 3.8, cy - 3.6); x.stroke();
+  } else if (icon === 'knot') {
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; x.beginPath(); x.ellipse(cx + Math.cos(a) * 2.2, cy + Math.sin(a) * 2.2 - 0.4, 1.3, 0.9, a, 0, Math.PI * 2); x.fillStyle = P.kindei; x.fill(); x.strokeStyle = P.sumi; x.lineWidth = 0.35; x.stroke(); }
+    x.beginPath(); x.arc(cx, cy - 0.4, 0.9, 0, Math.PI * 2); x.fillStyle = P.kindei; x.fill(); x.strokeStyle = P.sumi; x.lineWidth = 0.4; x.stroke();
+  } else {
+    x.strokeStyle = P.beni; x.lineWidth = 0.6; x.beginPath();
+    for (let i = 0; i <= 40; i++) { const t = i / 40, a = t * 2.5 * Math.PI * 2, rr = 0.6 + 3 * t; i ? x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr) : x.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+    x.stroke(); x.fillStyle = P.beni; x.beginPath(); x.arc(cx, cy, 0.8, 0, Math.PI * 2); x.fill();
+  }
+  x.restore();
 }

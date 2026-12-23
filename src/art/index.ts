@@ -5,13 +5,17 @@ import { AREAS, ROOMS } from '../rooms';
 import { RoomRT } from '../world';
 import type { DecoDef } from '../rooms/types';
 import { drawDecos } from '../deco';
-import { AREA_ART, P, artCfg, artOn, brush, harai, rgba, rimOf, scaleOf, setArt, styleOf } from './core';
+import { AREA_ART, P, artCfg, artOn, brush, harai, hashStr, rgba, rimOf, rng, scaleOf, setArt, styleOf, sunago } from './core';
 import { RoomArt, bakeParts, bakeRoom, drawDynFloor, drawWater, dynFloorOf, paperPattern, roomKey } from './terrain';
-import { BgArt, bakeBg, drawBgLayers, drawFrontKasumi, isInterior } from './bg';
-import { drawFigure, drawSlash, poseFromPlayer, basePose, Pose } from './tsumugi';
-import { drawFoe, withRim } from './foes';
+import { BgArt, bakeBg, drawBgLayers, drawFrontKasumi, hasSky, isInterior, kasumi } from './bg';
+import { drawFigure, drawGuideThread, drawSlash, poseFromPlayer, basePose, Pose } from './tsumugi';
+import { HAMI_POSES, drawFoe, drawHamiActor, setHamiKnot, withRim } from './foes';
 import { drawCrusherArt, drawDecoArt, drawDoorArt, drawFenceCell, drawGrainArt, drawItemArt, drawLoreArt, drawProjArt, drawWarpArt, drawWheelArt, setDecoArea } from './props';
-import { drawHudArt } from './hud';
+import { drawHudArt, drawObjectiveArt, hudRects, objectiveRect } from './hud';
+import { ActorView, NpcView, OP_DEMO, OpView, RiftStage, bakeNear, drawKaname, drawKanameKnot, drawOmenThreads, drawRift, drawUnmaker, getOpView, opDev, riftGeom, setOpView } from './opening';
+import { FOLK_ACTS, FOLK_KINDS, YORI_POSES, drawCrowd, drawFolk, drawYori, headTop, type FolkAct, type FolkKind, type YoriPose } from './npc';
+import { captionRect, drawCaption, drawSkipHint, drawSkipTag, drawTalkMark, type CaptionView } from './caption';
+import { drawEndingVillage, setVillageScene } from './ui';
 import { drawDyeBlocks, drawGoldDust, drawIce, drawKnotGate, drawUpdrafts, prepDye, prepDyeAll } from './gimmick';
 import { VeilArt, bakeVeil, drawFootingOverlay, drawVeil, veilBands } from './footing';
 
@@ -25,7 +29,10 @@ let roomArt: RoomArt | null = null;
 let bgArt: BgArt | null = null;
 let veil: { key: string; b: VeilArt } | null = null;
 let decoSplit: { room: unknown; art: DecoDef[]; old: DecoDef[] } | null = null;
-const ART_DECO = new Set(['beam', 'post', 'flag', 'tree', 'lantern', 'roof', 'window', 'barrel', 'cart', 'keys', 'roots', 'banner', 'crate', 'arch', 'cloth', 'chain', 'rope', 'pipe', 'waterfall', 'furnace', 'gear', 'shelf', 'abacus', 'globe', 'plumb', 'bell', 'icicle', 'tent', 'snow', 'threads']);
+const ART_DECO = new Set(['beam', 'post', 'flag', 'tree', 'lantern', 'roof', 'window', 'barrel', 'cart', 'keys', 'roots', 'banner', 'crate', 'arch', 'cloth', 'chain', 'rope', 'pipe', 'waterfall', 'furnace', 'gear', 'shelf', 'abacus', 'globe', 'plumb', 'bell', 'icicle', 'tent', 'snow', 'threads',
+  // 導入演出（ART_BIBLE §11.6）
+  'laundry', 'fence', 'scarecrow', 'cottonTree', 'well', 'railing', 'tear', 'scrap', 'folk', 'loom', 'frame']);
+setHamiKnot(drawKanameKnot);
 
 /** 足元霞の濃さ（霞の中で背景の辺の明度差が 8 を大きく割る濃さ） */
 const VEIL_A = 0.8;
@@ -72,8 +79,20 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
     if (veil && !artCfg.noVeil) { ctx.save(); ctx.translate(-cx, -cy); drawVeil(ctx, veil.b, cx, cy, VEIL_A); ctx.restore(); }
     return;
   }
-  // L1〜L4
-  drawBgLayers(ctx, bga, cx, cy);
+  // L1〜L4（導入演出: L1 の直後に空の裂け目・芯・ほどく者の影、L2 の直後に大鼠の影。演出が無ければ従来どおり）
+  const op = getOpView();
+  const sky = !!op && hasSky(r.def.id, r.def.area);
+  const bgActs = op?.actors?.filter((a) => a.who === 'hami' && a.layer === 'bg');
+  if (op && ((sky && op.rift) || bgActs?.length)) {
+    const rv = sky ? op.rift : undefined, k = op.kaname;
+    drawBgLayers(ctx, bga, cx, cy, {
+      alpha: (i) => (i === 0 && rv && rv.near > 0 ? 1 - Math.min(1, rv.near) : 1),
+      after: (i) => {
+        if (i === 0 && rv) drawRift(ctx, rv, r.def.id, r.pw, r.ph, cx, cy, time, s, k ? { x: k.x - cx, y: k.yFloor - 72 - 40 - cy } : undefined);
+        if (i === 1 && bgActs?.length) { ctx.save(); ctx.translate(-Math.round(cx * 0.3), -Math.round(cy * 0.3)); for (const a of bgActs) if (a.who === 'hami') drawHamiActor(ctx, a.x, a.yFeet, a.pose, a.u, a.facing, time); ctx.restore(); }
+      },
+    });
+  } else drawBgLayers(ctx, bga, cx, cy);
   // A8: 金砂子が上へゆっくり流れる（またたかない。§2.4-7）
   if (r.def.area === 'A8') drawGoldDust(ctx, cx, cy, time);
 
@@ -83,6 +102,8 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   setDecoArea(r.def.area);
   for (const d of decoSplit.art) if (!d.fg) drawDecoArt(ctx, d, time, interior);
   if (decoSplit.old.length) drawDecos(ctx, decoSplit.old, false, area, time);
+  if (opDev.deco.length) for (const d of opDev.deco) if (!d.fg) drawDecoArt(ctx, d, time, interior); // AD 確認用の仮置き
+  if (op?.kaname) drawKaname(ctx, op.kaname.x, op.kaname.yFloor, op.kaname.state, op.kaname.u, time); // 要の柱（背景側の deco と同じ層）
   // 足元霞（§2.4-2・§4.4）: 立てる面の高さと危険物の真上の背景・装飾を、L4 近霞の色のすやり霞で切る（部屋に固定）
   if (veil && !artCfg.noVeil) drawVeil(ctx, veil.b, cx, cy, VEIL_A);
   if (artCfg.bgOnly) { // AD 確認用: 背景だけ（L0〜L4・足元霞・deco）
@@ -126,8 +147,10 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   }
   for (const e of g.ents) if (e.kind === 'crusher') sig(e.x + e.w / 2, e.y + e.h / 2, (c) => drawCrusherArt(c, e, r.def.area));
   for (const gr of g.grains) drawGrainArt(ctx, gr.x, gr.y);
+  if (op?.npcs) for (const n of op.npcs) drawNpc(ctx, n, time); // NPC（ヨリ・住人）と「↑」の印
   for (const e of g.enemies) if (!drawFoe(ctx, e, g)) e.draw(ctx, g);
   for (const p of g.projs) drawProjArt(ctx, p, time);
+  if (op?.actors) for (const a of op.actors) if (a.who === 'knot' || a.layer === 'fg') drawActor(ctx, a, time); // 演出用アクター（前景の大鼠・放られる結び目・ほどける結び目）
   if (g.mode === 'dying') drawUnravelArt(ctx, g, 0.6 - g.dyingT, time);
   else drawPlayerArt(ctx, g, time);
   for (const p of g.particles) {
@@ -136,8 +159,10 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
     ctx.fillRect(p.x - 0.2, p.y - 0.2, 1.8, 1.8);
   }
   ctx.globalAlpha = 1;
+  if (op?.omen) { const o = op.omenRoom ?? { x0: cx + 24, x1: cx + VIEW_W - 24, yCeil: 2 * TILE, yFloor: (r.th - 2) * TILE }; drawOmenThreads(ctx, o.x0, o.x1, o.yCeil, o.yFloor, op.omen); }
   for (const d of decoSplit.art) if (d.fg) drawDecoArt(ctx, d, time, interior);
   if (decoSplit.old.length) drawDecos(ctx, decoSplit.old, true, area, time);
+  if (opDev.deco.length) for (const d of opDev.deco) if (d.fg) drawDecoArt(ctx, d, time, interior);
   if (artCfg.overlay) drawFootingOverlay(ctx, r, r.color);
   ctx.restore();
   // L5 前霞（上下端 24px、α ≤ 0.25）
@@ -154,6 +179,15 @@ function drawPlayerArt(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   const pl = g.player, b = pl.b;
   const { pose, f, mode } = poseFromPlayer(pl, g, time);
   const fx = Math.round(b.x) + b.w / 2, fy = Math.round(b.y) + b.h;
+  const op = getOpView();
+  if (op?.tsumugi) { // 演出の所作（§11.8）: うなずく・針を掲げる・糸に引かれる（引かれる向きは東＝顔の向きに関係なく）
+    const ts = op.tsumugi;
+    if (ts.nod) pose.nod = ts.nod;
+    if (ts.tug) pose.tug = ts.tug * pl.facing;
+    if (ts.raise) { pose.arm = 'raise'; pose.slvF = -2.95; }
+  }
+  // 導きの糸（ツムギの後ろ）: 糸巻き（足元 −25px、向きと反対へ 1px）から目標の方向へ、画面端まで
+  if (op?.guide) drawGuideThread(ctx, fx - pl.facing, fy - 25, op.guide.tx, op.guide.ty, op.guide.tension, op.guide.rewind, time, { x: g.cam.x, y: g.cam.y, w: VIEW_W, h: VIEW_H });
   // 二段ジャンプ: 足元に墨の糸の輪（直径 14px、0.2 秒で広がって消える）
   if (f.dblT < 0.2 && f.ring) {
     const k = f.dblT / 0.2, rr = 4 + k * 3;
@@ -303,4 +337,181 @@ function benchVeil(n = 10) {
   for (let i = 0; i < n; i++) bakeVeil(g.room, 2, veilTiles(g.room));
   return (performance.now() - t0) / n;
 }
-(window as any).__mvArt = { perf, poseSheet, setArt, cfg: artCfg, bakeParts, bench, veilStats, benchVeil };
+// ---------------------------------------------------------------- 導入演出（ART_BIBLE §11）: OpView の人物・アクターを描く
+function drawNpc(ctx: CanvasRenderingContext2D, n: NpcView, time: number) {
+  if (n.who === 'yori') drawYori(ctx, n.x, n.yFeet, n.pose as YoriPose, n.u, n.facing, time);
+  else if (n.who === 'crowd') drawCrowd(ctx, n.x, n.yFeet, 40, n.n ?? 4, (n.pose as FolkAct) || 'huddle', time, n.seed ?? 1);
+  else drawFolk(ctx, n.x, n.yFeet, n.who, (n.pose as FolkAct) || 'idle', n.facing, time, n.seed ?? Math.round(n.x));
+  if (n.mark) drawTalkMark(ctx, n.x, n.yFeet - headTop(n.who), n.mark, time);
+}
+function drawActor(ctx: CanvasRenderingContext2D, a: ActorView, time: number) {
+  if (a.who === 'hami') drawHamiActor(ctx, a.x, a.yFeet, a.pose, a.u, a.facing, time, { knot: a.knot });
+  else drawKanameKnot(ctx, a.x, a.y, a.size, a.state, a.u, time, a.to);
+}
+
+// ---------------------------------------------------------------- エンディングの一段の背景（A1_02 の右画面: S2 の②と同じ構図）
+setVillageScene((x, s) => {
+  const def = ROOMS[OP_DEMO.room]; if (!def) return;
+  const rt = new RoomRT(def, new Set()), cx = OP_DEMO.camX, cy = OP_DEMO.camY;
+  const bg = bakeBg(rt, s, 'village:' + s), ra = bakeRoom(rt, s, 'village:' + s), vl = bakeVeil(rt, s, veilTiles(rt));
+  x.save(); x.translate(-cx, -cy); x.fillStyle = paperPattern(x, 'A1', s, false); x.fillRect(cx, cy, VIEW_W, VIEW_H); x.restore();
+  drawBgLayers(x, bg, cx, cy, { after: (i) => { if (i === 0) drawRift(x, { stage: 5, open: 1, near: 0, shadow: 0, pull: 0 }, rt.def.id, rt.pw, rt.ph, cx, cy, 0, s); } });
+  x.save(); x.translate(-cx, -cy); setDecoArea('A1');
+  drawKaname(x, OP_DEMO.kanameX, OP_DEMO.floor, 'restored', 0, 0);
+  drawDecoArt(x, { k: 'laundry', ...OP_DEMO.laundry, state: 'still' } as DecoDef, 0, false);
+  drawVeil(x, vl, cx, cy, VEIL_A);
+  x.drawImage(ra.terrain.c, cx * s, cy * s, VIEW_W * s, VIEW_H * s, cx, cy, VIEW_W, VIEW_H);
+  x.restore();
+  drawFrontKasumi(x, bg, cx);
+  // 朝: 金砂子を多めに撒いた胡粉のすやり霞を上端に 2 枚（空のグラデーションにしない）
+  const R = rng(hashStr('village-morning'));
+  kasumi(x, R, 150, 14, 260, 14, P.gofun, 0.8, true); kasumi(x, R, 360, 30, 220, 12, P.gofun, 0.75, true);
+  sunago(x, R, 40, 6, 230, 16, 22, 0.95); sunago(x, R, 270, 22, 180, 14, 22, 0.95);
+  roomArt = null; bgArt = null; bakeParts.length = 0;
+});
+
+// ---------------------------------------------------------------- 導入演出の一覧（AD 確認用 §11.13 ⑨。演出スクリプトが無くても全部の絵を出す）
+export function opSheet(scale = 2, time = 0.3): string {
+  const W = 960, cells: { y: number; h: number; title: string; draw: (c: CanvasRenderingContext2D) => void }[] = [];
+  let Y = 34;
+  const row = (title: string, h: number, draw: (c: CanvasRenderingContext2D) => void) => { cells.push({ y: Y, h, title, draw }); Y += h + 16; };
+  const label = (c: CanvasRenderingContext2D, t: string, x: number, y: number) => { c.save(); c.fillStyle = P.sumi; c.font = '7px sans-serif'; c.textAlign = 'center'; c.fillText(t, x, y); c.restore(); };
+  const ground = (c: CanvasRenderingContext2D, x: number, y: number, w: number) => { c.fillStyle = rgba(P.usuzumi, 0.5); c.fillRect(x, y, w, 0.6); };
+  // 1. ヨリ 6 ポーズ＋身長比較
+  row('ヨリ（長老の老人形）6 ポーズ ／ 身長比較（足元を揃え、当たり判定の箱つき: ツムギ 12×24 / ヨリ 16×31 / 端切れ衆 10×17）', 64, (c) => {
+    YORI_POSES.forEach((p, i) => { const x = 36 + i * 64; ground(c, x - 26, 52, 52); drawYori(c, x, 52, p, 0.5, 1, time + i * 0.11); label(c, p, x, 62); });
+    const bx = 470; ground(c, bx - 20, 52, 200);
+    c.save(); c.translate(bx, 52); drawFigure(c, basePose(time)); c.restore();
+    drawYori(c, bx + 40, 52, 'idle', 0, 1, time); drawFolk(c, bx + 80, 52, 'hoshite', 'idle', 1, time, 3); drawCrowd(c, bx + 108, 52, 40, 3, 'idle', time, 2);
+    c.save(); c.lineWidth = 0.5; c.strokeStyle = '#0090c0'; c.strokeRect(bx - 6, 52 - 24, 12, 24); c.strokeRect(bx + 32, 52 - 31, 16, 31); c.strokeRect(bx + 75, 52 - 17, 10, 17);
+    c.strokeStyle = '#c03060'; c.setLineDash([1, 1]); for (const [x0, hh] of [[bx - 14, 24], [bx + 26, 31], [bx + 66, 17]]) { c.beginPath(); c.moveTo(x0, 52 - hh); c.lineTo(x0 + 70, 52 - hh); c.stroke(); } c.restore();
+    label(c, 'ツムギ 24', bx - 4, 62); label(c, 'ヨリ 31', bx + 40, 62); label(c, '端切れ衆 17', bx + 84, 62); label(c, '群衆', bx + 128, 62);
+  });
+  // 2. 端切れ衆 4 種 × 7 動作
+  row('端切れ衆 4 種（干し手・見張り・糸車番・門番）× 7 動作（idle / talk / huddle / cower / wave / flinch / hang）', 4 * 36, (c) => {
+    FOLK_KINDS.forEach((k, j) => FOLK_ACTS.forEach((a, i) => { const x = 30 + i * 60, y = 30 + j * 36; ground(c, x - 18, y, 36); drawFolk(c, x, y, k as FolkKind, a, 1, time + i * 0.07, 3 + j * 5 + i); if (j === 3) label(c, a, x, y + 8); }));
+    FOLK_KINDS.forEach((k, j) => { c.save(); c.fillStyle = P.sumi; c.font = '7px sans-serif'; c.fillText(k, 450, 22 + j * 36); c.restore(); });
+    // 群衆 3〜5 体
+    [3, 4, 5].forEach((n, i) => { const x = 520 + i * 140; ground(c, x - 6, 120, 70); drawCrowd(c, x, 120, 48, n, i === 2 ? 'cower' : 'huddle', time, 7 + i); label(c, `群衆 n=${n}（${i === 2 ? 'cower' : 'huddle'}）`, x + 24, 130); });
+  });
+  // 3. ハミカジリ 8 ポーズ（shadow/tail は薄墨の影法師）
+  row('ハミカジリの演出用 8 ポーズ（run+結び目 / bite / gnaw / turn 途中 / windup / throw / shadow / tail）', 70, (c) => {
+    HAMI_POSES.forEach((p, i) => { const x = 60 + i * 112, y = 56; ground(c, x - 50, y, 100); if (p === 'shadow' || p === 'tail') { c.fillStyle = paperPattern(c, 'A1', scale); c.fillRect(x - 54, y - 40, 108, 44); }
+      drawHamiActor(c, x, y, p, p === 'turn' ? 0.35 : p === 'bite' ? 0.8 : p === 'throw' ? 0.3 : 0.5, 1, time, { knot: p === 'run' || p === 'bite' }); label(c, p, x, y + 10); });
+  });
+  // 4. 要の柱 4 状態・要の結び目 3 状態 × 2 大きさ
+  row('要の柱 4 状態（tied / cut / bare / restored）・要の結び目 3 状態 × 2 大きさ（whole / gnawed / unravel 途中: 24px・18px）', 98, (c) => {
+    (['tied', 'cut', 'bare', 'restored'] as const).forEach((st, i) => { const x = 30 + i * 56; ground(c, x - 20, 90, 40); drawKaname(c, x, 90, st, 0.6, time); label(c, st, x, 98); });
+    (['whole', 'gnawed', 'unravel'] as const).forEach((st, i) => { [24, 18].forEach((sz, j) => { const x = 300 + i * 90 + j * 40, y = 40; drawKanameKnot(c, x, y, sz as 18 | 24, st, st === 'unravel' ? 0.45 : 0, time, { x: x + 20, y: y + 40 }); label(c, `${st} ${sz}`, x, 92); }); });
+    // 0.75 秒ずらした 2 枚（垂れ以外の画素が変わらない＝またたかない）
+    drawKanameKnot(c, 610 + 230, 40, 24, 'whole', 0, time); drawKanameKnot(c, 650 + 230, 40, 24, 'whole', 0, time + 0.75); label(c, 't と t+0.75 秒', 860, 92);
+  });
+  // 5. ツムギの所作 3＋導きの糸
+  row('ツムギの所作（既定 / うなずく途中 / 針を掲げる / 糸に引かれる途中）・導きの糸（張り 0 / 張り 1 / 巻き戻し途中 / 下向き）', 70, (c) => {
+    const ps: [string, Partial<Pose>][] = [['既定', {}], ['うなずく', { nod: 0.5 }], ['針を掲げる', { arm: 'raise', slvF: -2.95 }], ['糸に引かれる', { tug: 0.4 }]];
+    ps.forEach(([n, o], i) => { const x = 30 + i * 50; ground(c, x - 18, 60, 36); c.save(); c.translate(x, 60); drawFigure(c, { ...basePose(time), ...o }); c.strokeStyle = '#0090c0'; c.lineWidth = 0.5; c.strokeRect(-6, -24, 12, 24); c.restore(); label(c, n, x, 68); });
+    ([[0, 0, '張り 0'], [1, 0, '張り 1'], [0, 0.5, '巻き戻し 0.5']] as const).forEach(([tn, rw, n], i) => { const x = 260 + i * 160; ground(c, x - 10, 60, 150); c.save(); c.translate(x, 60); drawFigure(c, basePose(time)); c.restore(); drawGuideThread(c, x - 1, 35, x + 400, 35, tn, rw, time, { x: x - 20, y: 0, w: 160, h: 70 }); label(c, n, x + 60, 68); });
+    const x = 760; ground(c, x - 10, 40, 40); c.save(); c.translate(x, 40); drawFigure(c, basePose(time)); c.restore(); drawGuideThread(c, x - 1, 15, x + 14, 80, 0, 0, time, { x: x - 30, y: 0, w: 120, h: 70 }); label(c, '下向き', x + 30, 68);
+  });
+  // 6. 空の裂け目 段階 0〜5・開く動き・ほどく者の影・近い芯
+  row('空の裂け目 段階 0〜5（A1_02 の右画面の空）・ほどく者の影・近い芯（A1_03 頂上）', 3 * 105, (c) => {
+    const cell = (i: number, j: number, rv: { stage: RiftStage; open: number; near: number; shadow: number; pull: number; village?: number }, room: [string, number, number], cam: [number, number], name: string) => {
+      const x0 = i * 320, y0 = j * 105, cw = 316, chh = 100;
+      c.save(); c.beginPath(); c.rect(x0, y0, cw, chh); c.clip(); c.translate(x0, y0);
+      c.fillStyle = paperPattern(c, 'A1', scale); c.fillRect(0, 0, cw, chh);
+      c.translate(-150, 0);
+      drawRift(c, rv, room[0], room[1], room[2], cam[0], cam[1], time, scale, { x: OP_DEMO.kanameX - cam[0], y: 240 - 112 });
+      c.restore(); c.strokeStyle = rgba(P.usuzumi, 0.6); c.lineWidth = 0.5; c.strokeRect(x0, y0, cw, chh); label(c, name, x0 + cw / 2, y0 + chh - 3);
+    };
+    const A: [string, number, number] = ['A1_02', 960, 272], cam: [number, number] = [480, 0];
+    ([0, 1, 2, 3, 4, 5] as RiftStage[]).forEach((st, i) => cell(i % 3, Math.floor(i / 3), { stage: st, open: 1, near: 0, shadow: 0, pull: 0 }, A, cam, `段階 ${st}`));
+    cell(0, 2, { stage: 1, open: 1, near: 0, shadow: 1, pull: 0.22, village: 1 }, A, cam, 'ほどく者の影（引く）・里への大糸');
+    cell(1, 2, { stage: 1, open: 1, near: 1, shadow: 0, pull: 0 }, ['A1_03', 480, 544], [0, 272], '近い芯（A1_03 頂上の差し替え）');
+    cell(2, 2, { stage: 1, open: 1, near: 0.5, shadow: 0, pull: 0 }, ['A1_03', 480, 544], [0, 272], '近い芯へクロスフェード 0.5');
+  });
+  row('開く動き open 0.2 / 0.5 / 0.75（縫い目が走ってから口が開く）・ほどく者の影の出 1 / 0.4', 100, (c) => {
+    [0.2, 0.5, 0.75].forEach((o, i) => { const x0 = 10 + i * 280; c.save(); c.beginPath(); c.rect(x0, 0, 270, 100); c.clip(); c.translate(x0, 0); c.fillStyle = paperPattern(c, 'A1', scale); c.fillRect(0, 0, 270, 100); c.translate(-160, 0); drawRift(c, { stage: 1, open: o, near: 0, shadow: 0, pull: 0 }, 'A1_02', 960, 272, 480, 0, time, scale); c.restore(); label(c, `open ${o}`, x0 + 135, 97); });
+    c.save(); c.translate(860, 0); drawUnmaker(c, 40, 80, 1, 0); drawUnmaker(c, 70, 80, 0.4, 0); c.restore(); label(c, '影 出 1 / 0.4', 915, 97);
+  });
+  // 7. 詞書・目的の短冊・印
+  row('詞書 a 語り / b 台詞の短冊（話者名の小札・墨の糸。字を出す途中 20 字）/ c ほどく者の声（滲み出る途中・ほどけて消える途中）', 168, (c) => {
+    const box = (x0: number, y0: number, hh: number, v: CaptionView, n: string) => { c.save(); c.translate(x0, y0); c.fillStyle = paperPattern(c, 'A1', scale); c.fillRect(0, 0, 480, hh); drawCaption(c, v, time, []); c.restore(); label(c, n, x0 + 240, y0 + hh - 3); };
+    box(0, 0, 52, { kind: 'narr', lines: ['芯にて、ほどく者 糸を引く。'], chars: Infinity, inT: 1, outK: 0 }, 'a 語り（1 行）');
+    box(0, 56, 52, { kind: 'voice', lines: ['……ひとつ、締まったか'], chars: Infinity, inT: 0.2, outK: 0 }, 'c 滲み出る途中（0.2 秒）');
+    box(0, 112, 52, { kind: 'voice', lines: ['……ひとつ、締まったか'], chars: Infinity, inT: 1, outK: 0.45 }, 'c ほどけて消える途中（0.45）');
+    c.save(); c.translate(480, 0); c.fillStyle = paperPattern(c, 'A1', scale); c.fillRect(0, 0, 480, 164); ground(c, 200, 150, 80); drawYori(c, 240, 150, 'talk', 0, 1, time);
+    drawCaption(c, { kind: 'say', lines: ['おまえの糸も、あれから紡いだ。', '取り返しておいで'], chars: 20, inT: 1, outK: 0, speaker: 'ヨリ', anchor: { x: 240, y: 150 - 31 } }, time, []);
+    drawCaption(c, { kind: 'say', lines: ['要の結び目を、大鼠が！'], chars: Infinity, inT: 1, outK: 0, speaker: 'ヨリ', anchor: { x: 560, y: 100 }, wait: true }, time, []); c.restore();
+    label(c, 'b 台詞（話者の頭上 6px）/ 画面外の話者（右）へ斜めの糸＋送り待ちの印', 720, 162);
+  });
+  row('c 全部（黒紙＋紅の字）/ 2 行の語り＋送り待ちの印 / 目的の短冊（常時 α0.6 / 強調）・「↑」の印 4 種・飛ばすの札・案内', 110, (c) => {
+    const box = (x0: number, y0: number, v: CaptionView) => { c.save(); c.translate(x0, y0); c.fillStyle = paperPattern(c, 'A1', scale); c.fillRect(0, 0, 480, 48); drawCaption(c, v, time, []); c.restore(); };
+    box(0, 0, { kind: 'voice', lines: ['来るがいい。', '芯ですべてを糸に還す'], chars: Infinity, inT: 1, outK: 0 });
+    box(480, 0, { kind: 'narr', lines: ['要の結び目、縫い留む。', 'されど大織布の結び目、なお七つ。'], chars: Infinity, inT: 1, outK: 0, wait: true });
+    c.save(); c.translate(0, 50); c.fillStyle = paperPattern(c, 'A1', scale); c.fillRect(0, 0, 960, 58);
+    drawObjectiveArt(c, '大鼠ハミカジリを追え ― 東へ', 'chase', 0, false); c.translate(170, 0); drawObjectiveArt(c, '芯へ ― 結び目 1/7', 'knot', 0.5, false); c.translate(130, 0); drawObjectiveArt(c, '芯の門へ ― 結び目 7/7', 'gate', 0, false);
+    c.translate(150, 0); ['↑', 'W', '上', '十字上'].forEach((l, i) => drawTalkMark(c, 20 + i * 28, 30, l, time)); drawSkipTag(c, 140, 18); c.restore();
+    c.save(); c.translate(480, 50 + 58 - 272); drawSkipHint(c, 0.3); c.restore();
+    label(c, '目的: 追え（常時）/ 結び目（強調中: 金泥の枠）/ 芯の門（常時）   「↑」: ↑ / W / 上 / 十字上   飛ばす ▸▸   もう一度で飛ばす（右下）', 480, 108);
+  });
+  // 8. deco の新種
+  row('ほどけていく里の deco（§11.6）: 干し布 still / pulled / limp・柴垣・案山子 fraying・綿の木 fluff / bare・釣瓶・欄干・料紙の破れ 小 / 大・齧られた反物・木箱 / 樽の倒れ（途中・倒れ）・東向きの糸・群衆・機・糸枠', 2 * 80, (c) => {
+    setDecoArea('A1');
+    c.fillStyle = paperPattern(c, 'A1', scale); c.fillRect(0, 0, W, 160);
+    const D = (o: Partial<DecoDef> & { k: string } & Record<string, unknown>, ox: number, oy: number, n: string) => { c.save(); c.translate(ox, oy); drawDecoArt(c, { x: 0, y: 0, ...o } as DecoDef, time, false); c.restore(); label(c, n, ox + ((o.w ?? 1) * 16) / 2, oy + 24); ground(c, ox - 4, oy + 16, (o.w ?? 1) * 16 + 8); };
+    D({ k: 'laundry', w: 4, h: 3.5, state: 'still' }, 10, 58, 'laundry still'); D({ k: 'laundry', w: 4, h: 3.5, state: 'pulled' }, 90, 58, 'pulled'); D({ k: 'laundry', w: 4, h: 3.5, state: 'limp' }, 170, 58, 'limp');
+    D({ k: 'fence', w: 4, h: 1.2 }, 250, 58, 'fence'); D({ k: 'scarecrow', state: 'fraying' }, 340, 58, 'scarecrow'); D({ k: 'cottonTree', h: 3 }, 390, 58, 'cottonTree fluff'); D({ k: 'cottonTree', h: 3, state: 'bare' }, 450, 58, 'bare');
+    D({ k: 'well', w: 2, h: 3 }, 510, 16, 'well'); D({ k: 'railing', w: 5 }, 570, 58, 'railing'); D({ k: 'scrap' }, 670, 58, 'scrap'); D({ k: 'crate', w: 2, h: 2, fallen: 0.5 }, 720, 42, 'crate 途中'); D({ k: 'crate', w: 2, h: 2, fallen: true }, 770, 42, 'crate 倒れ');
+    D({ k: 'barrel', w: 1.6, h: 2, fallen: 0.5 }, 830, 42, 'barrel 途中'); D({ k: 'barrel', w: 1.6, h: 2, fallen: true }, 880, 42, '倒れ');
+    D({ k: 'tear', w: 2, h: 2 }, 10, 100, 'tear 小'); D({ k: 'tear', w: 4, h: 4, size: 'L' }, 60, 86, 'tear 大'); D({ k: 'threads', w: 5, h: 2, dir: 'e' }, 160, 100, 'threads dir e');
+    D({ k: 'folk', w: 3, n: 4, act: 'huddle' }, 270, 138, 'folk（deco の群衆）'); D({ k: 'loom', w: 3 }, 360, 138, 'loom'); D({ k: 'frame' }, 430, 138, 'frame');
+    D({ k: 'crate', w: 2, h: 2 }, 480, 122, 'crate（既定）'); D({ k: 'barrel', w: 1.6, h: 2 }, 530, 122, 'barrel（既定）');
+  });
+  // 9. S0 の予兆
+  row('S0 の予兆（omen）: 窓の格子の隙間だけ紅（0.15 秒＝頂点）・灯籠の振れ（0.4 秒）・糸くず 5 本（0.5）', 80, (c) => {
+    setDecoArea('A1');
+    c.fillStyle = paperPattern(c, 'A1', scale); c.fillRect(0, 0, 480, 80);
+    const prev = getOpView();
+    [0, 0.1].forEach((om, i) => { setOpView(om ? { omen: om } : null); c.save(); c.translate(20 + i * 70, 10); drawDecoArt(c, { k: 'window', x: 0, y: 0, w: 2, h: 2.5 }, time, true); c.restore(); });
+    [0, 0.27].forEach((om, i) => { setOpView(om ? { omen: om } : null); c.save(); c.translate(180 + i * 50, 4); drawDecoArt(c, { k: 'lantern', x: 0, y: 0, h: 1 }, time, true); c.restore(); });
+    setOpView(prev);
+    drawOmenThreads(c, 300, 470, 4, 76, 0.5);
+    label(c, '窓 平常 / 予兆', 75, 66); label(c, '灯籠 平常 / 振れ', 220, 66); label(c, '糸くず', 385, 74);
+  });
+  const H = Y + 4;
+  const cv = document.createElement('canvas'); cv.width = W * scale; cv.height = H * scale;
+  const x = cv.getContext('2d')!; x.setTransform(scale, 0, 0, scale, 0, 0); x.lineCap = 'round'; x.lineJoin = 'round';
+  x.fillStyle = paperPattern(x, 'A1', scale); x.fillRect(0, 0, W, H);
+  x.fillStyle = P.sumi; x.font = '9px sans-serif'; x.fillText('導入演出（OP-1）の絵 一覧 — ART_BIBLE §11.13 ⑨（右向き＝前。描画関数だけで描く: 演出スクリプトなし）', 4, 13);
+  for (const cell of cells) { x.save(); x.fillStyle = P.sumi; x.font = '8px sans-serif'; x.fillText(cell.title, 4, cell.y - 3); x.translate(0, cell.y); cell.draw(x); x.restore(); }
+  return cv.toDataURL('image/png');
+}
+/** AD 確認用: ⑩ エンディングの一段の 1 枚（t 秒） */
+function endingShot(scale = 2, t = 1.2, time = 0.3): string {
+  const cv = document.createElement('canvas'); cv.width = VIEW_W * scale; cv.height = VIEW_H * scale;
+  const x = cv.getContext('2d')!; x.setTransform(scale, 0, 0, scale, 0, 0); drawEndingVillage(x, t, 2.5, time); return cv.toDataURL('image/png');
+}
+/** AD 確認用: OPENING の場面に相当する OpView のひな形（演出スクリプトが無い間の仮置き。部屋に入った後で呼ぶ） */
+function demo(name: string, p: { t?: number } = {}): OpView | null {
+  const K = OP_DEMO, fl = K.floor, t = p.t ?? 0;
+  const g = (window as any).__mv?.game as Game | undefined;
+  const px = g ? g.player.cx : 400;
+  const laundry = (state: string) => [{ k: 'laundry', ...K.laundry, state }, { k: 'laundry', ...K.laundry2, state }] as unknown as DecoDef[];
+  let v: OpView | null = null;
+  switch (name) {
+    case 's2a': v = { rift: { stage: 1, open: 1, near: 0, shadow: 1, pull: 0.22, village: 1 }, kaname: { x: K.kanameX, yFloor: fl, state: 'tied', u: 0 }, folkPull: 'pulled', captions: [{ kind: 'narr', lines: ['芯にて、ほどく者 糸を引く。'], chars: Infinity, inT: 1, outK: 0 }] }; opDev.deco = laundry('pulled'); break;
+    case 's2b': v = { rift: { stage: 1, open: 1, near: 0, shadow: 0, pull: 0.9 }, kaname: { x: K.kanameX, yFloor: fl, state: 'tied', u: 0 }, folkPull: 'pulled', actors: [{ who: 'hami', x: K.kanameX + 14, yFeet: fl, pose: 'bite', u: 0.62, facing: -1, knot: true, layer: 'fg' }] }; opDev.deco = laundry('pulled'); break;
+    case 's2c': v = { rift: { stage: 1, open: 1, near: 0, shadow: 0, pull: 0 }, kaname: { x: K.kanameX, yFloor: fl, state: 'bare', u: 0 }, folkPull: 'pulled', npcs: [{ who: 'yori', x: px - 34, yFeet: fl, pose: 'talk', u: 0, facing: 1 }], guide: { tx: px + 400, ty: fl - 140, tension: 0, rewind: 0 },
+      captions: [{ kind: 'narr', lines: ['芯にて、ほどく者 糸を引く。'], chars: Infinity, inT: 2, outK: 0 }, { kind: 'say', lines: ['おまえの糸も、あれから紡いだ。', '取り返しておいで'], chars: Infinity, inT: 1, outK: 0, speaker: 'ヨリ', anchor: { x: px - 34 - (g?.cam.x ?? 0), y: fl - 31 - (g?.cam.y ?? 0) }, wait: true }], skipTag: false }; opDev.deco = laundry('pulled'); break;
+    case 's2after': v = { rift: { stage: 1, open: 1, near: 0, shadow: 0, pull: 0 }, kaname: { x: K.kanameX, yFloor: fl, state: 'bare', u: 0 }, folkPull: 'pulled', npcs: [{ who: 'yori', x: 330, yFeet: fl, pose: 'idle', u: 0, facing: 1, mark: '↑' }], guide: { tx: px + 400, ty: fl - 140, tension: 0, rewind: 0 }, objective: { text: '大鼠ハミカジリを追え ― 東へ', icon: 'chase', hi: 0 } }; opDev.deco = laundry('pulled'); break;
+    case 's4': v = { rift: { stage: 1, open: 1, near: 0, shadow: 0, pull: 0 }, folkPull: 'limp', npcs: [{ who: 'yori', x: 20 * 16, yFeet: fl, pose: 'idle', u: 0, facing: 1, mark: '↑' }, { who: 'crowd', x: 6 * 16, yFeet: fl, pose: 'huddle', u: 0, facing: 1, n: 5, seed: 3 }, { who: 'monban', x: 12 * 16, yFeet: fl, pose: 'talk', u: 0, facing: 1, seed: 9 }],
+      actors: [{ who: 'hami', x: 160 + t * 300, yFeet: 200, pose: 'shadow', u: 0, facing: 1, layer: 'bg' }], fallen: true, objective: { text: '芯へ ― 結び目 1/7', icon: 'knot', hi: 0 } }; opDev.deco = []; break;
+    case 's9': v = { actors: [{ who: 'hami', x: 20 * 16, yFeet: 14 * 16 + 16, pose: t < 0.5 ? 'gnaw' : 'turn', u: t < 0.5 ? 0 : 0.35, facing: 1, layer: 'fg' }] }; opDev.deco = []; break;
+    case 's10': v = { actors: [{ who: 'knot', x: 27.5 * 16, y: 6.5 * 16, size: 18, state: 'unravel', u: 0.5, to: { x: 14 * 16, y: 13 * 16 } }], captions: [{ kind: 'narr', lines: ['要の結び目、縫い留む。', 'されど大織布の結び目、なお七つ。'], chars: Infinity, inT: 1, outK: 0 }, { kind: 'voice', lines: ['……ひとつ、締まったか'], chars: Infinity, inT: 1, outK: t }], guide: { tx: px + 300, ty: 100, tension: 0, rewind: 0.5 } }; opDev.deco = []; break;
+    case 's0': v = { omen: t || 0.1, captions: [{ kind: 'narr', lines: ['大織布の端、端切れの里。', '糸巻き人形ツムギは、ここで紡がれた。'], chars: Infinity, inT: 1, outK: 0 }] }; opDev.deco = []; break;
+    default: v = null; opDev.deco = [];
+  }
+  setOpView(v); return v;
+}
+(window as any).__mvArt = { perf, poseSheet, setArt, cfg: artCfg, bakeParts, bench, veilStats, benchVeil,
+  op: { set: setOpView, get: getOpView, sheet: opSheet, ending: endingShot, demo, dev: opDev, captionRect, objectiveRect, hudRects: () => hudRects((window as any).__mv.game), riftGeom } };

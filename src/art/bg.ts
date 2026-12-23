@@ -289,9 +289,18 @@ function bakeYatai(I: { w: number; h: number; kind: string }, s: number, seed: n
 }
 
 /** 層を描く（毎フレーム）。cx, cy はカメラ（論理） */
-export function drawBgLayers(ctx: CanvasRenderingContext2D, bgA: BgArt, cx: number, cy: number) {
-  for (const L of bgA.layers) putPart(ctx, L.b, Math.round(cx * L.f * 2) / 2, Math.round(cy * L.f * 2) / 2, VIEW_W, VIEW_H, 0, 0);
+/** 背景の層を描く。hook（導入演出 §11.10）: after(i) は i 番目の層の直後に呼ぶ（A1 の屋外は 0=L1 遠景・1=L2 遠霞）、alpha(i) はその層の不透明度
+ *  （A1_03 の「近い芯」へのクロスフェードで L1 を薄くする）。hook が無ければ従来どおり */
+export function drawBgLayers(ctx: CanvasRenderingContext2D, bgA: BgArt, cx: number, cy: number, hook?: { after?: (i: number) => void; alpha?: (i: number) => number }) {
+  if (!hook) { for (const L of bgA.layers) putPart(ctx, L.b, Math.round(cx * L.f * 2) / 2, Math.round(cy * L.f * 2) / 2, VIEW_W, VIEW_H, 0, 0); return; }
+  bgA.layers.forEach((L, i) => {
+    const a = hook.alpha ? hook.alpha(i) : 1;
+    if (a > 0) { if (a < 1) ctx.globalAlpha = a; putPart(ctx, L.b, Math.round(cx * L.f * 2) / 2, Math.round(cy * L.f * 2) / 2, VIEW_W, VIEW_H, 0, 0); ctx.globalAlpha = 1; }
+    hook.after?.(i);
+  });
 }
+/** 導入演出: その部屋の背景が「屋外の A1」（L0 の後に L1 遠景を持つ）か（裂け目・近い芯を出せる部屋） */
+export function hasSky(id: string, area: string): boolean { return area === 'A1' && !INTERIORS[id] && !UNDERGROUND.has(id); }
 export function drawFrontKasumi(ctx: CanvasRenderingContext2D, bgA: BgArt, cx: number) {
   const L = bgA.front; if (!L) return;
   const sx = Math.round(cx * L.f * 2) / 2;

@@ -6,6 +6,8 @@ import type { Game } from '../game';
 import { Baked, P, bake, fontM, hashStr, mix, put, putPart, rgba, rng, scaleOf, sunago, textM, textV, wrapM } from './core';
 import { knot } from './props';
 import { hintText } from '../hints';
+import { drawFolk, drawYori } from './npc';
+import { OP_DEMO } from './opening';
 
 // ---------------------------------------------------------------- 焼き込みのキャッシュ
 const cache = new Map<string, Baked>();
@@ -465,4 +467,32 @@ export function kotobaToast(s: number, key: string, msg: string, size: number, m
   lines.forEach((ln, i) => textM(b.x, ln, w / 2, 5 + size + i * lh - 0.5, P.sumi, 'center', size));
   toastCache.set(ck, b); if (toastCache.size > 40) toastCache.delete(toastCache.keys().next().value as string);
   return b;
+}
+
+// ---------------------------------------------------------------- エンディングの一段（ART_BIBLE §11.9 A-12、P2）
+/** 背景（A1_02 の右画面の構図: 裂け目＝段階 5、要の柱 restored、干し布 still、朝のすやり霞）を焼く関数。index.ts が入れる（循環 import を避ける） */
+let villageScene: ((x: CanvasRenderingContext2D, s: number) => void) | null = null;
+export function setVillageScene(fn: (x: CanvasRenderingContext2D, s: number) => void) { villageScene = fn; }
+/** 既存の drawEndingArt の前に呼ぶ一段（t は秒、dur は 2.5 か 1.0）。1 枚に焼いて（480×272、1 回だけ）、人物だけ毎フレーム */
+export function drawEndingVillage(ctx: CanvasRenderingContext2D, t: number, dur: number, time: number) {
+  const W = VIEW_W, H = VIEW_H, s = scaleOf(ctx);
+  put(ctx, cachedUI('endVillage', W, H, s, (x) => { if (villageScene) villageScene(x, s); else { x.fillStyle = P.gofun; x.fillRect(0, 0, W, H); } }), 0, 0);
+  // ヨリ（lookUp）と端切れ衆 4〜5 体（wave 2 体・idle）が東を向いて見上げる
+  const fl = OP_DEMO.floor - OP_DEMO.camY, kx = OP_DEMO.kanameX - OP_DEMO.camX;
+  ctx.save(); ctx.translate(0, 0);
+  drawFolk(ctx, kx - 70, fl, 'mihari', 'idle', 1, time, 3);
+  drawFolk(ctx, kx - 52, fl, 'hoshite', 'wave', 1, time + 0.3, 5);
+  drawYori(ctx, kx - 32, fl, 'lookUp', 0, 1, time);
+  drawFolk(ctx, kx - 14, fl, 'itoguruma', 'wave', 1, time + 0.7, 8);
+  drawFolk(ctx, kx + 18, fl, 'monban', 'idle', 1, time + 1.1, 11);
+  ctx.restore();
+  // 語りの詞書（§11.7 a）
+  if (t > 0.4) {
+    const msg = '布は閉じ、里に朝が来た。', bw = 176, bh = 22;
+    const b = cachedUI('endVillageNarr', bw, bh, s, (x) => { kotobaBand(x, bw, bh, hashStr(msg), 0.93, true); textM(x, msg, bw / 2, 15, P.sumi, 'center', 11); });
+    ctx.save(); ctx.globalAlpha = Math.min(1, (t - 0.4) / 0.25); put(ctx, b, Math.round(W / 2 - bw / 2), 6); ctx.restore();
+  }
+  // 0〜0.4 秒で胡粉から溶け出し、終わりは既存の drawEndingArt の胡粉のフェードへつなぐ
+  const a = t < 0.4 ? 1 - t / 0.4 : t > dur - 0.4 ? Math.min(1, (t - (dur - 0.4)) / 0.4) : 0;
+  if (a > 0) { ctx.fillStyle = rgba(P.gofun, a); ctx.fillRect(0, 0, W, H); }
 }

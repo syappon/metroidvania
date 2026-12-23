@@ -4,7 +4,7 @@ import type { Game } from '../game';
 import { PHYS } from '../constants';
 import { P, brush, harai, rgba } from './core';
 
-export type Arm = 'rest' | 'thrust' | 'down' | 'up' | 'wall' | 'spread' | 'reach';
+export type Arm = 'rest' | 'thrust' | 'down' | 'up' | 'wall' | 'spread' | 'reach' | 'raise';
 export interface Pose {
   lean: number; bob: number;
   hemF: number; hemB: number; hemW: number; hemOpen: number;
@@ -12,11 +12,17 @@ export interface Pose {
   hair: number; hairLen: number; head: number;
   arm: Arm; spool: number; spoolGlow: number; crouch: number; kazuki: number;
   white: boolean; sil: boolean; t: number;
+  /** 演出の所作（§11.8）: nod＝うなずく 0.4 秒の進み 0..1、tug＝糸に引かれる 0.3 秒の進み（符号つき: + が前＝顔の向き）。既定 0 */
+  nod: number; tug: number;
 }
 export const basePose = (t = 0): Pose => ({
   lean: 0, bob: 0, hemF: 0, hemB: 0, hemW: 6.3, hemOpen: 0, slvF: -0.12, slvB: 0.12, slvOpen: 0,
-  hair: 0.12, hairLen: 1, head: 0, arm: 'rest', spool: 0, spoolGlow: 0, crouch: 0, kazuki: 0, white: false, sil: false, t,
+  hair: 0.12, hairLen: 1, head: 0, arm: 'rest', spool: 0, spoolGlow: 0, crouch: 0, kazuki: 0, white: false, sil: false, t, nod: 0, tug: 0,
 });
+/** うなずきの角度の割合: 0〜0.15 で前へ、0.1 秒止め、0.15 秒で戻す（0.4 秒を 0..1 に） */
+function nodK(u: number): number { if (u <= 0 || u >= 1) return 0; const t = u * 0.4; return t < 0.15 ? t / 0.15 : t < 0.25 ? 1 : 1 - (t - 0.25) / 0.15; }
+/** 糸に引かれる割合（符号つき） */
+function tugK(v: number): number { if (!v) return 0; const u = Math.abs(v); return u >= 1 ? 0 : Math.sign(v) * Math.sin(Math.PI * Math.min(1, u * 1.6)) * (u > 0.62 ? (1 - u) / 0.38 : 1); }
 
 const LW = 1;          // 外輪郭（鉄線描）
 const LW_IN = 0.5;     // 内側の線
@@ -29,7 +35,14 @@ function finish(ctx: CanvasRenderingContext2D, p: Pose, fill: string) {
 
 /** 袖（肩の支点からの局所座標。+y が垂れる向き） */
 function sleeve(ctx: CanvasRenderingContext2D, p: Pose, front: boolean, ang: number) {
-  const L = 7.2 + p.slvOpen * 1.6, W = 5 + p.slvOpen * 1.8;
+  const raise = front && p.arm === 'raise';
+  const L = raise ? 5.2 : 7.2 + p.slvOpen * 1.6, W = 5 + p.slvOpen * 1.8;
+  if (raise && !p.sil) { // 針を掲げる: 袖が肘まで滑り落ち、前腕（胡粉）が見える
+    ctx.save(); ctx.translate(2.2, -14); ctx.rotate(ang);
+    ctx.strokeStyle = P.sumi; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(1.2, L - 1); ctx.lineTo(2.2, L + RAISE_EXT); ctx.stroke();
+    ctx.strokeStyle = col(p, P.gofun); ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.restore();
+  }
   ctx.save();
   ctx.translate(front ? 2.2 : -2.4, -14);
   ctx.rotate(ang);
@@ -53,23 +66,28 @@ function sleeve(ctx: CanvasRenderingContext2D, p: Pose, front: boolean, ang: num
 }
 
 /** 針（前の手） */
+const RAISE_EXT = 4.6;
 function needle(ctx: CanvasRenderingContext2D, p: Pose) {
   if (p.sil) return;
-  const L = 7.2 + p.slvOpen * 1.6;
+  const raise = p.arm === 'raise';
+  const L = raise ? 5.2 + RAISE_EXT + 0.4 : 7.2 + p.slvOpen * 1.6;
   ctx.save();
-  ctx.translate(2.2, -14); ctx.rotate(p.slvF); ctx.translate(2.4, L - 0.2); // 手元
+  ctx.translate(2.2, -14); ctx.rotate(p.slvF); ctx.translate(raise ? 2.2 : 2.4, L - 0.2); // 手元
   let a: number; // 針の向き（手元の局所座標、0 = +y）
   switch (p.arm) {
     case 'thrust': case 'reach': a = -p.slvF - Math.PI / 2; break; // 水平に前へ
     case 'down': a = -p.slvF; break;
     case 'up': a = -p.slvF + Math.PI; break;
+    case 'raise': a = -p.slvF + Math.PI; break; // 真上
     default: a = -p.slvF - Math.PI * 0.82; // 前上がり
   }
   ctx.rotate(a);
   ctx.strokeStyle = P.sumi; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(0, -1.2); ctx.lineTo(0, 8.6); ctx.stroke();
   ctx.strokeStyle = P.gindei; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(0, -1.2); ctx.lineTo(0, 8.6); ctx.stroke();
-  // 針穴から朱の糸
-  ctx.strokeStyle = P.shu; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(0, -1.2); ctx.quadraticCurveTo(-1.2, -2.2, -0.8 + Math.sin(p.t * 5) * 0.4, -3.4); ctx.stroke();
+  // 針穴から朱の糸（掲げた時は 2px 垂れる）
+  ctx.strokeStyle = P.shu; ctx.lineWidth = 0.6; ctx.beginPath();
+  if (raise) { ctx.moveTo(0, 8.4); ctx.quadraticCurveTo(-1.0, 8.0, -1.2, 6.2); } else { ctx.moveTo(0, -1.2); ctx.quadraticCurveTo(-1.2, -2.2, -0.8 + Math.sin(p.t * 5) * 0.4, -3.4); }
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -119,7 +137,8 @@ function hairStrand(ctx: CanvasRenderingContext2D, p: Pose) {
   // 糸巻きから流れる墨の糸＝垂髪（3 節、後ろほど遅れる）
   const seg = 3.3 * p.hairLen;
   const sw = Math.sin(p.t * Math.PI * 2 / 2.4) * 0.08;
-  const a1 = p.hair * 0.75 + sw * 0.5, a2 = p.hair + sw, a3 = p.hair * 1.15 + sw * 1.6;
+  const hr = p.nod || p.tug ? p.hair - nodK(p.nod) * 0.3 - tugK(p.tug) * 0.45 : p.hair;
+  const a1 = hr * 0.75 + sw * 0.5, a2 = hr + sw, a3 = hr * 1.15 + sw * 1.6;
   const v = (a: number) => [Math.sin(a) * -seg, Math.cos(a) * seg];
   const p0 = [-3.0, -18.2];
   const d1 = v(a1), d2 = v(a2), d3 = v(a3);
@@ -139,7 +158,7 @@ function hairStrand(ctx: CanvasRenderingContext2D, p: Pose) {
 
 function head(ctx: CanvasRenderingContext2D, p: Pose) {
   ctx.save();
-  ctx.translate(0.3, -15.4); ctx.rotate(p.head); ctx.translate(-0.3, 15.4);
+  ctx.translate(0.3, -15.4); ctx.rotate(p.nod ? p.head + nodK(p.nod) * 0.25 : p.head); ctx.translate(-0.3, 15.4);
   // 顔（胡粉、やや下ぶくれ）
   ctx.beginPath();
   ctx.moveTo(0.3, -22.1);
@@ -171,6 +190,7 @@ function head(ctx: CanvasRenderingContext2D, p: Pose) {
   // 糸巻き（髻の位置）: 檜皮の軸に墨の糸、両端に金泥の鍔。二段ジャンプで 1 回転（横に潰して見せる）
   ctx.save();
   ctx.translate(0, -23.6);
+  if (p.tug) ctx.rotate(tugK(p.tug) * 0.15);
   const sq = Math.cos(p.spool * Math.PI * 2);
   ctx.scale(Math.abs(sq) < 0.15 ? 0.15 * Math.sign(sq || 1) : sq, 1);
   if (p.spoolGlow > 0 && !p.sil) { ctx.fillStyle = rgba(P.gofun, 0.8 * p.spoolGlow); ctx.beginPath(); ctx.arc(0, 0, 4.5, 0, Math.PI * 2); ctx.fill(); }
@@ -208,7 +228,7 @@ export function drawFigure(ctx: CanvasRenderingContext2D, p: Pose) {
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   ctx.rotate(p.lean);
   if (!p.sil && !p.white) { ctx.fillStyle = P.gofun; ctx.fillRect(Math.min(5.2, p.hemF + 3.8), -1.0, 1.6, 1.0); ctx.fillStyle = P.sumi; ctx.fillRect(Math.min(5.2, p.hemF + 3.8), -0.2, 1.6, 0.2); }
-  const up = p.bob + p.crouch * 3.2;
+  const up = p.nod ? p.bob + p.crouch * 3.2 + nodK(p.nod) * 0.5 : p.bob + p.crouch * 3.2;
   ctx.save(); ctx.translate(0, up); sleeve(ctx, p, false, p.slvB); hairStrand(ctx, p); ctx.restore();
   ctx.save();
   if (p.crouch > 0) { ctx.translate(0, -0.6); ctx.scale(1, 1 - p.crouch * 0.3); }
@@ -328,4 +348,34 @@ export function drawSlash(ctx: CanvasRenderingContext2D, aw: number, u: number, 
   ctx.globalAlpha = fade; ctx.fillStyle = P.sumi;
   if (stroke.length > 1 && reveal > 0.05) brush(ctx, stroke, harai(3));
   ctx.restore();
+}
+
+// ---------------------------------------------------------------- 導きの糸（§11.8 A-7）
+/** 糸巻き（sx,sy）から目標（tx,ty）の方向へ伸びる墨 0.7px の糸。はじめ 32px は α1.0、その先は α0.45（2 段）。
+ *  水平から 12° 未満の向きは上向き 12° に起こす（下向きの部屋は呼ぶ側が下 60〜80° の目標を渡す）。
+ *  view を渡すと、その矩形の端まで伸ばす（画面端まで）。tension 1 で弛み 0・揺れ 0、rewind 0..1 で先端から起点へ縮む */
+export function drawGuideThread(ctx: CanvasRenderingContext2D, sx: number, sy: number, tx: number, ty: number, tension: number, rewind: number, time: number, view?: { x: number; y: number; w: number; h: number }) {
+  let dx = tx - sx, dy = ty - sy; const d0 = Math.hypot(dx, dy) || 1; dx /= d0; dy /= d0;
+  const MIN = 12 * Math.PI / 180;
+  if (Math.abs(dy) < Math.sin(MIN)) { const sg = dx < 0 ? -1 : 1; dx = sg * Math.cos(MIN); dy = -Math.sin(MIN); }
+  let len = d0;
+  if (view) { // 画面の矩形の端までの長さ
+    const tX = dx > 0 ? (view.x + view.w - sx) / dx : dx < 0 ? (view.x - sx) / dx : 1e9, tY = dy > 0 ? (view.y + view.h - sy) / dy : dy < 0 ? (view.y - sy) / dy : 1e9;
+    len = Math.max(0, Math.min(tX, tY));
+  }
+  len *= 1 - Math.max(0, Math.min(1, rewind));
+  if (len < 1) return;
+  const ten = Math.max(0, Math.min(1, tension));
+  const sag = (1 + 3 * Math.min(1, len / 240)) * (1 - ten), sway = Math.sin(time * Math.PI * 2 / 1.8) * 1.5 * (1 - ten);
+  const ex = sx + dx * len, ey = sy + dy * len;
+  // 弛みは重力の向き（下）へ。揺れは糸に垂直
+  const mx = (sx + ex) / 2 - dy * sway, my = (sy + ey) / 2 + sag * 2 + dx * sway;
+  const N = 28, pts: number[][] = [];
+  for (let i = 0; i <= N; i++) { const t = i / N, v = 1 - t; pts.push([v * v * sx + 2 * v * t * mx + t * t * ex, v * v * sy + 2 * v * t * my + t * t * ey]); }
+  ctx.save(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  let acc = 0, i = 1;
+  ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
+  for (; i <= N; i++) { const seg = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (acc + seg > 32) { const k = (32 - acc) / seg, qx = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, qy = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k; ctx.lineTo(qx, qy); ctx.stroke(); ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.moveTo(qx, qy); break; } acc += seg; ctx.lineTo(pts[i][0], pts[i][1]); }
+  for (; i <= N; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.stroke(); ctx.restore();
 }

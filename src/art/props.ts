@@ -5,6 +5,11 @@ import type { Game, RtEnt } from '../game';
 import { ITEM_BY_ID } from '../items';
 import { AREA_ART, P, brush, harai, hashStr, inBand, mix, rgba, rng, styleOf } from './core';
 import type { Proj } from '../enemies';
+import { SILK, getOpView, omenLanternAngle, omenWindowAlpha } from './opening';
+import { drawCrowd, type FolkAct } from './npc';
+
+/** 導入演出の deco の追加の値（部屋データの型は変えない: 読むだけ） */
+type DX = DecoDef & { state?: string; fallen?: boolean | number; dir?: string; act?: string; n?: number; size?: string; seed?: number };
 
 let BG = '#d6c296';
 let LINE: string = P.sumi; // 装飾の描き起こしの線（暗い地では金泥/銀泥: 紺紙金泥の要領）
@@ -96,6 +101,8 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
     }
     case 'lantern': { // 釣灯籠
       const ly = y + h;
+      const om = getOpView()?.omen; // S0 の予兆: 吊り点を支点に ±0.12rad の減衰振動（2 往復）
+      if (om) { const a = omenLanternAngle(om); ctx.translate(x + 8, y); ctx.rotate(a); ctx.translate(-x - 8, -y); }
       ctx.strokeStyle = LINE; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(x + 8, y); ctx.lineTo(x + 8, ly); ctx.stroke();
       ctx.fillStyle = rgba(band(P.ni), 0.1 + Math.sin(time * 3 + x) * 0.03); ctx.beginPath(); ctx.arc(x + 8, ly + 8, 15, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.moveTo(x + 2, ly + 3); ctx.lineTo(x + 8, ly - 0.5); ctx.lineTo(x + 14, ly + 3); ctx.closePath(); ctx.fillStyle = WOOD; ctx.fill(); inkStroke(ctx);
@@ -137,6 +144,8 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
         break;
       }
       ctx.beginPath(); ctx.rect(x, y, w, h); ctx.fillStyle = rgba(band(P.gofun), interior ? 0.35 : 0.55); ctx.fill(); inkStroke(ctx, 0.7);
+      const om = getOpView()?.omen, oa = om ? omenWindowAlpha(om) : 0;
+      if (oa > 0) { ctx.fillStyle = rgba(P.beni, oa); for (let k = 0; k < w - 1; k += 3) ctx.fillRect(x + k + 0.35, y + 0.4, Math.min(3, w - k) - 0.7, h - 0.8); } // S0 の予兆: 格子の隙間だけ紅（ぼかし・放射なし）
       ctx.strokeStyle = rgba(LINE, 0.7); ctx.lineWidth = 0.6; ctx.beginPath();
       for (let k = 3; k < w - 1; k += 3) { ctx.moveTo(x + k, y); ctx.lineTo(x + k, y + h); }
       ctx.stroke();
@@ -144,6 +153,8 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       break;
     }
     case 'barrel': { // 桶
+      const fb = fallenK(d as DX);
+      if (fb > 0) { drawBarrelFallen(ctx, x, y, w, h, fb); break; }
       ctx.beginPath(); ctx.moveTo(x + 1.5, y + 2); ctx.lineTo(x + w - 1.5, y + 2); ctx.lineTo(x + w - 3, y + h); ctx.lineTo(x + 3, y + h); ctx.closePath();
       ctx.fillStyle = soft(P.taisha, 0.25); ctx.fill(); inkStroke(ctx);
       ctx.beginPath(); ctx.ellipse(x + w / 2, y + 2, w / 2 - 1.5, 1.6, 0, 0, Math.PI * 2); ctx.fillStyle = soft(P.hiwada, 0.2); ctx.fill(); inkStroke(ctx, 0.6);
@@ -195,6 +206,8 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       break;
     }
     case 'crate': { // 唐櫃風の木箱
+      const fc = fallenK(d as DX);
+      if (fc > 0) { drawCrateFallen(ctx, x, y, w, h, fc); break; }
       ctx.beginPath(); ctx.rect(x + 0.5, y + 0.5, w - 1, h - 1); ctx.fillStyle = soft(P.taisha, 0.3); ctx.fill();
       // 輪郭は左・上・右の 3 辺だけ（底は床の線と重なるので引かない＝立てる面のすぐ上に背景の水平な墨線を置かない: §2.4-2）
       ctx.beginPath(); ctx.moveTo(x + 0.5, y + h); ctx.lineTo(x + 0.5, y + 0.5); ctx.lineTo(x + w - 0.5, y + 0.5); ctx.lineTo(x + w - 0.5, y + h);
@@ -398,6 +411,7 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       break;
     }
     case 'threads': { // ほどけて垂れる糸（A8 の芯）: 紫と金泥の細い縦糸。紅は使わない（上縁色・破れ目の縁の色）
+      if ((d as DX).dir === 'e') { drawThreadsEast(ctx, d as DX, x, y, w, h, time); break; }
       ctx.lineWidth = 0.6;
       for (let k = 0; k < w; k += 6) {
         const len = h * (0.5 + ((k * 11 + d.y) % 7) / 12), ph = k * 0.7 + d.x;
@@ -411,10 +425,192 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       }
       break;
     }
+    case 'laundry': case 'fence': case 'scarecrow': case 'cottonTree': case 'well': case 'railing': case 'tear': case 'scrap': case 'folk': case 'loom': case 'frame':
+      drawOpDeco(ctx, d as DX, x, y, w, h, time); break;
     default: ok = false;
   }
   ctx.restore();
   return ok;
+}
+
+// ---------------------------------------------------------------- 導入演出の deco（ART_BIBLE §11.6）。色はすべて背景の帯（soft/inBand）
+const TAU = Math.PI * 2;
+/** 倒れの進み 0..1（d.fallen か、演出の OpView.fallen） */
+function fallenK(d: DX): number { const v = d.fallen ?? getOpView()?.fallen; return v === true ? 1 : typeof v === 'number' ? Math.max(0, Math.min(1, v)) : 0; }
+/** 干し布・案山子・糸の状態（d.state か、演出の OpView.folkPull） */
+function pullOf(d: DX): string { return d.state ?? getOpView()?.folkPull ?? 'still'; }
+function drawCrateFallen(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, k: number) {
+  // 20〜35° 傾いて蓋がずれる（天面を水平にしない）。倒れる途中は 12°
+  const a = (k < 1 ? 0.21 : 0.5), px = x + w - 1, py = y + h;
+  ctx.translate(px, py); ctx.rotate(a); ctx.translate(-px, -py);
+  ctx.beginPath(); ctx.rect(x + 0.5, y + 3.5, w - 1, h - 4); ctx.fillStyle = soft(P.taisha, 0.3); ctx.fill();
+  ctx.strokeStyle = rgba(LINE, 0.55); ctx.lineWidth = LN; ctx.stroke();
+  ctx.strokeStyle = rgba(LINE, 0.5); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(x + w / 2, y + 4); ctx.lineTo(x + w / 2, y + h - 0.5); ctx.stroke();
+  // ずれた蓋（左上へ 4px 浮く）
+  ctx.save(); ctx.translate(x - 3, y + 1); ctx.rotate(-0.16);
+  ctx.beginPath(); ctx.rect(0, 0, w - 1, 3); ctx.fillStyle = soft(P.taisha, 0.4); ctx.fill(); ctx.strokeStyle = rgba(LINE, 0.55); ctx.lineWidth = 0.6; ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = band(P.kindei); ctx.fillRect(x + w / 2 - 1.5, y + h * 0.5, 3, 2.5);
+}
+function drawBarrelFallen(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, k: number) {
+  // 横倒し（箍が楕円に）。途中の 1 枚は 40° 傾けた桶
+  const by = y + h;
+  if (k < 1) { ctx.translate(x + w, by); ctx.rotate(0.7); ctx.translate(-x - w, -by); }
+  const L = h - 1, R = Math.min(w, h) * 0.42 + 2, cx = x + w / 2 + (k < 1 ? 0 : -L / 2 + 4), cy = by - R;
+  if (k < 1) { ctx.beginPath(); ctx.moveTo(x + 1.5, y + 2); ctx.lineTo(x + w - 1.5, y + 2); ctx.lineTo(x + w - 3, by); ctx.lineTo(x + 3, by); ctx.closePath(); ctx.fillStyle = soft(P.taisha, 0.25); ctx.fill(); inkStroke(ctx); return; }
+  ctx.beginPath(); ctx.moveTo(cx, cy - R); ctx.lineTo(cx + L, cy - R + 1.2); ctx.lineTo(cx + L, cy + R - 1.2); ctx.lineTo(cx, cy + R); ctx.closePath();
+  ctx.fillStyle = soft(P.taisha, 0.25); ctx.fill(); inkStroke(ctx);
+  ctx.beginPath(); ctx.ellipse(cx, cy, 1.8, R, 0, 0, TAU); ctx.fillStyle = soft(P.hiwada, 0.2); ctx.fill(); inkStroke(ctx, 0.6); // 口
+  ctx.strokeStyle = soft(P.gunjo, 0.3); ctx.lineWidth = 1.4;
+  for (const t of [0.25, 0.75]) { ctx.beginPath(); ctx.ellipse(cx + L * t, cy, 1.6, R - 0.4 * t, 0, -Math.PI / 2, Math.PI / 2); ctx.stroke(); }
+}
+function drawThreadsEast(ctx: CanvasRenderingContext2D, d: DX, x: number, y: number, w: number, h: number, time: number) {
+  // A1_12: 枝から東へ斜め 10〜25° に張る糸 3〜6 本（薄墨 0.5、水平に張らない）
+  const R = rng(hashStr('thE' + d.x + ',' + d.y)), n = 3 + Math.floor(R() * 4);
+  ctx.strokeStyle = rgba(P.usuzumi, 0.85); ctx.lineWidth = 0.5;
+  for (let i = 0; i < n; i++) {
+    const sx = x + R() * w * 0.4, sy = y + R() * h, a = (10 + R() * 15) * Math.PI / 180, L = w * (0.5 + R() * 0.5), ex = sx + Math.cos(a) * L, ey = sy - Math.sin(a) * L;
+    const sw = Math.sin(time * TAU / 2.4 + i) * 0.8;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo((sx + ex) / 2, (sy + ey) / 2 + 1.5 + sw, ex, ey); ctx.stroke();
+  }
+}
+/** 継ぎはぎの小さな胴（案山子）: 生成り・鳥の子の多角形＋暗い当て布、縫い目の破線 */
+function patchBody(ctx: CanvasRenderingContext2D, cx: number, top: number, bw: number, bh: number) {
+  const body = new Path2D(); body.moveTo(cx - bw * 0.35, top); body.lineTo(cx + bw * 0.35, top); body.lineTo(cx + bw * 0.5, top + bh); body.lineTo(cx - bw * 0.5, top + bh); body.closePath();
+  ctx.save(); ctx.clip(body);
+  ctx.fillStyle = soft(P.kinu, 0.1); ctx.fillRect(cx - bw, top, bw * 2, bh);
+  ctx.fillStyle = soft(P.torinoko, 0.1); ctx.beginPath(); ctx.moveTo(cx - 0.5, top); ctx.lineTo(cx + bw, top); ctx.lineTo(cx + bw, top + bh * 0.55); ctx.lineTo(cx + 0.6, top + bh * 0.6); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = soft(P.taisha, 0.2); ctx.fillRect(cx - bw * 0.45, top + bh * 0.55, bw * 0.4, bh * 0.35);
+  ctx.strokeStyle = rgba(P.usuzumi, 0.9); ctx.lineWidth = 0.5; ctx.setLineDash([1, 1]);
+  ctx.beginPath(); ctx.moveTo(cx - 0.5, top); ctx.lineTo(cx + 0.6, top + bh); ctx.moveTo(cx - bw, top + bh * 0.58); ctx.lineTo(cx + bw, top + bh * 0.55); ctx.stroke(); ctx.setLineDash([]);
+  ctx.restore();
+  ctx.strokeStyle = LINE; ctx.lineWidth = 0.8; ctx.stroke(body);
+}
+function drawOpDeco(ctx: CanvasRenderingContext2D, d: DX, x: number, y: number, w: number, h: number, time: number) {
+  const T = TILE, base = y + T, R = rng(hashStr(d.k + d.x + ',' + d.y));
+  switch (d.k) {
+    case 'laundry': { // 干し布の綱: 竿 2 本（檜皮を帯に寄せた 1.2px の線）の間に綱（薄墨 0.6、弛み ≥ 6px/48px）。端切れ 3〜5 枚
+      const st = pullOf(d), x0 = x + 2, x1 = x + w - 2, top = base - h;
+      ctx.strokeStyle = WOOD; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(x0, base); ctx.lineTo(x0 + 0.4, top - 1); ctx.moveTo(x1, base); ctx.lineTo(x1 - 0.4, top - 1); ctx.stroke();
+      ctx.strokeStyle = rgba(LINE, 0.55); ctx.lineWidth = 0.4; ctx.stroke();
+      const sag = st === 'pulled' ? 3 : Math.max(6, (x1 - x0) / 48 * 6.5);
+      const rope = (t: number) => [x0 + (x1 - x0) * t, top + 4 * sag * t * (1 - t)] as const; // 放物線（弛み = sag）
+      ctx.strokeStyle = rgba(P.usuzumi, 0.95); ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(x0, top); ctx.quadraticCurveTo((x0 + x1) / 2, top + sag * 2, x1, top); ctx.stroke();
+      const n = Math.max(3, Math.min(5, Math.round((x1 - x0) / 13))), cols = [P.kinu, P.byakuroku, P.odo, P.taisha];
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.6) / (n + 0.2), [ax, ay] = rope(t), cw = 8 + R() * 6, ch = 8 + R() * 6, col = soft(cols[(i + Math.floor(R() * 4)) % 4], 0.3);
+        const ang = st === 'pulled' ? -(50 + R() * 15) * Math.PI / 180 : st === 'limp' ? 0 : Math.sin(time * TAU / 2.4 + i) * 0.08;
+        ctx.save(); ctx.translate(ax, ay); ctx.rotate(ang);
+        const cut = 2 + R() * 3; // 裾は斜めに裂けた形（下辺を水平にしない）
+        ctx.beginPath(); ctx.moveTo(-cw / 2, 0); ctx.lineTo(cw / 2, 0); ctx.lineTo(cw / 2 - 0.5, ch); ctx.lineTo(cw * 0.1, ch - cut * 0.5); ctx.lineTo(-cw * 0.2, ch - cut); ctx.lineTo(-cw / 2 + 0.4, ch - cut * 1.4); ctx.closePath();
+        ctx.fillStyle = col; ctx.fill(); inkStroke(ctx, 0.6);
+        if (st === 'limp') { ctx.strokeStyle = rgba(P.usuzumi, 0.85); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(cw / 2 - 1, ch); ctx.quadraticCurveTo(cw / 2 - 0.4, ch + 3, cw / 2 - 1.4, ch + 5 + i % 2); if (i % 2) { ctx.moveTo(-cw * 0.2, ch - cut); ctx.lineTo(-cw * 0.25, ch - cut + 4); } ctx.stroke(); }
+        ctx.restore();
+      }
+      break;
+    }
+    case 'fence': { // 柴垣: 細枝の束（0.6〜1px の縦の筆線、3〜5 本ずつ、2px の隙間）、高さ 16〜20、上端 3〜5px 不揃い、16px ごとに隙間
+      const H = Math.max(16, Math.min(20, h || 18));
+      let px = x;
+      while (px < x + w - 2) {
+        if (((px - x) % 16) > 12) { px += 4; continue; } // 16px ごとに隙間（24px 以上の連続した上辺を作らない）
+        const nb = 3 + Math.floor(R() * 3);
+        for (let i = 0; i < nb; i++) {
+          const top = base - H + R() * 4.5, lean = (R() - 0.5) * 1.6;
+          ctx.fillStyle = i % 2 ? rgba(P.usuzumi, 0.9) : rgba(P.sumi, 0.75);
+          brush(ctx, [[px + i * 0.9, base], [px + i * 0.9 + lean * 0.5, (base + top) / 2], [px + i * 0.9 + lean, top]], (t) => (0.6 + R() * 0.4) * (1 - t * 0.5));
+        }
+        px += nb * 0.9 + 2;
+      }
+      break;
+    }
+    case 'scarecrow': { // 案山子: 縦の棒（1.2px）＋腕木（0.8px の線、水平から 10° 傾ける）、胴は端切れの継ぎはぎ、頭は包み（目なし）、高さ 30
+      const cx = x + 8, H = 30, top = base - H;
+      ctx.strokeStyle = WOOD; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(cx, base); ctx.lineTo(cx, top + 6); ctx.stroke();
+      const a = 10 * Math.PI / 180, ay = top + 11; // 腕木（床から 19px 上: 20px 以上を保つため胴の上端で）
+      ctx.strokeStyle = rgba(P.usuzumi, 0.95); ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(cx - 9 * Math.cos(a), ay + 9 * Math.sin(a)); ctx.lineTo(cx + 9 * Math.cos(a), ay - 9 * Math.sin(a)); ctx.stroke();
+      patchBody(ctx, cx, top + 9, 10, 11);
+      ctx.beginPath(); ctx.ellipse(cx, top + 5, 3.4, 3.2, 0, 0, TAU); ctx.fillStyle = soft(P.torinoko, 0.1); ctx.fill(); ctx.strokeStyle = LINE; ctx.lineWidth = 0.8; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx - 2.4, top + 2.6); ctx.lineTo(cx - 4.4, top + 0.8); ctx.moveTo(cx + 2.4, top + 2.6); ctx.lineTo(cx + 4.2, top + 1.0); ctx.stroke();
+      if (pullOf(d) !== 'limp' && (d.state === 'fraying' || getOpView()?.folkPull === 'pulled')) { // 胴の継ぎ目から糸 3 本が東へなびく
+        ctx.strokeStyle = rgba(P.usuzumi, 0.9); ctx.lineWidth = 0.45;
+        for (let i = 0; i < 3; i++) { const sy = top + 12 + i * 3, sw = Math.sin(time * TAU / 2.4 + i) * 1.2; ctx.beginPath(); ctx.moveTo(cx + 4, sy); ctx.quadraticCurveTo(cx + 8, sy - 1 + sw * 0.5, cx + 12 + i, sy - 2.5 + sw); ctx.stroke(); }
+      }
+      break;
+    }
+    case 'cottonTree': { // 綿の木: 幹（肥痩の線）、樹冠は白緑を帯に寄せた塊（下辺は波打つ）、綿の実＝鳥の子の 2〜3px の点
+      const cx = x + 8, H = Math.max(40, Math.min(56, h || 48));
+      ctx.fillStyle = WOOD; brush(ctx, [[cx - 0.5, base], [cx + 1, base - H * 0.4], [cx - 0.5, base - H * 0.7]], (t) => 4 - t * 2.4);
+      ctx.fillStyle = LINE; brush(ctx, [[cx - 2.4, base], [cx - 1, base - H * 0.4], [cx - 2.4, base - H * 0.68]], harai(0.9));
+      const cy = base - H * 0.78, rx = 14, ry = H * 0.22;
+      ctx.beginPath(); ctx.moveTo(cx - rx, cy);
+      ctx.bezierCurveTo(cx - rx, cy - ry * 1.4, cx + rx, cy - ry * 1.4, cx + rx, cy);
+      for (let i = 0; i <= 6; i++) { const px = cx + rx - (2 * rx) * i / 6; ctx.quadraticCurveTo(px + rx / 6, cy + ry * (i % 2 ? 0.9 : 0.3), px, cy + ry * 0.55); }
+      ctx.closePath(); ctx.fillStyle = soft(P.byakuroku, 0.45); ctx.fill(); ctx.strokeStyle = rgba(P.usuzumi, 0.7); ctx.lineWidth = 0.5; ctx.stroke();
+      if (d.state !== 'bare') { ctx.fillStyle = band(P.torinoko); for (let i = 0; i < 9; i++) { const a = R() * TAU, rr = Math.sqrt(R()); ctx.beginPath(); ctx.arc(cx + Math.cos(a) * rx * 0.8 * rr, cy - ry * 0.3 + Math.sin(a) * ry * 0.7 * rr, 1 + R() * 0.5, 0, TAU); ctx.fill(); } }
+      break;
+    }
+    case 'well': { // 釣瓶: 井桁は描かない。滑車（直径 6）と縄（0.6 の縦線）と桶（6×5、線描）、横木は 0.8 の線（24px 未満）
+      const cx = x + w / 2, ty = y + 2;
+      ctx.strokeStyle = rgba(P.usuzumi, 0.95); ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(cx - 10, ty + 1.6); ctx.lineTo(cx + 10, ty - 1.6); ctx.stroke(); // 横木（8° 以上傾ける）
+      ctx.beginPath(); ctx.arc(cx, ty + 4, 3, 0, TAU); ctx.lineWidth = 0.7; ctx.stroke(); ctx.beginPath(); ctx.arc(cx, ty + 4, 0.7, 0, TAU); ctx.stroke();
+      ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(cx + 3, ty + 4); ctx.lineTo(cx + 3, ty + h - 8); ctx.moveTo(cx - 3, ty + 4); ctx.lineTo(cx - 3, ty + h * 0.45); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx + 0, ty + h - 8); ctx.lineTo(cx + 6, ty + h - 8); ctx.lineTo(cx + 5.4, ty + h - 3); ctx.lineTo(cx + 0.6, ty + h - 3); ctx.closePath(); ctx.lineWidth = 0.6; ctx.stroke();
+      break;
+    }
+    case 'railing': { // 欄干（線描だけ）: 架木と平桁を薄墨 0.7 α0.6、束を 12〜16px ごとに。架木は橋の面から 14px 以上上
+      const top = base - 16, mid = base - 8;
+      ctx.strokeStyle = rgba(P.usuzumi, 0.6); ctx.lineWidth = 0.7; ctx.beginPath();
+      ctx.moveTo(x, top); ctx.quadraticCurveTo(x + w / 2, top + 1.2, x + w, top);
+      ctx.moveTo(x, mid); ctx.quadraticCurveTo(x + w / 2, mid + 1, x + w, mid);
+      for (let px = x + 2; px <= x + w - 1; px += 12 + R() * 4) { ctx.moveTo(px, base); ctx.lineTo(px, top - 1.2); }
+      ctx.stroke();
+      break;
+    }
+    case 'tear': { // 料紙の破れ: 内側は裏の絹（L66 前後＋経緯の糸目）、縁は薄墨 0.6 のちぎれ線＋紅 0.5 α0.5。上辺・下辺を水平にしない
+      const big = d.size === 'L' || d.size === 'large', D = big ? 48 + R() * 16 : 24 + R() * 8, cx = x + w / 2, cy = y + h / 2;
+      const p = new Path2D(), n = 18, rot = 0.5 + R() * 0.6;
+      for (let i = 0; i <= n; i++) { const a = i / n * TAU, rr = D / 2 * (0.62 + 0.3 * Math.sin(a * 2 + rot) * 0.6 + R() * 0.18) * (Math.abs(Math.sin(a + rot)) * 0.35 + 0.75); const px = cx + Math.cos(a + rot) * rr * 1.25, py = cy + Math.sin(a + rot) * rr * 0.85; i ? p.lineTo(px, py) : p.moveTo(px, py); }
+      p.closePath();
+      ctx.save(); ctx.clip(p); ctx.fillStyle = SILK; ctx.fillRect(cx - D, cy - D, D * 2, D * 2);
+      ctx.translate(cx, cy); ctx.rotate(0.3); ctx.strokeStyle = rgba(P.beni, 0.35); ctx.lineWidth = 0.5; ctx.beginPath();
+      for (let k = -D; k <= D; k += 3) { ctx.moveTo(k, -D); ctx.lineTo(k, D); ctx.moveTo(-D, k); ctx.lineTo(D, k); } ctx.stroke(); ctx.restore();
+      ctx.strokeStyle = rgba(P.usuzumi, 0.95); ctx.lineWidth = 0.6; ctx.stroke(p);
+      ctx.strokeStyle = rgba(P.beni, 0.5); ctx.lineWidth = 0.5; ctx.setLineDash([3, 2]); ctx.stroke(p); ctx.setLineDash([]);
+      break;
+    }
+    case 'scrap': { // 齧られた反物の切れ端（8〜16px）: B1 の尾の反物と同じ色。齧り口は小さく丸く
+      const L = 8 + R() * 8, a = (R() - 0.5) * 0.5, cx = x + 8, cy = base - 2;
+      ctx.translate(cx, cy); ctx.rotate(a);
+      ctx.beginPath(); ctx.moveTo(-L / 2, -1.6); ctx.lineTo(L / 2 - 2, -2);
+      for (let k = 0; k < 3; k++) ctx.arc(L / 2 - 1.6, -1.2 + k * 1.3, 0.75, -Math.PI / 2, Math.PI / 2); // 丸い齧り跡
+      ctx.lineTo(-L / 2, 2); ctx.closePath();
+      ctx.fillStyle = soft(mix(P.moegi, P.kinu, 0.35), 0.15); ctx.fill(); inkStroke(ctx, 0.6);
+      ctx.strokeStyle = rgba(P.rokusho, 0.6); ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(-L / 2 + 1, 0); ctx.lineTo(L / 2 - 2, -0.3); ctx.stroke();
+      break;
+    }
+    case 'folk': drawCrowd(ctx, x, base, w, d.n ?? 4, (d.act as FolkAct) ?? 'huddle', time, d.seed ?? Math.round(d.x * 7 + d.y)); break;
+    case 'loom': { // ヨリの機（吹抜屋台の線描。胸木・棚は線描）
+      const top = base - 30;
+      ctx.strokeStyle = rgba(P.usuzumi, 0.85); ctx.lineWidth = 0.7; ctx.beginPath();
+      ctx.moveTo(x + 2, base); ctx.lineTo(x + 4, top); ctx.moveTo(x + w - 2, base); ctx.lineTo(x + w - 4, top);   // 柱
+      ctx.moveTo(x + 4, top + 1); ctx.lineTo(x + w - 4, top + 2.6);                                               // 上の梁（傾けた線）
+      ctx.moveTo(x + 1, base - 12); ctx.lineTo(x + w - 1, base - 9);                                             // 胸木（線）
+      ctx.stroke();
+      ctx.strokeStyle = rgba(P.usuzumi, 0.45); ctx.lineWidth = 0.4; ctx.beginPath();
+      for (let k = 6; k < w - 6; k += 2.2) { ctx.moveTo(x + k, top + 2 + k * 0.06); ctx.lineTo(x + k + 1, base - 11.5 + k * 0.1); } ctx.stroke(); // 経糸
+      ctx.beginPath(); ctx.ellipse(x + w / 2, base - 18, w * 0.32, 1.4, 0.06, 0, TAU); ctx.fillStyle = soft(P.kinu, 0.15); ctx.fill(); inkLine(ctx, 0.5); // 杼
+      break;
+    }
+    case 'frame': { // 糸枠（線描）
+      const cx = x + w / 2, cy = base - 8;
+      ctx.strokeStyle = rgba(P.usuzumi, 0.85); ctx.lineWidth = 0.7; ctx.strokeRect(cx - 5, cy - 5, 10, 10);
+      ctx.strokeStyle = rgba(P.usuzumi, 0.5); ctx.lineWidth = 0.4; ctx.beginPath(); for (let k = -4; k <= 4; k += 1.4) { ctx.moveTo(cx - 5, cy + k); ctx.lineTo(cx + 5, cy + k + 0.6); } ctx.stroke();
+      ctx.strokeStyle = rgba(P.usuzumi, 0.85); ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(cx, cy + 5); ctx.lineTo(cx - 3, base); ctx.moveTo(cx, cy + 5); ctx.lineTo(cx + 3, base); ctx.stroke();
+      break;
+    }
+  }
 }
 
 // ---------------------------------------------------------------- ボス戦の閉鎖（一時的な固体）: エリアごとの柵
