@@ -695,12 +695,19 @@ function bgA6(r: RoomRT, s: number, seed: number): Layer[] {
     for (let k = 0; k <= 3; k++) { const px = X + (w - 2) * k / 3; x.fillRect(px, Y - h, 2, h - 3); }
     // 内部（吹抜屋台: 奥の壁に淡い障子の割付は描かず、御簾は使わない。几帳の影と人の居ない畳）
     if (detail) { x.strokeStyle = lineF; x.lineWidth = 0.4; x.beginPath(); for (let k = X + 8; k < X + w - 4; k += 9) { x.moveTo(k, Y - 3); x.lineTo(k + 5, Y - 7); } x.stroke(); } // 畳の縁の斜線（面は塗らない）
-    // 屋根（反りのある入母屋。群青/白緑の瓦、棟に金具の小さな点）
-    const ry = Y - h;
-    x.fillStyle = roofC; x.beginPath(); x.moveTo(X - 12, ry + 2); x.quadraticCurveTo(X + w / 2, ry - 4, X + w + 12, ry + 2); x.lineTo(X + w - 2, ry - 10); x.lineTo(X + 2, ry - 10); x.closePath(); x.fill();
+    // 屋根（最終修正: playtest art-1 §1-2。平らな天面の台形は「板の足場」に見えたので、反りの強い入母屋の山形に）:
+    // 軒は両端が反り上がって中央が下がる弧、屋根面は軒から棟へ凹んで上がり、棟は短く（20px 以下）両端に鴟尾の反り。上辺に水平な天面を作らない
+    const ry = Y - h, ex0 = X - 12, ex1 = X + w + 12, rc = X + w / 2, rl = Math.min(20, w * 0.28), top = ry - 15;
+    x.fillStyle = roofC; x.beginPath();
+    x.moveTo(ex0, ry - 4); x.quadraticCurveTo(rc, ry + 6, ex1, ry - 4);
+    x.quadraticCurveTo(rc + rl * 0.9, ry - 5, rc + rl / 2, top);
+    x.quadraticCurveTo(rc, top + 2.5, rc - rl / 2, top);
+    x.quadraticCurveTo(rc - rl * 0.9, ry - 5, ex0, ry - 4); x.closePath(); x.fill();
     x.strokeStyle = ln; x.lineWidth = 0.6; x.stroke();
-    // 瓦の筋は縦（反りに沿う）。横の筋と金箔の棟は引かない（足場の上辺に見えるため: review-3 §3）
-    x.beginPath(); for (let k = 1; k < 6; k++) { const t = k / 6, bx = X - 12 + (w + 24) * t, tx = X + 2 + (w - 4) * t; x.moveTo(bx, ry + 2 - Math.sin(t * Math.PI) * 4 * 0.5); x.lineTo(tx, ry - 10); } x.globalAlpha *= 0.5; x.stroke(); x.globalAlpha /= 0.5;
+    // 鴟尾（棟の両端の反り）
+    x.beginPath(); x.moveTo(rc - rl / 2, top); x.quadraticCurveTo(rc - rl / 2 - 1, top - 3, rc - rl / 2 + 1.5, top - 4.5); x.moveTo(rc + rl / 2, top); x.quadraticCurveTo(rc + rl / 2 + 1, top - 3, rc + rl / 2 - 1.5, top - 4.5); x.stroke();
+    // 瓦の筋は縦（軒から棟へ集まる）。横の筋と金箔の棟は引かない（足場の上辺に見えるため: review-3 §3）
+    x.beginPath(); for (let k = 1; k < 7; k++) { const t = k / 7, bx = ex0 + (ex1 - ex0) * t, by = ry - 4 + 10 * t * (1 - t) * 2 * 0.5, tx = rc - rl / 2 + rl * t; x.moveTo(bx, by); x.lineTo(tx, top + 1.5); } x.globalAlpha *= 0.5; x.stroke(); x.globalAlpha /= 0.5;
     void R;
   };
   // L1 遠景: 遠い楼閣の群れ（淡く、地に溶ける）
@@ -736,7 +743,7 @@ function bgA6(r: RoomRT, s: number, seed: number): Layer[] {
     if (r.def.entities.some((e) => e.kind === 'boss')) px = sz.w;
     while (px < sz.w - 30) {
       const w = 54 + R() * 26, n = 2 + Math.floor(R() * 4); let y = sz.h * (0.95 + R() * 0.04);
-      const roofC = M(bg, R() < 0.5 ? P.gunjo : P.byakuroku, 0.42);
+      const roofC = M(bg, R() < 0.5 ? P.gunjo : P.byakuroku, 0.32); // 地に寄せる（灰色の面が足場の明度に近づかないように）
       for (let i = 0; i < n && y > 40; i++) { const h = 26 + R() * 10; storey(x, R, px + i * 2, y, w - i * 4, h, roofC, M(bg, P.shu, 0.5), line, 1); y -= h + 12; }
       px += w + 60 + R() * 90;
     }

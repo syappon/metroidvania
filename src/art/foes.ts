@@ -461,6 +461,22 @@ export function withRim(ctx: CanvasRenderingContext2D, bx: number, by: number, f
   fn(ctx);
 }
 
+/** ボスの予兆の「体ごとの明滅」（最終修正: playtest art-1 §8-3。体の一部の色だけでは細密な胴に埋もれる）:
+ *  fn のシルエットを color で d px 外へずらして 8 方向に敷き（輪郭の発光）、描いた後に同じシルエットを tint の濃さで体全体に重ねる */
+export function withGlow(ctx: CanvasRenderingContext2D, bx: number, by: number, fn: (c: CanvasRenderingContext2D) => void, color: string, d: number, tint: number) {
+  const s = Math.max(1, Math.round(ctx.getTransform().a));
+  if (!rimC || rimS !== s) { rimC = document.createElement('canvas'); rimC.width = RIM_W * s; rimC.height = RIM_H * s; rimX = rimC.getContext('2d')!; rimS = s; }
+  const x = rimX!;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, rimC.width, rimC.height);
+  x.setTransform(s, 0, 0, s, (-bx + RIM_W / 2) * s, (-by + RIM_H / 2) * s);
+  fn(x);
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, rimC.width, rimC.height); x.globalCompositeOperation = 'source-over';
+  const a0 = ctx.globalAlpha;
+  for (let i = 0; i < 8; i++) { const an = i * Math.PI / 4; ctx.drawImage(rimC, 0, 0, rimC.width, rimC.height, bx - RIM_W / 2 + Math.cos(an) * d, by - RIM_H / 2 + Math.sin(an) * d, RIM_W, RIM_H); }
+  fn(ctx);
+  if (tint > 0) { ctx.globalAlpha = a0 * tint; ctx.drawImage(rimC, 0, 0, rimC.width, rimC.height, bx - RIM_W / 2, by - RIM_H / 2, RIM_W, RIM_H); ctx.globalAlpha = a0; }
+}
+
 /** 敵を描く。対象外は false を返す（旧描画へ） */
 export function drawFoe(ctx: CanvasRenderingContext2D, e: Enemy, g: Game): boolean {
   const boss = e as Enemy & { bossId?: string };
@@ -487,7 +503,10 @@ export function drawFoe(ctx: CanvasRenderingContext2D, e: Enemy, g: Game): boole
   ctx.save();
   if (e.flash > 0) ctx.globalAlpha = 0.55;
   const rim = rimOf(g.room.def.area);
-  if (rim && !boss.bossId && e.kind !== 'E8') withRim(ctx, e.cx, e.cy, (c) => fn!(c, e, g), rim); // 色影は自前の截金の縁（非実体は縁なし）
+  if (boss.bossId === 'B1' && e.st === 'windup') { // B1 突進の溜め（0.6 秒）: 体全体が丹に明滅＋輪郭が光る（旧描画の「体全体が朱に点滅」と同等以上）
+    const on = Math.floor(e.stT * 12) % 2 === 0;
+    withGlow(ctx, e.cx, e.cy - 4, (c) => fn!(c, e, g), on ? P.ni : P.gofun, on ? 2 : 1.4, on ? 0.6 : 0.2);
+  } else if (rim && !boss.bossId && e.kind !== 'E8') withRim(ctx, e.cx, e.cy, (c) => fn!(c, e, g), rim); // 色影は自前の截金の縁（非実体は縁なし）
   else fn(ctx, e, g);
   ctx.restore();
   return true;

@@ -3,7 +3,7 @@ import { TILE } from '../constants';
 import type { DecoDef } from '../rooms/types';
 import type { Game, RtEnt } from '../game';
 import { ITEM_BY_ID } from '../items';
-import { AREA_ART, P, brush, harai, inBand, mix, rgba, styleOf } from './core';
+import { AREA_ART, P, brush, harai, hashStr, inBand, mix, rgba, rng, styleOf } from './core';
 import type { Proj } from '../enemies';
 
 let BG = '#d6c296';
@@ -361,13 +361,23 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       ctx.fillStyle = rgba(LINE, DARK ? 0.4 : 0.5); for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { ctx.beginPath(); ctx.arc(x + w * (0.33 + j * 0.3), y + h * (0.18 + i * 0.12), 0.8, 0, Math.PI * 2); ctx.fill(); }
       break;
     }
-    case 'icicle': { // 氷柱（A7）: 白群を地に寄せた細い三角＋薄墨の輪郭。根元に胡粉の帯を引かない（上縁色の帯にしない: §2.4-2）
-      ctx.fillStyle = soft(P.byakugun, 0.25);
-      for (let k = 0, i = 0; k < w - 2; k += 5, i++) {
-        const len = h * (0.35 + ((i * 7 + d.x) % 5) / 7), bx = x + k + ((i * 3) % 2);
-        ctx.beginPath(); ctx.moveTo(bx, y); ctx.lineTo(bx + 4, y); ctx.lineTo(bx + 2.2, y + len); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = rgba(DARK ? LINE : P.usuzumi, 0.6); ctx.lineWidth = 0.5; ctx.stroke();
-        ctx.strokeStyle = rgba('#ffffff', 0.7); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(bx + 1, y + 1); ctx.lineTo(bx + 2, y + len * 0.7); ctx.stroke(); // 光の筋（縦）
+    case 'icicle': { // 氷柱（A7。当たり判定なし）。最終修正（review-4 残課題 1・playtest）: 三角の列（鋸歯）は天井の棘に読めるのでやめ、
+      // 天井に沿った波打つ霜の薄い帯から、長さも間隔も不揃いな「垂れた細い氷の筋」（先を丸めた縦長の雫形）を下げる。白群の淡彩＋薄墨
+      const R = rng(hashStr('icicle' + d.x + ':' + d.y));
+      ctx.fillStyle = soft(P.byakugun, 0.3);
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (let k = 0; k <= w; k += 6) ctx.quadraticCurveTo(x + k + 3, y + 2.5 + R() * 2, x + Math.min(w, k + 6), y + 1 + R());
+      ctx.lineTo(x + w, y); ctx.closePath(); ctx.fill();
+      let k = 2 + R() * 4;
+      while (k < w - 2) {
+        const len = R() < 0.35 ? 3 + R() * 4 : h * (0.3 + R() * 0.6), wd = 0.9 + R() * 0.9, bx = x + k, sway = (R() - 0.5) * 1.6;
+        ctx.beginPath(); ctx.moveTo(bx - wd, y + 1);
+        ctx.quadraticCurveTo(bx - wd * 0.7, y + len * 0.6, bx + sway - 0.8, y + len - 0.8);
+        ctx.arc(bx + sway, y + len - 0.8, 0.8, Math.PI, 0, true);
+        ctx.quadraticCurveTo(bx + wd * 0.7, y + len * 0.6, bx + wd, y + 1); ctx.closePath();
+        ctx.fill(); ctx.strokeStyle = rgba(DARK ? LINE : P.usuzumi, 0.5); ctx.lineWidth = 0.45; ctx.stroke();
+        ctx.strokeStyle = rgba('#ffffff', 0.7); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(bx - wd * 0.3, y + 2); ctx.lineTo(bx - wd * 0.2 + sway * 0.5, y + len * 0.6); ctx.stroke();
+        k += 6 + R() * 12;
       }
       break;
     }
@@ -482,23 +492,28 @@ export function drawProjArt(ctx: CanvasRenderingContext2D, p: Proj, time: number
     ctx.beginPath(); ctx.moveTo(-5, -0.8); ctx.lineTo(4, -0.5); ctx.lineTo(6, 0); ctx.lineTo(4, 0.5); ctx.lineTo(-5, 0.8); ctx.closePath();
     ctx.fillStyle = P.gindei; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.stroke();
     ctx.strokeStyle = P.shu; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(-5, 0); ctx.quadraticCurveTo(-8, Math.sin(time * 20) * 1.5, -10, 0.5); ctx.stroke();
-  } else if (p.color === '#e8f8ff' || p.color === '#e0f8ff') { // 氷針（B7・E10）: 白群の針＋朱の芯、墨の輪郭（霜の地・黒紙のどちらでも沈まない: review-2 §5）
+  } else if (p.color === '#e8f8ff' || p.color === '#e0f8ff') { // 氷針（B7・E10）: 白群の胴＋朱の芯。最終修正（playtest art-1 §8-2）: 胡粉の縁 1.2px＋墨の外線で
+    // 線の多い背景（A8 の経緯の糸・紅の毛羽）の上でも面として読めるよう、長さ 14px・太さ 7px（縁込み）を下限にする
     ctx.rotate(a);
-    const L = p.r * 2.4;
-    ctx.beginPath(); ctx.moveTo(-L, 0); ctx.quadraticCurveTo(-L * 0.2, -p.r * 0.8, L + 1, 0); ctx.quadraticCurveTo(-L * 0.2, p.r * 0.8, -L, 0); ctx.closePath();
-    ctx.fillStyle = P.byakugun; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.8; ctx.stroke();
-    ctx.strokeStyle = P.shu; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(-L * 0.55, 0); ctx.lineTo(L * 0.7, 0); ctx.stroke();
-  } else if (p.color === '#e8e8ff') { // 糸の針形
+    const L = Math.max(6.5, p.r * 2.4), w = Math.max(2.4, p.r * 0.85);
+    const body = () => { ctx.beginPath(); ctx.moveTo(-L, 0); ctx.quadraticCurveTo(-L * 0.1, -w * 1.6, L + 1.5, 0); ctx.quadraticCurveTo(-L * 0.1, w * 1.6, -L, 0); ctx.closePath(); };
+    body(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 3.4; ctx.stroke();
+    ctx.strokeStyle = P.gofun; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.fillStyle = P.byakugun; ctx.fill();
+    ctx.strokeStyle = P.shu; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-L * 0.6, 0); ctx.lineTo(L * 0.75, 0); ctx.stroke();
+  } else if (p.color === '#e8e8ff') { // 糸の針形（朱の芯＋胡粉の縁）: 同じく下限の大きさ
     ctx.rotate(a);
-    const L = p.r * 2.2;
-    ctx.beginPath(); ctx.moveTo(-L, 0); ctx.quadraticCurveTo(-L * 0.2, -p.r * 0.75, L, 0); ctx.quadraticCurveTo(-L * 0.2, p.r * 0.75, -L, 0); ctx.closePath();
-    ctx.fillStyle = P.shu; ctx.fill(); ctx.strokeStyle = P.gofun; ctx.lineWidth = 1; ctx.stroke();
-    ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.4; ctx.stroke();
-  } else { // 丸い弾
-    ctx.beginPath(); ctx.arc(0, 0, p.r, 0, Math.PI * 2);
-    ctx.fillStyle = P.shu; ctx.fill(); ctx.strokeStyle = P.gofun; ctx.lineWidth = 1; ctx.stroke();
-    ctx.beginPath(); ctx.arc(0, 0, p.r + 0.6, 0, Math.PI * 2); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.4; ctx.stroke();
-    ctx.fillStyle = P.gofun; ctx.beginPath(); ctx.arc(-p.r * 0.35, -p.r * 0.35, p.r * 0.25, 0, Math.PI * 2); ctx.fill();
+    const L = Math.max(7.5, p.r * 2.4), w = Math.max(2.4, p.r * 0.8);
+    ctx.beginPath(); ctx.moveTo(-L, 0); ctx.quadraticCurveTo(-L * 0.2, -w * 1.5, L, 0); ctx.quadraticCurveTo(-L * 0.2, w * 1.5, -L, 0); ctx.closePath();
+    ctx.strokeStyle = P.sumi; ctx.lineWidth = 3.2; ctx.stroke();
+    ctx.strokeStyle = P.gofun; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.fillStyle = P.shu; ctx.fill();
+  } else { // 丸い弾: 半径 3.5px を下限に、朱の芯＋胡粉の縁 1.4px＋墨の外線
+    const rr = Math.max(3.5, p.r);
+    ctx.beginPath(); ctx.arc(0, 0, rr + 1.2, 0, Math.PI * 2); ctx.fillStyle = P.sumi; ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, rr + 0.5, 0, Math.PI * 2); ctx.fillStyle = P.gofun; ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, rr - 0.6, 0, Math.PI * 2); ctx.fillStyle = P.shu; ctx.fill();
+    ctx.fillStyle = P.gofun; ctx.beginPath(); ctx.arc(-rr * 0.35, -rr * 0.35, rr * 0.25, 0, Math.PI * 2); ctx.fill();
   }
   ctx.restore();
 }

@@ -2,7 +2,7 @@
 import { TILE } from '../constants';
 import type { Game } from '../game';
 import { P, brush, harai, mix, rgba } from './core';
-import { eye, withRim } from './foes';
+import { eye, withGlow, withRim } from './foes';
 import { giboshi } from './terrain';
 
 type B = { b: { x: number; y: number; w: number; h: number }; st: string; stT: number; t: number; phase: number; facing: number; flash: number; introT: number };
@@ -414,7 +414,9 @@ export function drawB6(ctx: CanvasRenderingContext2D, e: B6T, g: Game) {
   // 凧
   const warn = e.st === 'dartWarn' && Math.floor(e.stT * 12) % 2 === 0, pulled = e.st === 'pulled';
   if (e.flash > 0) ctx.globalAlpha = 0.6;
-  withRim(ctx, cx, cy, (c) => kiteBody(c, e, cx, cy, w, h, warn, pulled), P.gofun);
+  // 羽根ダーツの予兆: 凧全体が丹に明滅＋輪郭が光る（最終修正: playtest art-1 §8-3。胴の菱形の色だけでは小さい）
+  if (e.st === 'dartWarn') withGlow(ctx, cx, cy, (c) => kiteBody(c, e, cx, cy, w, h, warn, pulled), warn ? P.ni : P.gofun, warn ? 2.2 : 1.4, warn ? 0.55 : 0.2);
+  else withRim(ctx, cx, cy, (c) => kiteBody(c, e, cx, cy, w, h, warn, pulled), P.gofun);
   ctx.globalAlpha = 1;
   if (pg) giboshi(ctx, pg.x, pg.y);
   if (pulled) stun(ctx, cx, y - 6, t);

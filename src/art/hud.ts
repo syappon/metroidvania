@@ -40,17 +40,20 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
   ctx.fillStyle = P.kindei; ctx.fillRect(8, gy - 4.2, 7, 1.4); ctx.fillRect(8, gy + 2.8, 7, 1.4);
   ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.5; ctx.strokeRect(8, gy - 4.2, 7, 1.4); ctx.strokeRect(8, gy + 2.8, 7, 1.4);
   const full = st.energy * EK, max = st.maxEnergy * EK;
-  // 空の部分は薄墨の点線
-  ctx.strokeStyle = P.usuzumi; ctx.lineWidth = 0.7; ctx.setLineDash([1, 1.6]);
-  ctx.beginPath(); ctx.moveTo(gx0 + full, gy); ctx.lineTo(gx0 + max, gy); ctx.stroke(); ctx.setLineDash([]);
-  // 金泥の糸（糸巻きから横に）
-  ctx.beginPath(); ctx.moveTo(13.5, gy); ctx.lineTo(gx0 + full, gy);
-  ctx.strokeStyle = P.sumi; ctx.lineWidth = 2.6; ctx.stroke();
-  ctx.strokeStyle = st.energy >= 30 ? P.kinpaku : P.kindei; ctx.lineWidth = 1.4; ctx.stroke();
-  // 縫い直し 1 回分（30）ごとの結び目の目盛り
+  // 糸量（最終修正: playtest art-1 §5。細い糸では残量が読めない）: 太さ 5px の帯。空の部分は薄墨の淡い地＋墨の枠、
+  // 糸のある部分は金泥（縫い直し 1 回分の 30 以上で金箔）に墨の枠。10 ごとに短い目盛り、30 ごとに結び目の目盛り
+  const gh = 5, gt = gy - gh / 2;
+  ctx.fillStyle = rgba(P.usuzumi, 0.32); ctx.fillRect(gx0, gt, max, gh); // 空の部分は薄墨（金の残量と明度で分ける）
+  ctx.fillStyle = P.sumi; ctx.fillRect(13.5, gy - 1.3, gx0 - 13.5, 2.6); // 糸巻きから帯へ
+  if (full > 0) { ctx.fillStyle = st.energy >= 30 ? P.kinpaku : P.kindei; ctx.fillRect(gx0, gt, full, gh); ctx.fillStyle = rgba('#ffffff', 0.45); ctx.fillRect(gx0, gt + 0.8, full, 1); }
+  ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.9; ctx.strokeRect(gx0, gt, max, gh);
+  if (full > 0 && full < max) { ctx.fillStyle = P.sumi; ctx.fillRect(gx0 + full - 0.5, gt - 1, 1.2, gh + 2); } // 残量の端
+  ctx.fillStyle = rgba(P.sumi, 0.55);
+  for (let k = 10; k < st.maxEnergy; k += 10) if (k % 30) ctx.fillRect(gx0 + k * EK - 0.3, gt + gh - 1.8, 0.6, 1.8);
   for (let k = 30; k <= st.maxEnergy; k += 30) {
     const tx = gx0 + k * EK, on = st.energy >= k;
-    ctx.beginPath(); ctx.arc(tx, gy, 1.7, 0, Math.PI * 2); ctx.fillStyle = on ? P.kinpaku : P.torinoko; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.stroke();
+    ctx.fillStyle = P.sumi; ctx.fillRect(tx - 0.5, gt - 1.5, 1, gh + 3);
+    ctx.beginPath(); ctx.arc(tx, gt - 2, 1.6, 0, Math.PI * 2); ctx.fillStyle = on ? P.shu : P.torinoko; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.stroke();
   }
   // ---- 右上: 色紙形の部屋名（角に金泥）
   const area = AREAS[g.room.def.area];
@@ -178,11 +181,17 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
       });
     });
     // 布は画面の下端から 4px 上で止める（行が多い時は上へ伸ばす）
+    // 開き方（最終修正: playtest art-1 §7-1）: 布は定位置のまま、上の掛け竿から下へ巻きほどく（見えるのは上端から e の割合まで）。
+    // 文字は布の中にしか出ない（以前は布ごと上から滑らせて上端で切ったので、開き始めに文字だけが布の外に見えた）
     const top = Math.min(178, VIEW_H - 4 - (H + 6));
-    const py = top - (1 - e) * 40;
-    ctx.save(); ctx.beginPath(); ctx.rect(0, top - 3, VIEW_W, VIEW_H - top + 3); ctx.clip();
-    put(ctx, panel, 40, py);
+    const vis = Math.max(4, (H + 6) * e);
+    ctx.save(); ctx.beginPath(); ctx.rect(0, top, VIEW_W, vis); ctx.clip();
+    put(ctx, panel, 40, top);
     ctx.restore();
+    if (e < 1) { // 巻いた布の軸（下端）
+      ctx.fillStyle = P.kinu; ctx.fillRect(40, top + vis - 2, W, 4);
+      ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.8; ctx.strokeRect(40, top + vis - 2, W, 4);
+    }
   } else open.loreAt = -1;
   // ---- 調べられるもの: 金泥の小さな矢じり（丸めた「へ」の字）
   if (g.mode === 'play') {

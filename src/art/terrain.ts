@@ -268,6 +268,8 @@ export function bakeRoom(r: RoomRT, s: number, key: string): RoomArt {
   art.bakeMs = performance.now() - t0;
   return art;
 }
+/** 棘の明るい朱（§2.4-3: 暗い地でも明度で浮く。朱 #d9402b より L* +8） */
+const SPIKE = '#f05a3a';
 const SOLID = '#hxI';
 const isSolidC = (c: string) => SOLID.includes(c);
 
@@ -610,21 +612,27 @@ function bakeRoomCore(r: RoomRT, s: number, key: string): RoomArt {
     if (Rr) { x.fillStyle = P.sumi; x.fillRect(x1 - 0.5, Y, 1, 5); x.fillStyle = P.kindei; x.fillRect(x1 - 2.9, Y + 1.2, 2.2, 2.6); x.strokeStyle = P.sumi; x.lineWidth = 0.4; x.strokeRect(x1 - 2.9, Y + 1.2, 2.2, 2.6); }
   }
 
-  // 9) 棘 ^: 朱の鋸歯（底辺 4px・高さ 7px）、墨 1px の輪郭、刃先片側に胡粉、根元に墨の帯 1.5px
+  // 9) 棘 ^: 朱の鋸歯（最終修正: playtest art-1 §8-1。1 倍で床の縁の模様に見えない大きさに）。1 タイル幅いっぱいに刃 2 枚（底辺 8px）、
+  //    刃先は当たり判定の上端（タイルの上端）の 1.5px 下まで＝高さ 14.5px。明るい朱の面、墨 1.2px の輪郭、刃の片側に胡粉 0.8px、根元に墨の帯 3px
   for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
     if (r.tiles[ty][tx] !== '^') continue;
     let rot = 0; // 0: 上向き（床）
     if (!solid(tx, ty + 1)) { if (solid(tx, ty - 1)) rot = Math.PI; else if (solid(tx - 1, ty)) rot = Math.PI / 2; else if (solid(tx + 1, ty)) rot = -Math.PI / 2; }
     x.save(); x.translate(tx * TILE + 8, ty * TILE + 8); x.rotate(rot);
+    const tip = -6.5, base = 8, n = 2, bw = 16 / n;
     x.beginPath();
-    x.moveTo(-8, 8);
-    for (let k = 0; k < 4; k++) { x.lineTo(-8 + k * 4 + 2, 1); x.lineTo(-8 + k * 4 + 4, 8); }
+    x.moveTo(-8, base);
+    for (let k = 0; k < n; k++) { x.lineTo(-8 + k * bw + bw / 2, tip); x.lineTo(-8 + (k + 1) * bw, base); }
     x.closePath();
-    x.fillStyle = P.shu; x.fill();
-    x.strokeStyle = P.sumi; x.lineWidth = 1; x.lineJoin = 'miter'; x.stroke(); x.lineJoin = 'round';
-    x.strokeStyle = P.gofun; x.lineWidth = 0.5;
-    for (let k = 0; k < 4; k++) { x.beginPath(); x.moveTo(-8 + k * 4 + 2, 1.9); x.lineTo(-8 + k * 4 + 1.0, 5); x.stroke(); }
-    x.fillStyle = P.sumi; x.fillRect(-8, 6.5, 16, 1.5);
+    x.fillStyle = SPIKE; x.fill();
+    // 刃の暗い側（右の面を一段暗く: 平塗り 2 色で刃の稜を立てる）
+    x.fillStyle = P.shu;
+    for (let k = 0; k < n; k++) { const cx0 = -8 + k * bw + bw / 2; x.beginPath(); x.moveTo(cx0, tip + 1); x.lineTo(-8 + (k + 1) * bw - 0.6, base); x.lineTo(cx0 + 0.6, base); x.closePath(); x.fill(); }
+    x.strokeStyle = P.sumi; x.lineWidth = 1.2; x.lineJoin = 'miter';
+    x.beginPath(); x.moveTo(-8, base); for (let k = 0; k < n; k++) { x.lineTo(-8 + k * bw + bw / 2, tip); x.lineTo(-8 + (k + 1) * bw, base); } x.stroke(); x.lineJoin = 'round';
+    x.strokeStyle = P.gofun; x.lineWidth = 0.8;
+    for (let k = 0; k < n; k++) { const cx0 = -8 + k * bw + bw / 2; x.beginPath(); x.moveTo(cx0 - 0.4, tip + 1.6); x.lineTo(cx0 - bw * 0.3, base - 4.5); x.stroke(); }
+    x.fillStyle = P.sumi; x.fillRect(-8, base - 3, 16, 3);
     x.restore();
   }
 
