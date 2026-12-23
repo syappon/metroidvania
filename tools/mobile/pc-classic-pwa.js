@@ -15,6 +15,23 @@ const ok = (n, c, i = '') => console.log(c ? 'PASS' : 'FAIL', n, i);
     const s0 = await p.evaluate(() => __mv.getState());
     await p.keyboard.down('z'); await sleep(150); const s1 = await p.evaluate(() => __mv.getState()); await p.keyboard.up('z');
     ok('PC keyboard start + jump', s0.mode === 'play' && s1.y < s0.y && s1.inputSource === 'keyboard' && s1.coyote === 0.1, `${s0.y}->${s1.y}`);
+    // レビュー mobile-1 重-1: パッドを押したまま切断 → 押していた入力はすべて離れる（getGamepads が null / connected=false / gamepaddisconnected）
+    for (const how of ['null', 'connected-false', 'event']) {
+      await p.evaluate(() => { const pad = { index: 0, connected: true, mapping: 'standard', axes: [1, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 2, value: i === 2 ? 1 : 0 })) }; window.__pad = pad; navigator.getGamepads = () => [pad]; });
+      await sleep(200);
+      const h0 = await p.evaluate(() => ['right', 'attack'].map((a) => __mv.game.input.held(a)));
+      if (how === 'null') await p.evaluate(() => { navigator.getGamepads = () => [null]; });
+      else if (how === 'connected-false') await p.evaluate(() => { __pad.connected = false; });
+      else await p.evaluate(() => { const pad = __pad; navigator.getGamepads = () => []; const e = new Event('gamepaddisconnected'); e.gamepad = pad; window.dispatchEvent(e); });
+      await sleep(200);
+      const h1 = await p.evaluate(() => ['right', 'attack'].map((a) => __mv.game.input.held(a)));
+      const xa = (await p.evaluate(() => __mv.getState())).x; await sleep(300); const xb = (await p.evaluate(() => __mv.getState())).x;
+      // キーで → を押して離しても残らない
+      await p.keyboard.down('ArrowRight'); await sleep(80); await p.keyboard.up('ArrowRight'); await sleep(80);
+      const h2 = await p.evaluate(() => __mv.game.input.held('right'));
+      ok(`M1 重-1 gamepad disconnect (${how}) releases held`, h0[0] && h0[1] && !h1[0] && !h1[1] && Math.abs(xb - xa) < 2 && !h2, `before ${h0} after ${h1} x ${xa}->${xb} keyAfter ${h2}`);
+      await p.evaluate(() => { navigator.getGamepads = () => []; }); await sleep(100);
+    }
     const v = await p.evaluate(() => ({ ...__mv.view }));
     ok('PC integer scale unchanged', !v.mobile && v.css === 2 && v.rs === 2);
     ok('PC no overlay controls (hud.on false)', !(await p.evaluate(() => __mv.hud.on)));

@@ -7,7 +7,7 @@ import { touchCfg, saveTouchCfg, QUALITIES } from './settings';
 import { Controls } from './controls';
 import { Overlay } from './overlay';
 import { Menus, MainApi } from './menus';
-import { pollGamepads } from './gamepad';
+import { pollGamepads, releasePad } from './gamepad';
 import { firstTap, registerSW, requestWakeLock } from './pwa';
 
 export type { MainApi, MenuUi } from './menus';
@@ -72,6 +72,9 @@ export function initMobile(g: Game, input: Input, canvas: HTMLCanvasElement, api
   document.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   window.addEventListener('contextmenu', (e) => { if (touchDevice || controls.shown) e.preventDefault(); }); // PC の右クリックは従来どおり
+
+  // ゲームパッドの切断: 押していた入力をすべて離す（レビュー mobile-1 重-1。poll でも検出する）
+  window.addEventListener('gamepaddisconnected', (e) => { const i = (e as GamepadEvent).gamepad?.index; if (typeof i === 'number') releasePad(input, i); });
 
   registerSW();
 
