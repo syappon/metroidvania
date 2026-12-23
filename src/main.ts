@@ -10,6 +10,7 @@ import { ROOM_LIST, ROOMS } from './rooms';
 import { artCfg, setArt, recordFrame, opPrewarm } from './art';
 import { setOpView } from './art/opening';
 import { drawObjectiveArt } from './art/hud';
+import { skipTagAt } from './art/caption';
 import { drawTitleArt, drawPauseArt, drawEndingArt, drawEndingVillage } from './art/ui';
 import { coyoteFor } from './input';
 import { initMobile, KEYS_HELP_TOUCH, MenuUi, view, touchDevice } from './mobile';
@@ -309,6 +310,8 @@ const mv = {
     seen: () => [...g.story.seenSet],
     resetSeen: () => { g.story.resetSeen(); return true; },
     view: () => g.story.view(),
+    /** 「飛ばす ▸▸」札の位置（ロジカル座標） */
+    tagRect: () => skipTagAt(hudTouch.roomShift),
   },
   rooms() { return ROOM_LIST.map((r) => r.id); },
   room(id?: string) { const r = ROOMS[id ?? (g.room ? g.room.def.id : '')]; return r ? { id: r.id, name: r.name, area: r.area, gx: r.gx, gy: r.gy, w: r.w, h: r.h, exits: r.exits, entities: r.entities } : null; },

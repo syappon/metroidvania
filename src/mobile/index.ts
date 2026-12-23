@@ -12,8 +12,7 @@ import { firstTap, registerSW, requestWakeLock } from './pwa';
 import { CORNERS, cornerPos } from './controls';
 import { toLogical } from './screen';
 import { hudTouch } from './layout';
-import { skipTagRect } from '../art/caption';
-import { VIEW_W } from '../constants';
+import { skipTagAt } from '../art/caption';
 
 export type { MainApi, MenuUi } from './menus';
 export const KEYS_HELP_TOUCH = '左で歩く・跳 跳ぶ・針 斬る・↑で調べる';
@@ -35,8 +34,8 @@ export function initMobile(g: Game, input: Input, canvas: HTMLCanvasElement, api
   controls.opTap = (x, y) => {
     if (!g.story.locked) return 'pass';
     for (const c of CORNERS) { const p = cornerPos(c, g); if (Math.hypot(x - p.x, y - p.y) <= p.hit) return 'pass'; }
-    const [lx, ly] = toLogical(x, y), r = skipTagRect(0, 0); // 札の位置は drawHudArt と同じ（色紙形の下）
-    return g.story.touchTap(lx, ly, { x: VIEW_W - r.w - 6 - hudTouch.roomShift, y: 5 + 17 + 4, w: r.w, h: r.h });
+    const [lx, ly] = toLogical(x, y); // 札の位置は drawHudArt と同じ（色紙形の下）
+    return g.story.touchTap(lx, ly, skipTagAt(hudTouch.roomShift));
   };
   controls.menu = menus;
   overlay.showControls = () => !view.portrait && !menus.gate && !api.ui.edit && (g.mode === 'play' || g.mode === 'dying');

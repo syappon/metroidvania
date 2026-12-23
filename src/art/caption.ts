@@ -200,3 +200,6 @@ export function drawSkipHint(ctx: CanvasRenderingContext2D, k: number, label = '
 }
 /** 帯の色の確認用（AD）: 黒紙の上の紅の ΔL など */
 export const CAPTION_INK = { voiceBg: KURO, voiceInk: P.beni, alpha: rgba(KURO, 0.9) };
+
+/** 「飛ばす ▸▸」札の画面上の位置（ロジカル座標。描画・タッチの当たり・テストで同じ値を使う: 色紙形の下、止・図を避ける） */
+export function skipTagAt(roomShift: number) { const r = skipTagRect(0, 0); return { x: VIEW_W - r.w - 6 - roomShift, y: 5 + 17 + 4, w: r.w, h: r.h }; }

@@ -596,7 +596,7 @@ export class Story {
     if (this.objHiT > 0) this.objHiT = Math.max(0, this.objHiT - dt);
     this.guideT += dt;
     // 起点（1 フレームに 1 本まで。ボス戦・死亡・フェード中は見ない）
-    if (!this.scene && g.mode === 'play' && !g.bossActive && g.fadeT <= 0 && g.freezeT <= 0) this.triggers();
+    if (!this.scene && g.mode === 'play' && !g.bossActive && g.fadeT <= 0.1 && g.freezeT <= 0) this.triggers();
     const sc = this.scene;
     if (sc) {
       sc.t += dt;
