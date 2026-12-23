@@ -384,6 +384,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     /** 「操作一覧」を閉じる */
     keysClose: T("{ok} / {pause} \u3067\u9589\u3058\u308B", "\u30BF\u30C3\u30D7\u3067\u9589\u3058\u308B", "A / Start \u3067\u9589\u3058\u308B"),
     /** エンディングの「〜でタイトルへ」 */
+    /** 導入演出（OPENING §6.1・§8.3）: NPC の頭上の印と「もう一度で飛ばす」 */
+    talkMark: T("{up}", "\u4E0A", "\u5341\u5B57\u4E0A"),
+    skipAgain: T("\u3082\u3046\u4E00\u5EA6 {pause} \u3067\u98DB\u3070\u3059", "\u3082\u3046\u4E00\u5EA6 \u6B62 \u3067\u98DB\u3070\u3059", "\u3082\u3046\u4E00\u5EA6 Start \u3067\u98DB\u3070\u3059"),
     endPrompt: T("{ok} \u3067\u30BF\u30A4\u30C8\u30EB\u3078\uFF08\u3064\u3065\u304D\u304B\u3089\u306F\u6700\u5F8C\u306E\u7CF8\u8ECA\u304B\u3089\u3001\u6B8B\u308A\u306E\u53CE\u96C6\u3078\uFF09", "\u30BF\u30C3\u30D7\u3067\u30BF\u30A4\u30C8\u30EB\u3078\uFF08\u3064\u3065\u304D\u304B\u3089\u306F\u6700\u5F8C\u306E\u7CF8\u8ECA\u304B\u3089\u3001\u6B8B\u308A\u306E\u53CE\u96C6\u3078\uFF09", "A \u3067\u30BF\u30A4\u30C8\u30EB\u3078\uFF08\u3064\u3065\u304D\u304B\u3089\u306F\u6700\u5F8C\u306E\u7CF8\u8ECA\u304B\u3089\u3001\u6B8B\u308A\u306E\u53CE\u96C6\u3078\uFF09")
   };
   function hintText(key, c) {
@@ -444,7 +447,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       entities: [
         { kind: "save", x: 13, y: 14 },
         { kind: "item", x: 2, y: 14, props: { id: "H01" } },
-        { kind: "lore", x: 24, y: 14, props: { text: "\u30C4\u30E0\u30AE\u306E\u5BB6\u3002\u58C1\u306E\u5411\u3053\u3046\u3067\u3001\u4F55\u304B\u304C\u7DBF\u306E\u3088\u3046\u306B\u8108\u6253\u3063\u3066\u3044\u308B\u3002" } }
+        { kind: "lore", x: 24, y: 14, props: { text: "\u30C4\u30E0\u30AE\u306E\u5BB6\u3002\u58C1\u306E\u5411\u3053\u3046\u3067\u3001\u4F55\u304B\u304C\u7DBF\u306E\u3088\u3046\u306B\u8108\u6253\u3063\u3066\u3044\u308B\u3002" } },
+        // 導入（OPENING S1）: ヨリは S2 の前だけ戸口の内側に
+        { kind: "npc", x: 21, y: 14, props: { id: "yori", who: "yori", lines: ["s1"], cond: { notFlags: ["op.tear"] } } }
       ],
       deco: [
         { k: "roof", x: 7, y: 3.6, w: 13, h: 3.4, c: "#8a5a30" },
@@ -452,7 +457,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         { k: "window", x: 15, y: 8.5, w: 2, h: 2.5 },
         { k: "lantern", x: 13, y: 8, h: 1 },
         { k: "flag", x: 22, y: 14, h: 4, c: "#f0a040" },
-        { k: "barrel", x: 24, y: 13, w: 1.6, h: 2 }
+        { k: "barrel", x: 24, y: 13, w: 1.6, h: 2 },
+        { k: "loom", x: 9.5, y: 14, w: 3, h: 2 },
+        { k: "frame", x: 16, y: 14, w: 1, h: 1 }
       ]
     },
     {
@@ -487,10 +494,19 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         { side: "R", at: 11, to: "A1_03", toAt: 28 }
       ],
       entities: [
-        { kind: "E1", x: 12, y: 14 },
-        { kind: "E1", x: 45, y: 14 },
-        { kind: "E2", x: 35, y: 7 },
-        { kind: "lore", x: 40, y: 14, props: { text: "\u91CC\u306E\u7AEF\u304B\u3089\u5E03\u304C\u307B\u3069\u3051\u3066\u3044\u304F\u3002\u307B\u3064\u308C\u866B\u304C\u7CF8\u3092\u9F67\u308B\u305B\u3044\u3060\u3002" } }
+        // 敵 3 体は S2（空、裂ける）の中で出る（OPENING W10。位置は同じ）
+        { kind: "E1", x: 12, y: 14, props: { after: "op.tear" } },
+        { kind: "E1", x: 45, y: 14, props: { after: "op.tear" } },
+        { kind: "E2", x: 35, y: 7, props: { after: "op.tear" } },
+        { kind: "lore", x: 40, y: 14, props: { text: "\u91CC\u306E\u7AEF\u304B\u3089\u5E03\u304C\u307B\u3069\u3051\u3066\u3044\u304F\u3002\u307B\u3064\u308C\u866B\u304C\u7CF8\u3092\u9F67\u308B\u305B\u3044\u3060\u3002" } },
+        { kind: "npc", x: 13, y: 14, props: { id: "yori", who: "yori", lines: ["s2d"], cond: { flags: ["op.tear"], notBosses: ["B1"] } } },
+        { kind: "npc", x: 30, y: 14, props: { id: "hoshite", who: "hoshite", act: { pre: "hang", chase: "cower", after: "idle" } } }
+      ],
+      deco: [
+        // 干し布の綱（綱の高さ y168〜184: ART_BIBLE §11.6）・柴垣。要の柱（x46.5）は演出の絵（OpView.kaname）
+        { k: "laundry", x: 28, y: 14, w: 5, h: 3.5 },
+        { k: "laundry", x: 48.5, y: 14, w: 9, h: 3.5 },
+        { k: "fence", x: 3, y: 14, w: 4, h: 1.1 }
       ]
     },
     {
@@ -544,7 +560,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       entities: [
         { kind: "item", x: 14, y: 8, props: { id: "P01" } },
         { kind: "E2", x: 8, y: 20 },
-        { kind: "lore", x: 24, y: 31, props: { text: "\u7269\u898B\u6AD3\u3002\u3066\u3063\u307A\u3093\u306B\u53E4\u3044\u6307\u8CAB\u304C\u7F6E\u304D\u5FD8\u308C\u3089\u308C\u3066\u3044\u308B\u3002" } }
+        { kind: "lore", x: 24, y: 31, props: { text: "\u7269\u898B\u6AD3\u3002\u3066\u3063\u307A\u3093\u306B\u53E4\u3044\u6307\u8CAB\u304C\u7F6E\u304D\u5FD8\u308C\u3089\u308C\u3066\u3044\u308B\u3002" } },
+        { kind: "npc", x: 21, y: 31, props: { id: "mihari", who: "mihari", lines: ["s3a"], auto: "s3a" } }
       ],
       deco: [
         { k: "flag", x: 14, y: 3, h: 3, c: "#f0a040" },
@@ -593,7 +610,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         { kind: "warp", x: 25, y: 14 },
         { kind: "E2", x: 36, y: 8 },
         { kind: "E1", x: 50, y: 14 },
-        { kind: "lore", x: 14, y: 14, props: { text: "\u5E83\u5834\u306E\u6E21\u3057\u6A5F\u3002\u8A2A\u308C\u305F\u6E21\u3057\u6A5F\u540C\u58EB\u3092\u7CF8\u3067\u7D50\u3079\u308B\u3002" } }
+        { kind: "lore", x: 14, y: 14, props: { text: "\u5E83\u5834\u306E\u6E21\u3057\u6A5F\u3002\u8A2A\u308C\u305F\u6E21\u3057\u6A5F\u540C\u58EB\u3092\u7CF8\u3067\u7D50\u3079\u308B\u3002" } },
+        // 導入（OPENING S4・S11）: 群衆は大鼠を追う間だけ。渡し機の前の住人。B1 の後はヨリが移ってくる
+        { kind: "npc", x: 9, y: 14, props: { id: "crowd", who: "crowd", n: 5, act: "huddle", cond: { flags: ["op.tear"], notBosses: ["B1"] } } },
+        { kind: "npc", x: 28, y: 14, props: { id: "hoshite", who: "hoshite", lines: ["s4"], auto: "s4", act: { chase: "talk", after: "wave" }, cond: { flags: ["op.tear"] } } },
+        { kind: "npc", x: 20, y: 14, props: { id: "yori", who: "yori", lines: ["s11a", "s11b"], once: "op.yori.talked", cond: { bosses: ["B1"] } } }
       ],
       deco: [
         { k: "tree", x: 8, y: 14, h: 8 },
@@ -656,6 +677,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       entities: [
         { kind: "item", x: 10, y: 31, props: { id: "H02" } },
         { kind: "lore", x: 20, y: 14, props: { text: "\u53E4\u4E95\u6238\u306E\u84CB\u306F\u3072\u3073\u5272\u308C\u3066\u3044\u308B\u3002\u91CD\u3044\u3082\u306E\u3067\u53E9\u3051\u3070\u5272\u308C\u305D\u3046\u3060\u3002" } }
+      ],
+      deco: [
+        { k: "well", x: 13, y: 8.5, w: 4, h: 3.5 }
       ]
     },
     {
@@ -758,6 +782,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         { kind: "E1", x: 44, y: 14 },
         { kind: "E3", x: 49, y: 14 },
         { kind: "lore", x: 40, y: 14, props: { text: "\u6BB5\u3005\u7551\u3002\u7DBF\u306E\u6728\u306F\u3082\u3046\u5B9F\u3092\u3064\u3051\u306A\u3044\u3002" } }
+      ],
+      deco: [
+        { k: "cottonTree", x: 5.5, y: 14, h: 3, state: "bare" },
+        { k: "cottonTree", x: 53, y: 14, h: 3.2, state: "fluff" },
+        { k: "scarecrow", x: 47, y: 14, state: "fraying" },
+        { k: "fence", x: 56, y: 14, w: 3, h: 1.1 }
       ]
     },
     {
@@ -795,6 +825,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       entities: [
         { kind: "E2", x: 13, y: 9 },
         { kind: "lore", x: 22, y: 12, props: { text: "\u307B\u3064\u308C\u6C34\u3002\u89E6\u308C\u308B\u3068\u4F53\u306E\u7CF8\u304C\u307B\u3069\u3051\u308B\u3002" } }
+      ],
+      deco: [
+        { k: "railing", x: 4.5, y: 12, w: 6 }
       ]
     },
     {
@@ -831,7 +864,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       ],
       entities: [
         { kind: "save", x: 15, y: 14 },
-        { kind: "lore", x: 5, y: 14, props: { text: "\u7CF8\u8ECA\u306E\u524D\u3067\u4E0A\u3092\u62BC\u3059\u3068\u3001\u7CF8\u304C\u5DFB\u304D\u76F4\u3055\u308C\u308B\uFF08\u30BB\u30FC\u30D6\uFF09\u3002" } }
+        { kind: "lore", x: 5, y: 14, props: { text: "\u7CF8\u8ECA\u306E\u524D\u3067\u4E0A\u3092\u62BC\u3059\u3068\u3001\u7CF8\u304C\u5DFB\u304D\u76F4\u3055\u308C\u308B\uFF08\u30BB\u30FC\u30D6\uFF09\u3002" } },
+        { kind: "npc", x: 19, y: 14, props: { id: "itoguruma", who: "itoguruma", lines: ["s6"], auto: "s6" } }
       ],
       deco: [
         { k: "roof", x: 9, y: 4.6, w: 12, h: 2.4, c: "#8a5a30" },
@@ -958,7 +992,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         { k: "tree", x: 33, y: 14, h: 9 },
         { k: "tree", x: 47, y: 14, h: 7 },
         { k: "roots", x: 10, y: 12, w: 6, h: 2 },
-        { k: "flag", x: 56, y: 14, h: 3, c: "#f0a040" }
+        { k: "flag", x: 56, y: 14, h: 3, c: "#f0a040" },
+        // 引かれる林（OPENING S7）: 枝から東へ張る糸、背景の料紙の破れ
+        { k: "threads", x: 33, y: 5, w: 5, h: 3, dir: "e" },
+        { k: "threads", x: 47, y: 6, w: 5, h: 3, dir: "e" },
+        { k: "tear", x: 20, y: 2.5, w: 2, h: 2 },
+        { k: "tear", x: 40, y: 1.6, w: 2, h: 2 },
+        { k: "tear", x: 52, y: 3, w: 2, h: 2 }
       ]
     },
     {
@@ -1077,6 +1117,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         { kind: "E1", x: 4, y: 14 },
         { kind: "E1", x: 24, y: 14 },
         { kind: "E2", x: 15, y: 8 }
+      ],
+      deco: [
+        // 破れが大きくなる（S7）。齧られた反物は棘（x10〜19）から離す
+        { k: "tear", x: 3, y: 1.8, w: 4, h: 4, size: "L" },
+        { k: "tear", x: 21, y: 3, w: 2, h: 2 },
+        { k: "scrap", x: 3, y: 14 },
+        { k: "scrap", x: 25, y: 14 }
       ]
     },
     {
@@ -1112,7 +1159,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       ],
       entities: [
         { kind: "save", x: 15, y: 14 },
-        { kind: "lore", x: 6, y: 14, props: { text: "\u3053\u306E\u5148\u306B\u7D50\u3073\u76EE\u304C\u3042\u308B\u3002\u7CF8\u55B0\u3044\u306E\u5927\u9F20\u304C\u5DE3\u304F\u3063\u3066\u3044\u308B\u3002" } }
+        { kind: "lore", x: 6, y: 14, props: { text: "\u5927\u9F20\u306E\u5DE3\u3002\u8981\u306E\u7D50\u3073\u76EE\u3092\u9F67\u308B\u97F3\u304C\u3059\u308B\u3002" } },
+        { kind: "npc", x: 23, y: 14, props: { id: "monban", who: "monban", lines: ["s8"], auto: "s8" } }
       ],
       deco: [
         { k: "arch", x: 8.5, y: 2.5, w: 13, h: 3.5, c: "#a89870" },
@@ -8805,6 +8853,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       // エリアID
       this.seenItems = /* @__PURE__ */ new Set();
       this.seenGates = /* @__PURE__ */ new Set();
+      /** 物語のフラグ（OPENING W6: op.tear / op.view / op.nest / op.knot1 / op.yori.talked ほか） */
+      this.flags = /* @__PURE__ */ new Set();
       this.saveRoom = START_ROOM;
       /** 死亡時の復活地点（最後に触れた糸車の部屋。DESIGN §8.1 Round 1 変更）。セーブには入れない（つづきからは saveRoom） */
       this.checkRoom = START_ROOM;
@@ -9176,6 +9226,21 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         break;
       case "check":
         tone("triangle", 880, 1175, 0.1, 0.2);
+        break;
+      // 導入演出（OPENING §4）: 地鳴り・布が裂ける・弦を引く・結びの音
+      case "rumble":
+        tone("sine", 70, 40, 0.5, 0.5);
+        noise(0.4, 0.25, 80);
+        break;
+      case "rip":
+        noise(0.35, 0.4, 3e3);
+        break;
+      case "string":
+        tone("triangle", 880, 1320, 0.3, 0.25);
+        break;
+      case "knot":
+        tone("triangle", 523, 523, 0.12, 0.3);
+        tone("triangle", 784, 784, 0.2, 0.3, 0.1);
         break;
     }
   }
@@ -11623,7 +11688,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       cleared: st.cleared,
       clearTimeSec: st.clearTimeSec,
       clearCollected: st.clearCollected,
-      clearDeaths: st.clearDeaths
+      clearDeaths: st.clearDeaths,
+      flags: [...st.flags]
     };
     try {
       s.setItem(SAVE_KEY, JSON.stringify(d));
@@ -11657,11 +11723,21 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       st.clearTimeSec = d.clearTimeSec ?? 0;
       st.clearCollected = d.clearCollected ?? 0;
       st.clearDeaths = d.clearDeaths ?? 0;
+      if (d.flags) d.flags.forEach((f) => st.flags.add(f));
+      else rescueFlags(st);
       st.hp = st.maxHp;
       st.energy = st.maxEnergy;
       return st;
     } catch {
       return null;
+    }
+  }
+  function rescueFlags(st) {
+    const ahead = [...st.visited].some((r) => r !== "A1_01" && r !== "A1_02");
+    if (ahead || st.bosses.size > 0) st.flags.add("op.tear");
+    if (st.bosses.has("B1")) {
+      st.flags.add("op.nest");
+      st.flags.add("op.knot1");
     }
   }
   function saveClearInfo() {
@@ -11679,6 +11755,1083 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     const s = storage();
     if (s) s.removeItem(SAVE_KEY);
   }
+
+  // src/story.ts
+  var LINES = {
+    s0: ["\u5927\u7E54\u5E03\u306E\u7AEF\u3001\u7AEF\u5207\u308C\u306E\u91CC\u3002", "\u7CF8\u5DFB\u304D\u4EBA\u5F62\u30C4\u30E0\u30AE\u306F\u3001\u3053\u3053\u3067\u7D21\u304C\u308C\u305F\u3002"],
+    s1: ["\u5916\u306E\u98A8\u304C\u5999\u3058\u3083\u3002\u898B\u3066\u304A\u3044\u3067"],
+    s2a: ["\u82AF\u306B\u3066\u3001\u307B\u3069\u304F\u8005 \u7CF8\u3092\u5F15\u304F\u3002"],
+    s2b: ["\u8981\u306E\u7D50\u3073\u76EE\u3092\u3001\u5927\u9F20\u304C\uFF01"],
+    s2c: ["\u304A\u307E\u3048\u306E\u7CF8\u3082\u3001\u3042\u308C\u304B\u3089\u7D21\u3044\u3060\u3002", "\u53D6\u308A\u8FD4\u3057\u3066\u304A\u3044\u3067"],
+    s2d: ["\u6771\u3058\u3083\u3002\u6797\u306E\u5148\u306E\u5DE3\u3078"],
+    s3a: ["\u6AD3\u306E\u4E0A\u304B\u3089\u3001\u82AF\u304C\u898B\u3048\u308B"],
+    s3b: ["\u3042\u308C\u304C\u7DBB\u3073\u306E\u82AF\u3002", "\u7CF8\u306E\u884C\u304D\u7740\u304F\u3001\u5927\u7E54\u5E03\u306E\u771F\u3093\u4E2D\u3002"],
+    s4: ["\u6E21\u3057\u6A5F\u306F\u7121\u4E8B\u3060\u3002\u7CF8\u3067\u7D50\u3093\u3067\u304A\u3051"],
+    s6: ["\u5DE3\u306F\u6797\u306E\u5148\u3002\u3053\u3053\u3067\u5DFB\u304D\u76F4\u3057\u3066\u3044\u3051"],
+    s8: ["\u5DE3\u306F\u3053\u306E\u5148\u3002\u7D50\u3073\u76EE\u306E\u5302\u3044\u304C\u3059\u308B"],
+    s10: ["\u8981\u306E\u7D50\u3073\u76EE\u3001\u7E2B\u3044\u7559\u3080\u3002", "\u3055\u308C\u3069\u5927\u7E54\u5E03\u306E\u7D50\u3073\u76EE\u3001\u306A\u304A\u4E03\u3064\u3002"],
+    s11a: ["\u3088\u3046\u623B\u3057\u305F\u3002", "\u3058\u3083\u304C\u3001\u7A7A\u306F\u307E\u3060\u88C2\u3051\u3068\u308B"],
+    s11b: ["\u897F\u306E\u6C34\u8DEF\u304B\u3001\u6771\u306E\u5D16\u304B\u3002", "\u7D50\u3073\u76EE\u306F\u4E03\u3064\u3058\u3083"]
+  };
+  var VOICE = {
+    B1: "\u2026\u2026\u3072\u3068\u3064\u3001\u7DE0\u307E\u3063\u305F\u304B",
+    B2: "\u6C34\u306E\u7D50\u3073\u76EE\u307E\u3067\u3001\u7E2B\u3046\u304B",
+    B3: "\u91DD\u306E\u5B50\u3088\u3002\u306A\u305C\u7E2B\u3046",
+    B4: "\u7E6D\u306F\u307B\u3069\u3051\u3066\u3001\u7CF8\u306B\u9084\u308B\u3082\u306E",
+    B5: "\u6731\u3082\u85CD\u3082\u3001\u3082\u3068\u306F\u4E00\u672C\u306E\u7CF8",
+    B6: "\u98A8\u306F\u3001\u6B62\u3081\u3089\u308C\u306C",
+    B7: "\u6765\u308B\u304C\u3044\u3044\u3002\u82AF\u3067\u3059\u3079\u3066\u3092\u7CF8\u306B\u9084\u3059"
+  };
+  var SPEAKER = { yori: "\u30E8\u30EA", hoshite: "\u5E72\u3057\u624B", mihari: "\u898B\u5F35\u308A", itoguruma: "\u7CF8\u8ECA\u756A", monban: "\u9580\u756A" };
+  var headTop = (who) => who === "yori" ? 31 : 17;
+  var KANAME_X = 46.5 * TILE;
+  var FLOOR_02 = 15 * TILE;
+  var NEST = { x: 27.5 * TILE, y: 6.3 * TILE };
+  var SEEN_KEY = "tsumugi_seen_v1";
+  function storage2() {
+    try {
+      return window.localStorage;
+    } catch {
+      return null;
+    }
+  }
+  function loadSeen() {
+    try {
+      const d = JSON.parse(storage2()?.getItem(SEEN_KEY) ?? "null");
+      return new Set(d?.op ?? []);
+    } catch {
+      return /* @__PURE__ */ new Set();
+    }
+  }
+  var Runner = class _Runner {
+    constructor(steps, sc) {
+      this.steps = steps;
+      this.sc = sc;
+      this.pc = 0;
+      this.left = 0;
+      this.cap = null;
+      this.kids = null;
+    }
+    /** 進める。終わったら true。instant は「最後まで一気に」（待たない・帯を出さない・補間は終わりの値） */
+    update(dt, instant) {
+      const S = this.sc.story;
+      for (; ; ) {
+        if (this.kids) {
+          const all = this.kids.map((k) => k.update(dt, instant)).every(Boolean);
+          if (!all) return false;
+          this.kids = null;
+        }
+        if (this.cap) {
+          if (!instant && !this.cap.done) return false;
+          if (instant) S.dropCap(this.cap);
+          this.cap = null;
+        }
+        if (this.left > 0 && !instant) {
+          this.left -= dt;
+          if (this.left > 0) return false;
+          dt = -this.left;
+          this.left = 0;
+        }
+        this.left = 0;
+        if (this.pc >= this.steps.length) return true;
+        const st = this.steps[this.pc++];
+        const r = S.exec(st, this.sc, instant);
+        if (st.t === "wait") this.left = st.s;
+        else if (r === "say") this.cap = S.lastCap;
+        else if (st.t === "parallel") this.kids = st.steps.map((x) => new _Runner([x], this.sc));
+      }
+    }
+  };
+  var GUIDE_DIR = {
+    A1_01: "R",
+    A1_02: "R",
+    A1_03: "R",
+    A1_04: "R",
+    A1_05: "R",
+    A1_06: "U",
+    A1_07: "R",
+    A1_08: "R",
+    A1_09: "R",
+    A1_10: "D",
+    A1_11: "D",
+    A1_12: "R",
+    A1_13: "L",
+    A1_14: "D",
+    A1_15: "R",
+    A1_16: "R",
+    A1_17: "nest"
+  };
+  var GUIDE_EXIT = { A1_06: "A1_04", A1_10: "A1_07", A1_11: "A1_04", A1_14: "A1_12" };
+  var Story = class {
+    constructor(g2) {
+      this.g = g2;
+      /** ボット・テスト用: 演出を即座に終わりの状態へ進める（ロックしない・一度見たを記録しない）。__mv.newGame() の既定 */
+      this.auto = false;
+      this.scene = null;
+      this.sv = {};
+      this.actors = /* @__PURE__ */ new Map();
+      this.caps = [];
+      this.qTop = [];
+      this.qSay = [];
+      this.lastCap = null;
+      this.npcs = [];
+      /** A1_02 の敵など props.after のフラグ待ちで出していない敵 */
+      this.deferred = [];
+      this.seenSet = loadSeen();
+      /** この周回で済ませたもの（部屋ごとの一言・小さな出来事・導きの糸の初出） */
+      this.runOnce = /* @__PURE__ */ new Set();
+      this.fresh = false;
+      this.zoneT = 0;
+      this.camOv = null;
+      this.camTw = null;
+      this.postUnlockT = 0;
+      this.skipArm = 0;
+      // 中断を 1 回押してからの残り（2 秒）
+      this.advance = false;
+      /** 目的・空の裂け目の表示を止める（ボス撃破〜声の後まで。OPENING §4 S10・§5.3） */
+      this.hold = null;
+      this.pendingPost = null;
+      this.shownObj = null;
+      this.objHiT = 0;
+      this.near = 0;
+      this.guideT = 0;
+      this.endingPre = null;
+      this.nullInput = new Input();
+      /** 演出の開始時に絵を焼いておく口（main が art の opPrewarm をつなぐ） */
+      this.prewarm = null;
+      /** S9 の間はボス本体を描かない（同じ位置に演出用の大鼠を描く）。敵の一覧から外して戻すだけ */
+      this.hidden = null;
+    }
+    // ---------------------------------------------------------------- 状態
+    get flags() {
+      return this.g.st.flags;
+    }
+    has(f) {
+      return this.flags.has(f);
+    }
+    get locked() {
+      return !!this.scene?.locked;
+    }
+    seen(id) {
+      return this.seenSet.has(id);
+    }
+    markSeen(id) {
+      if (this.auto || this.seenSet.has(id)) return;
+      this.seenSet.add(id);
+      try {
+        storage2()?.setItem(SEEN_KEY, JSON.stringify({ op: [...this.seenSet] }));
+      } catch {
+      }
+    }
+    resetSeen() {
+      this.seenSet.clear();
+      try {
+        storage2()?.removeItem(SEEN_KEY);
+      } catch {
+      }
+    }
+    setFlag(f, on = true) {
+      if (on === this.flags.has(f)) return;
+      if (on) this.flags.add(f);
+      else this.flags.delete(f);
+      writeSave(this.g.st);
+      if (on && f === "op.tear") this.releaseDeferred();
+    }
+    cond(c) {
+      if (!c) return true;
+      const st = this.g.st;
+      return (c.flags ?? []).every((f) => st.flags.has(f)) && !(c.notFlags ?? []).some((f) => st.flags.has(f)) && (c.bosses ?? []).every((b) => st.bosses.has(b)) && !(c.notBosses ?? []).some((b) => st.bosses.has(b));
+    }
+    /** 表示上の進み（撃破〜声の間は撃破前の値のまま） */
+    shown() {
+      const st = this.g.st;
+      return this.hold ?? { knots: this.g.knotCount(), b1: st.bosses.has("B1") };
+    }
+    phase() {
+      const s = this.shown();
+      return !this.has("op.tear") ? "pre" : !s.b1 ? "chase" : "after";
+    }
+    /** 周回の始め（はじめから: fresh、つづきから: fresh なし） */
+    reset(fresh, auto) {
+      this.auto = auto;
+      this.fresh = fresh;
+      this.scene = null;
+      this.sv = {};
+      this.actors.clear();
+      this.caps = [];
+      this.qTop = [];
+      this.qSay = [];
+      this.runOnce.clear();
+      this.camOv = null;
+      this.camTw = null;
+      this.postUnlockT = 0;
+      this.skipArm = 0;
+      this.advance = false;
+      this.hold = null;
+      this.pendingPost = null;
+      this.shownObj = this.objectiveNow();
+      this.objHiT = 0;
+      this.endingPre = null;
+      this.deferred = [];
+    }
+    // ---------------------------------------------------------------- 目的（W7）
+    objectiveNow() {
+      if (!this.has("op.tear")) return null;
+      const s = this.shown(), st = this.g.st;
+      if (!s.b1) return { id: "chase", text: "\u5927\u9F20\u30CF\u30DF\u30AB\u30B8\u30EA\u3092\u8FFD\u3048 \u2015 \u6771\u3078", icon: "chase" };
+      if (st.bosses.has("B8") && !this.hold) return null;
+      if (s.knots >= 7) return { id: "gate", text: "\u82AF\u306E\u9580\u3078 \u2015 \u7D50\u3073\u76EE 7/7", icon: "gate" };
+      return { id: "knots", text: `\u82AF\u3078 \u2015 \u7D50\u3073\u76EE ${s.knots}/7`, icon: "knot" };
+    }
+    syncObjective() {
+      const o = this.objectiveNow();
+      if ((o?.text ?? null) === (this.shownObj?.text ?? null)) return;
+      this.shownObj = o;
+      if (o) {
+        this.objHiT = 3;
+        this.g.tele.emit("objective", { id: o.id, text: o.text });
+      }
+    }
+    riftStage() {
+      if (!this.has("op.tear")) return 0;
+      const st = this.g.st;
+      if (st.bosses.has("B8") && !this.hold) return 5;
+      const k = this.shown().knots;
+      return k <= 0 ? 1 : k <= 2 ? 2 : k <= 5 ? 3 : 4;
+    }
+    // ---------------------------------------------------------------- 部屋
+    /** 部屋を出る直前（enterRoom の頭）: ロックなしの演出は終わりの状態へ。撃破後の声は今出す */
+    onLeaveRoom() {
+      if (this.scene) this.finish(true, "leave");
+      this.deferred = [];
+      if (this.pendingPost) {
+        const pp = this.pendingPost;
+        this.pendingPost = null;
+        if (pp.boss === "B1") this.start("s10", this.s10(false), false, true);
+        else this.start("voice" + pp.boss, this.voiceScript(pp.boss), false);
+      }
+      for (const a of [...this.actors.values()]) if (a.who === "knot" || a.layer === "fg") this.actors.delete(a.id);
+    }
+    onEnterRoom(def, first) {
+      void first;
+      this.npcs = [];
+      for (const e of def.entities) if (e.kind === "npc") {
+        const p = e.props ?? {};
+        this.npcs.push({
+          id: p.id ?? "npc",
+          who: p.who ?? "hoshite",
+          x: e.x * TILE + 8,
+          feet: (e.y + 1) * TILE,
+          lines: p.lines ?? [],
+          once: p.once,
+          auto: p.auto,
+          cond: p.cond,
+          act: p.act ?? "idle",
+          n: p.n ?? 4,
+          facing: p.facing ?? 1,
+          flinchT: 0
+        });
+      }
+      this.zoneT = 0;
+      this.near = def.id === "A1_03" && this.has("op.view") && this.onTop() ? 1 : 0;
+    }
+    /** props.after のフラグが無い敵は出さずに覚えておく（ボット・テストの auto では出す） */
+    deferSpawn(room, e) {
+      const f = e.props?.after;
+      if (!f || this.has(f) || this.auto) return false;
+      this.deferred.push({ room, e });
+      return true;
+    }
+    releaseDeferred() {
+      const g2 = this.g, room = g2.room?.def.id;
+      const now = this.deferred.filter((d) => d.room === room);
+      this.deferred = this.deferred.filter((d) => d.room !== room);
+      for (const d of now) {
+        g2.spawnDeferred(d.e, true);
+        g2.burst(d.e.x * TILE + 8, d.e.y * TILE + 8, "#c0b090", 8);
+      }
+    }
+    visibleNpcs() {
+      return this.npcs.filter((n) => this.cond(n.cond) || !!n.ov);
+    }
+    // ---------------------------------------------------------------- 起点（W1: 部屋ごとのデータ）
+    triggers() {
+      const g2 = this.g, r = g2.room.def.id, p = g2.player, st = g2.st;
+      if (r === "A1_01" && this.fresh && !this.once("s0")) {
+        if (!this.seen("s0")) this.start("s0", this.s0(), true);
+        return;
+      }
+      if (r === "A1_02" && !this.has("op.tear") && p.cx >= 16 * TILE && p.b.onGround) {
+        const first = !this.seen("s2");
+        this.start("s2", first ? this.s2() : this.s2short(), first);
+        return;
+      }
+      if (r === "A1_03" && this.has("op.tear") && !this.has("op.view")) {
+        if (this.onTop() && p.b.onGround) {
+          this.zoneT += 1 / 60;
+          if (this.zoneT >= 0.5) {
+            const first = !this.seen("s3");
+            this.start("s3", this.s3(first), first);
+            return;
+          }
+        } else this.zoneT = 0;
+      }
+      if (r === "A1_04" && this.has("op.tear") && !this.has("op.plaza") && !st.bosses.has("B1")) {
+        this.start("s4", this.s4(), true);
+        return;
+      }
+      if (r === "A1_07" && this.has("op.tear") && !st.bosses.has("B1") && !this.once("s5")) {
+        this.start("s5", this.s5(), true);
+        return;
+      }
+      if (r === "A1_17" && !st.bosses.has("B1") && !this.has("op.nest") && g2.boss && !g2.bossActive) {
+        const first = !this.seen("s9");
+        this.start("s9", this.s9(first), first);
+        return;
+      }
+      if (this.phase() === "chase") {
+        for (const n of this.visibleNpcs()) if (n.auto && !this.once("auto:" + r + ":" + n.id)) {
+          this.say(n.id, n.auto, 2.5, false);
+          this.g.tele.emit("npcTalk", { id: n.id, room: r, auto: true });
+        }
+      }
+    }
+    /** 周回に 1 回の印（初回は false を返して印を付ける） */
+    once(k) {
+      if (this.runOnce.has(k)) return true;
+      this.runOnce.add(k);
+      return false;
+    }
+    onTop() {
+      const p = this.g.player;
+      return this.g.room?.def.id === "A1_03" && Math.abs(p.feet - 9 * TILE) < 2 && p.cx > 9 * TILE && p.cx < 22 * TILE;
+    }
+    // ---------------------------------------------------------------- 場面（OPENING §4）
+    s0() {
+      return [{ t: "caption", kind: "narr", id: "s0", s: 4 }, { t: "wait", s: 2.5 }, { t: "sfx", name: "rumble" }, { t: "tween", key: "omen", from: 0, to: 1, s: 1.5 }, { t: "wait", s: 1.5 }, { t: "set", key: "omen", v: 0 }];
+    }
+    /** S2 空、裂ける（初回 7.0 秒） */
+    s2() {
+      const kx = KANAME_X, fl = FLOOR_02;
+      return [
+        { t: "lock" },
+        { t: "shake", s: 0.4 },
+        { t: "sfx", name: "rumble" },
+        { t: "set", key: "folkPull", v: "pulled" },
+        { t: "set", key: "crowd", v: "cower" },
+        { t: "set", key: "rift.open", v: 0 },
+        { t: "set", key: "rift.shadow", v: 0 },
+        { t: "set", key: "rift.pull", v: 0 },
+        { t: "set", key: "guide.on", v: 0 },
+        { t: "wait", s: 0.6 },
+        { t: "cam", x: 720, y: 136, s: 0.8 },
+        { t: "sfx", name: "rip" },
+        { t: "tween", key: "rift.open", from: 0, to: 1, s: 0.8 },
+        { t: "wait", s: 0.8 },
+        // 1.4
+        { t: "caption", kind: "narr", id: "s2a", s: 2.6 },
+        { t: "sfx", name: "string" },
+        { t: "tween", key: "rift.shadow", from: 0, to: 1, s: 0.2 },
+        { t: "tween", key: "rift.pull", from: 0, to: 1, s: 1.6 },
+        { t: "tween", key: "rift.village", from: 0, to: 1, s: 0.4 },
+        { t: "wait", s: 1.2 },
+        // 2.6
+        { t: "tween", key: "rift.shadow", from: 1, to: 0, s: 0.2 },
+        { t: "actor", id: "hami", who: "hami", pose: "run", x: kx + 110, y: fl, toX: kx + 14, s: 0.4, facing: -1, layer: "fg" },
+        { t: "wait", s: 0.4 },
+        // 3.0
+        { t: "actor", id: "hami", who: "hami", pose: "bite", u: [0, 1], s: 0.4 },
+        { t: "sfx", name: "hit" },
+        { t: "wait", s: 0.25 },
+        { t: "set", key: "kaname", v: "cut" },
+        { t: "tween", key: "rift.village", from: 1, to: 0, s: 0.4 },
+        { t: "wait", s: 0.15 },
+        // 3.4
+        { t: "actor", id: "hami", who: "hami", pose: "run", knot: true, facing: 1, toX: 1010, s: 0.6 },
+        { t: "spawn" },
+        { t: "wait", s: 0.4 },
+        // 3.8
+        { t: "set", key: "guide.on", v: 1 },
+        { t: "set", key: "guide.tension", v: 1 },
+        { t: "tween", key: "tsumugi.tug", from: 0, to: 1, s: 0.3 },
+        { t: "sfx", name: "string" },
+        { t: "wait", s: 0.2 },
+        { t: "tween", key: "guide.tension", from: 1, to: 0, s: 0.2 },
+        { t: "actorOff", id: "hami" },
+        { t: "wait", s: 0.2 },
+        // 4.2
+        { t: "set", key: "tsumugi.tug", v: 0 },
+        { t: "camBack", s: 0.6 },
+        { t: "npc", id: "yori", x: -12, toX: 13 * TILE + 8, s: 1.2, facing: 1 },
+        { t: "say", who: "yori", id: "s2b", s: 1.4 },
+        // → 5.6
+        { t: "say", who: "yori", id: "s2c", s: 1 },
+        // → 6.6
+        { t: "set", key: "tsumugi.raise", v: 1 },
+        { t: "tween", key: "tsumugi.nod", from: 0, to: 1, s: 0.4 },
+        { t: "sfx", name: "knot" },
+        { t: "wait", s: 0.4 },
+        // 7.0
+        { t: "flag", name: "op.tear" },
+        { t: "objective" },
+        { t: "unlock" }
+      ];
+    }
+    /** S2 の 2 回目以降（2.5 秒）: カメラを動かさず、裂け目 → 大鼠が走り抜ける → 目的。台詞なし */
+    s2short() {
+      const c = this.g.cam, fl = FLOOR_02;
+      return [
+        { t: "lock" },
+        { t: "shake", s: 0.4 },
+        { t: "sfx", name: "rumble" },
+        { t: "set", key: "folkPull", v: "pulled" },
+        { t: "set", key: "guide.on", v: 0 },
+        { t: "set", key: "rift.open", v: 0 },
+        { t: "tween", key: "rift.open", from: 0, to: 1, s: 0.8 },
+        { t: "sfx", name: "rip" },
+        { t: "wait", s: 0.6 },
+        { t: "set", key: "kaname", v: "cut" },
+        { t: "actor", id: "hami", who: "hami", pose: "run", knot: true, x: c.x - 40, y: fl, toX: c.x + VIEW_W + 40, s: 1.2, facing: 1, layer: "fg" },
+        { t: "wait", s: 0.6 },
+        { t: "spawn" },
+        { t: "wait", s: 0.6 },
+        { t: "set", key: "guide.on", v: 1 },
+        { t: "set", key: "guide.tension", v: 1 },
+        { t: "tween", key: "tsumugi.tug", from: 0, to: 1, s: 0.3 },
+        { t: "wait", s: 0.3 },
+        { t: "tween", key: "guide.tension", from: 1, to: 0, s: 0.2 },
+        { t: "set", key: "tsumugi.tug", v: 0 },
+        { t: "wait", s: 0.4 },
+        // 2.5
+        { t: "actorOff", id: "hami" },
+        { t: "flag", name: "op.tear" },
+        { t: "objective" },
+        { t: "unlock" }
+      ];
+    }
+    /** S3 見張りの眺め（頂上）: 近い芯へのクロスフェードは常設（op.view と立ち位置で決める） */
+    s3(first) {
+      return [{ t: "flag", name: "op.view" }, ...first ? [{ t: "caption", kind: "narr", id: "s3b", s: 3.4 }, { t: "wait", s: 3.4 }] : [{ t: "wait", s: 0.6 }]];
+    }
+    /** S4 広場の騒ぎ: 大鼠の影が横切り、木箱・樽が倒れ、群衆がおびえる */
+    s4() {
+      const c = this.g.cam;
+      return [
+        { t: "set", key: "crowd", v: "cower" },
+        { t: "actor", id: "shadow", who: "hami", pose: "shadow", x: c.x * 0.3 - 60, y: 200, toX: c.x * 0.3 + VIEW_W + 60, s: 1.5, facing: 1, layer: "bg" },
+        { t: "wait", s: 0.6 },
+        { t: "tween", key: "fallen", from: 0, to: 1, s: 0.2 },
+        { t: "sfx", name: "break" },
+        { t: "wait", s: 0.9 },
+        { t: "actorOff", id: "shadow" },
+        { t: "flag", name: "op.plaza" },
+        { t: "wait", s: 1 }
+      ];
+    }
+    /** S5 段々畑: 上段の向こうを反物の尾が右へ滑って消える */
+    s5() {
+      const c = this.g.cam;
+      return [{ t: "actor", id: "tail", who: "hami", pose: "tail", x: c.x * 0.3 + 120, y: 96, toX: c.x * 0.3 + 380, s: 1, facing: 1, layer: "bg" }, { t: "wait", s: 1 }, { t: "actorOff", id: "tail" }];
+    }
+    /** S9 巣の主（初回 2.5 秒 / 2 回目以降 0.8 秒） */
+    s9(first) {
+      const b = this.g.boss, x = b.cx, y = b.b.y + b.b.h;
+      if (!first) return [
+        { t: "lock" },
+        { t: "set", key: "hideBoss", v: 1 },
+        { t: "actor", id: "hami", who: "hami", pose: "turn", x, y, u: [0, 1], s: 0.3, facing: -1, layer: "fg" },
+        { t: "actor", id: "nest", who: "knot", x: NEST.x, y: NEST.y, size: 18, state: "gnawed" },
+        { t: "shake", s: 0.3 },
+        { t: "sfx", name: "rumble" },
+        { t: "wait", s: 0.8 },
+        { t: "flag", name: "op.nest" },
+        { t: "actorOff", id: "hami" },
+        { t: "actorOff", id: "nest" },
+        { t: "set", key: "hideBoss", v: 0 },
+        { t: "unlock" }
+      ];
+      return [
+        { t: "lock" },
+        { t: "set", key: "hideBoss", v: 1 },
+        { t: "actor", id: "hami", who: "hami", pose: "gnaw", x, y, u: [0, 1], s: 1, facing: 1, layer: "fg" },
+        { t: "wait", s: 1 },
+        { t: "actor", id: "hami", who: "hami", pose: "turn", u: [0, 1], s: 0.3, facing: -1 },
+        { t: "wait", s: 0.3 },
+        { t: "actor", id: "hami", who: "hami", pose: "windup", u: [0, 1], s: 0.7 },
+        { t: "shake", s: 0.3 },
+        { t: "sfx", name: "rumble" },
+        { t: "wait", s: 0.7 },
+        // 2.0
+        { t: "actor", id: "hami", who: "hami", pose: "throw", u: [0, 1], s: 0.3 },
+        { t: "actor", id: "nest", who: "knot", x: x - 14, y: y - 30, toX: NEST.x, toY: NEST.y, arc: 30, s: 0.5, size: 18, state: "gnawed" },
+        { t: "wait", s: 0.5 },
+        // 2.5
+        { t: "flag", name: "op.nest" },
+        { t: "actorOff", id: "hami" },
+        { t: "actorOff", id: "nest" },
+        { t: "set", key: "hideBoss", v: 0 },
+        { t: "unlock" }
+      ];
+    }
+    /** S10 縫い留め（ロックなし）: 語り 2 行 → ほどく者の声 → 導きの糸が巻き戻る → 目的「芯へ ― 結び目 1/7」 */
+    s10(full) {
+      const head2 = full ? [{ t: "caption", kind: "narr", id: "s10", s: 3 }, { t: "wait", s: 3 }] : [];
+      return [
+        { t: "set", key: "guide.on", v: 1 },
+        { t: "set", key: "guide.rewind", v: 0 },
+        ...head2,
+        { t: "caption", kind: "voice", id: "voiceB1", lines: [VOICE.B1], s: 2.5 },
+        { t: "wait", s: 2.5 },
+        { t: "tween", key: "guide.rewind", from: 0, to: 1, s: 0.5 },
+        { t: "sfx", name: "knot" },
+        { t: "wait", s: 0.5 },
+        { t: "set", key: "guide.on", v: 0 },
+        { t: "flag", name: "op.knot1" },
+        { t: "objective" }
+      ];
+    }
+    voiceScript(boss) {
+      return [{ t: "caption", kind: "voice", id: "voice" + boss, lines: [VOICE[boss]], s: 2.5 }, { t: "wait", s: 1.2 }, { t: "objective" }, { t: "wait", s: 1.3 }];
+    }
+    // ---------------------------------------------------------------- 出来事の受け口
+    onBossKilled(id) {
+      if (id === "B8" || !VOICE[id]) return;
+      const reward = BOSSES[id]?.reward ?? null;
+      this.hold = { knots: this.g.knotCount() - 1, b1: id === "B1" ? false : this.g.st.bosses.has("B1") };
+      const item = reward && !this.g.st.has(reward) ? this.g.ents.find((e) => e.kind === "item" && e.id === reward) : void 0;
+      this.pendingPost = { boss: id, reward: item ? reward : null, room: this.g.room.def.id };
+      if (id === "B1") {
+        const to = item ? { x: item.x + 8, y: item.y + 8 } : { x: NEST.x, y: NEST.y + 40 };
+        this.actors.set("nest", { id: "nest", who: "knot", pose: "run", x: NEST.x, y: NEST.y, facing: 1, layer: "fg", u: 0, size: 18, state: "unravel", to, uw: { a: 0, b: 1, t: 0, dur: 0.8 } });
+      }
+      if (!item) this.postNow();
+    }
+    /** 取得の帯が消えた（OPENING S10: 帯の t > 3.2 で消えた次のフレーム） */
+    onBannerGone(itemId) {
+      const pp = this.pendingPost;
+      if (pp && pp.reward && pp.reward === itemId) this.postNow();
+    }
+    postNow() {
+      const pp = this.pendingPost;
+      if (!pp) return;
+      this.pendingPost = null;
+      if (pp.boss === "B1") {
+        const first = !this.seen("s10");
+        this.start("s10", this.s10(first), first);
+      } else this.start("voice" + pp.boss, this.voiceScript(pp.boss), false);
+    }
+    /** 攻撃の判定が NPC に触れた: 小さく身をすくめる（当たり判定なし） */
+    onAttackBox(box) {
+      for (const n of this.visibleNpcs()) {
+        const h = headTop(n.who);
+        if (box.x < n.x + 6 && n.x - 6 < box.x + box.w && box.y < n.feet && n.feet - h < box.y + box.h && n.flinchT <= 0) n.flinchT = 0.25;
+      }
+    }
+    /** ↑ で話せる最寄りの NPC（調べるの最寄り選択と同じ範囲） */
+    nearestNpc() {
+      const p = this.g.player;
+      let best = null;
+      for (const n of this.visibleNpcs()) {
+        if (!this.talkLines(n).length) continue;
+        const dx = Math.abs(p.cx - n.x), dy = Math.abs(p.feet - n.feet);
+        if (dx < 20 && dy < 20 && (!best || dx < best.dx)) best = { n, dx };
+      }
+      return best;
+    }
+    talkLines(n) {
+      return n.once && this.has(n.once) ? n.lines.slice(-1) : n.lines;
+    }
+    talk(n) {
+      const ids = this.talkLines(n);
+      if (this.qSay.length || this.caps.some((c) => c.kind === "say" && c.who === n.id && !c.done)) return;
+      ids.forEach((id) => this.say(n.id, id, 2.5, false));
+      if (n.once) this.setFlag(n.once);
+      this.g.tele.emit("npcTalk", { id: n.id, room: this.g.room.def.id, line: ids[0] });
+    }
+    /** タッチの 1 タップ（ロック中だけ）: 飛ばすの札なら飛ばす、それ以外は送り。'pass' は通常のタッチへ */
+    touchTap(lx, ly, tag2) {
+      if (!this.locked) return "pass";
+      if (tag2 && lx >= tag2.x - 6 && lx <= tag2.x + tag2.w + 6 && ly >= tag2.y - 6 && ly <= tag2.y + tag2.h + 6) {
+        this.skip();
+        return "skip";
+      }
+      this.advance = true;
+      return "advance";
+    }
+    // ---------------------------------------------------------------- 実行
+    start(id, steps, first, instant = false) {
+      if (this.scene) this.finish(true);
+      const sc = { id, story: this, runner: null, t: 0, first, locked: false, skipped: false, room: this.g.room?.def.id ?? "", tweens: [], auto: this.auto || instant };
+      sc.runner = new Runner(steps, sc);
+      this.scene = sc;
+      this.g.tele.emit("cutsceneStart", { id, first, room: sc.room, auto: sc.auto || void 0 });
+      if (!sc.auto) {
+        this.markSeen(id);
+        if (this.prewarm) this.prewarm(this.prewarmView(steps), [this.riftStage() || 1]);
+      }
+      if (sc.auto) this.finish(true);
+    }
+    prewarmView(steps) {
+      const caps = [];
+      const walk = (ss) => {
+        for (const s of ss) {
+          if (s.t === "parallel") walk(s.steps);
+          if (s.t === "say" || s.t === "caption") caps.push(this.capView({ id: s.id, kind: s.t === "say" ? "say" : s.kind, lines: s.t === "caption" && s.lines || LINES[s.id] || [], who: s.t === "say" ? s.who : void 0, t: 1, dur: 2, full: true, locked: false, done: false }));
+        }
+      };
+      walk(steps);
+      return { rift: { stage: this.riftStage() || 1, open: 1, near: 0, shadow: 0, pull: 0 }, captions: caps };
+    }
+    /** 飛ばす（W2・§6.1）: 終わりの状態へ一気に進める */
+    skip() {
+      if (this.scene) this.finish(true);
+    }
+    /** 演出を終える。instant なら残りのステップを待たずに実行（フラグ・敵・目的は最後まで見た場合と同じになる） */
+    finish(instant, why = "skip") {
+      const sc = this.scene;
+      if (!sc) return;
+      if (instant) {
+        sc.skipped = why === "skip" && !sc.auto && sc.runner.pc < sc.runner.steps.length;
+        sc.runner.update(0, true);
+        for (const tw of sc.tweens) tw.set(tw.to);
+      }
+      this.scene = null;
+      this.caps = this.caps.filter((c) => c.scene !== sc.id || (!instant || why === "leave") && c.kind !== "say");
+      this.qTop = this.qTop.filter((c) => c.scene !== sc.id);
+      this.qSay = this.qSay.filter((c) => c.scene !== sc.id);
+      const wasLocked = sc.locked;
+      sc.locked = false;
+      this.hideBoss(false);
+      this.sv = {};
+      this.camOv = null;
+      this.camTw = null;
+      this.skipArm = 0;
+      for (const n of this.npcs) n.ov = void 0;
+      for (const id of ["hami", "shadow", "tail"]) this.actors.delete(id);
+      if (sc.id === "s9") this.actors.delete("nest");
+      if (wasLocked) {
+        this.g.input.clearAll();
+        this.postUnlockT = 0.2;
+      }
+      this.g.tele.emit("cutsceneEnd", { id: sc.id, skipped: sc.skipped, dur: Math.round(sc.t * 100) / 100, auto: sc.auto || void 0, left: instant && why === "leave" || void 0 });
+      this.syncObjective();
+    }
+    /** ステップ 1 つを実行。'say' を返したら送り待ち */
+    exec(st, sc, instant) {
+      const g2 = this.g;
+      switch (st.t) {
+        case "lock":
+          if (!instant) sc.locked = true;
+          break;
+        case "unlock":
+          if (sc.locked) {
+            sc.locked = false;
+            g2.input.clearAll();
+            this.postUnlockT = 0.2;
+          }
+          break;
+        case "wait":
+          break;
+        case "cam":
+          if (!instant) {
+            const to = this.clampCam(st.x - VIEW_W / 2, st.y - VIEW_H / 2);
+            this.camTw = { x0: g2.cam.x, y0: g2.cam.y, x1: to.x, y1: to.y, t: 0, dur: st.s, back: false };
+            this.camOv = { x: g2.cam.x, y: g2.cam.y };
+          }
+          break;
+        case "camBack":
+          if (!instant && this.camOv) this.camTw = { x0: this.camOv.x, y0: this.camOv.y, x1: 0, y1: 0, t: 0, dur: st.s, back: true };
+          break;
+        case "shake":
+          if (!instant) g2.shake(st.s);
+          break;
+        case "sfx":
+          if (!instant) sfx(st.name);
+          break;
+        case "say":
+          if (instant) break;
+          this.say(st.who, st.id, st.s, sc.locked, sc.id);
+          return "say";
+        case "caption":
+          if (instant) break;
+          this.caption(st.kind, st.id, st.lines ?? LINES[st.id] ?? [], st.s, sc.id);
+          break;
+        case "actor": {
+          let a = this.actors.get(st.id);
+          if (!a) {
+            a = { id: st.id, who: st.who, pose: st.pose ?? "run", x: st.x ?? 0, y: st.y ?? 0, facing: st.facing ?? 1, layer: st.layer ?? "fg", u: 0, size: st.size ?? 18, state: st.state ?? "whole" };
+            this.actors.set(st.id, a);
+          }
+          if (st.pose) a.pose = st.pose;
+          if (st.x !== void 0) a.x = st.x;
+          if (st.y !== void 0) a.y = st.y;
+          if (st.facing) a.facing = st.facing;
+          if (st.knot !== void 0) a.knot = st.knot;
+          if (st.layer) a.layer = st.layer;
+          if (st.state) a.state = st.state;
+          if (st.to) a.to = st.to;
+          a.knot = st.knot ?? (st.pose ? false : a.knot);
+          a.mv = void 0;
+          a.uw = void 0;
+          a.u = st.u ? st.u[0] : 0;
+          if (st.toX !== void 0 || st.toY !== void 0) a.mv = { x0: a.x, y0: a.y, x1: st.toX ?? a.x, y1: st.toY ?? a.y, arc: st.arc ?? 0, t: 0, dur: st.s ?? 0.5 };
+          if (st.u) a.uw = { a: st.u[0], b: st.u[1], t: 0, dur: st.s ?? 0.4 };
+          if (instant) {
+            if (a.mv) {
+              a.x = a.mv.x1;
+              a.y = a.mv.y1;
+              a.mv = void 0;
+            }
+            if (a.uw) {
+              a.u = a.uw.b;
+              a.uw = void 0;
+            }
+          }
+          break;
+        }
+        case "actorOff":
+          this.actors.delete(st.id);
+          break;
+        case "npc": {
+          const n = this.npcs.find((q) => q.id === st.id);
+          if (!n || instant) break;
+          n.ov = { ...n.ov ?? {}, pose: st.pose ?? n.ov?.pose, facing: st.facing ?? n.ov?.facing };
+          const x0 = st.x ?? n.ov.x ?? n.x;
+          n.ov.x = x0;
+          if (st.toX !== void 0) n.ov.mv = { x0, x1: st.toX, t: 0, dur: st.s ?? 1 };
+          break;
+        }
+        case "tween": {
+          const from = st.from ?? (this.getPath(st.key) ?? 0);
+          const tw = { set: (v) => this.setPath(st.key, v), from, to: st.to, t: 0, dur: st.s };
+          sc.tweens = sc.tweens.filter((x) => x.key !== st.key);
+          tw.key = st.key;
+          tw.set(instant ? st.to : from);
+          if (!instant) sc.tweens.push(tw);
+          break;
+        }
+        case "set":
+          this.setPath(st.key, st.v);
+          break;
+        case "spawn":
+          this.releaseDeferred();
+          break;
+        case "flag":
+          this.setFlag(st.name);
+          break;
+        case "objective":
+          this.hold = null;
+          this.syncObjective();
+          break;
+        case "parallel":
+          break;
+        case "fn":
+          st.f(this);
+          break;
+      }
+    }
+    getPath(k) {
+      const [a, b] = k.split(".");
+      const o = this.sv[a];
+      return b ? o?.[b] : o;
+    }
+    setPath(k, v) {
+      if (k === "hideBoss") {
+        this.hideBoss(!!v);
+        return;
+      }
+      const [a, b] = k.split(".");
+      const sv = this.sv;
+      if (!b) {
+        sv[a] = v;
+        return;
+      }
+      const o = sv[a] ?? (sv[a] = {});
+      o[b] = v;
+    }
+    hideBoss(on) {
+      const g2 = this.g;
+      if (on && !this.hidden && g2.boss) {
+        this.hidden = g2.boss;
+        g2.enemies = g2.enemies.filter((e) => e !== g2.boss);
+      } else if (!on && this.hidden) {
+        if (g2.boss === this.hidden && !g2.enemies.includes(this.hidden)) g2.enemies.push(this.hidden);
+        this.hidden = null;
+      }
+    }
+    clampCam(x, y) {
+      const r = this.g.room;
+      return { x: Math.max(0, Math.min(r.pw - VIEW_W, x)), y: Math.max(0, Math.min(r.ph - VIEW_H, y)) };
+    }
+    // ---------------------------------------------------------------- 詞書（W4）
+    say(who, id, dur, locked, scene) {
+      const c = { id, scene, kind: "say", lines: LINES[id] ?? [], who, t: 0, dur, full: false, locked, done: false };
+      this.lastCap = c;
+      if (locked) {
+        this.caps = this.caps.filter((x) => x.kind !== "say");
+        this.caps.push(c);
+        this.g.tele.emit("captionShown", { id });
+      } else this.qSay.push(c);
+    }
+    caption(kind, id, lines, dur, scene) {
+      this.qTop.push({ id, scene, kind, lines, t: 0, dur, full: false, locked: false, done: false });
+    }
+    dropCap(c) {
+      this.caps = this.caps.filter((x) => x !== c);
+    }
+    /** 取得帯・ボス名帯・刺繍文・地図が出ている間は新しい帯を出さない（キューで待つ） */
+    capBlocked() {
+      const g2 = this.g;
+      return !!g2.banner || g2.bossBannerT > 0 || g2.mode !== "play" || g2.freezeT > 0;
+    }
+    updateCaps(dt) {
+      for (const c of this.caps) {
+        c.t += dt;
+        const n = c.lines.join("").length;
+        if (!c.full && c.t * 25 >= n) c.full = true;
+        if (!c.locked && c.t >= c.dur + (c.kind === "voice" ? 0.4 : 0.3)) c.done = true;
+        if (c.locked && c.t >= c.dur) c.done = true;
+      }
+      this.caps = this.caps.filter((c) => !c.done || c.locked && c === this.lastCap && this.scene?.runner.cap === c);
+      if (this.capBlocked() && !this.locked) return;
+      if (this.qTop.length && !this.caps.some((c) => c.kind !== "say")) {
+        const c = this.qTop.shift();
+        this.caps.push(c);
+        this.g.tele.emit("captionShown", { id: c.id });
+      }
+      if (this.qSay.length && !this.caps.some((c) => c.kind === "say")) {
+        const c = this.qSay.shift();
+        this.caps.push(c);
+        this.g.tele.emit("captionShown", { id: c.id });
+      }
+    }
+    /** ロック中の送り（新しく押した入力だけ）: 字が出きっていなければ全部出す、出きっていて最低 0.4 秒たっていれば次へ */
+    doAdvance() {
+      const c = this.scene?.runner.cap ?? null;
+      if (!c) return;
+      if (!c.full) {
+        c.full = true;
+        return;
+      }
+      if (c.t >= 0.4) c.done = true;
+    }
+    // ---------------------------------------------------------------- 毎ステップ（Game.step から）
+    /** ロック中の入力（中断を開かず飛ばすに使う）。true なら Game.step はこのステップの通常の入力処理をしない */
+    lockedInput(inp) {
+      if (inp.pressed("pause")) {
+        if (this.skipArm > 0) {
+          this.skip();
+          return;
+        }
+        this.skipArm = 2;
+      }
+      if (inp.pressed("jump") || inp.pressed("attack") || inp.pressed("up") || this.advance) this.doAdvance();
+      this.advance = false;
+      inp.consume("pause");
+      inp.consume("map");
+    }
+    update(dt) {
+      const g2 = this.g;
+      if (this.skipArm > 0) this.skipArm = Math.max(0, this.skipArm - dt);
+      if (this.postUnlockT > 0) {
+        this.postUnlockT -= dt;
+        g2.input.consume("jump");
+        g2.input.consume("attack");
+      }
+      if (this.objHiT > 0) this.objHiT = Math.max(0, this.objHiT - dt);
+      this.guideT += dt;
+      if (!this.scene && g2.mode === "play" && !g2.bossActive && g2.fadeT <= 0.1 && g2.freezeT <= 0) this.triggers();
+      const sc = this.scene;
+      if (sc) {
+        sc.t += dt;
+        for (const tw of sc.tweens) {
+          tw.t += dt;
+          const k = Math.min(1, tw.t / tw.dur);
+          tw.set(tw.from + (tw.to - tw.from) * k);
+        }
+        sc.tweens = sc.tweens.filter((tw) => tw.t < tw.dur);
+        if (sc.runner.update(dt, false)) this.finish(false);
+      }
+      if (this.camTw && this.camOv) {
+        const c = this.camTw;
+        c.t += dt;
+        const k = Math.min(1, c.t / c.dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+        const to = c.back ? this.followCam() : { x: c.x1, y: c.y1 };
+        this.camOv.x = c.x0 + (to.x - c.x0) * e;
+        this.camOv.y = c.y0 + (to.y - c.y0) * e;
+        if (k >= 1) {
+          this.camTw = null;
+          if (c.back) this.camOv = null;
+        }
+      }
+      for (const a of this.actors.values()) {
+        if (a.mv) {
+          a.mv.t += dt;
+          const k = Math.min(1, a.mv.t / a.mv.dur);
+          a.x = a.mv.x0 + (a.mv.x1 - a.mv.x0) * k;
+          a.y = a.mv.y0 + (a.mv.y1 - a.mv.y0) * k - a.mv.arc * 4 * k * (1 - k);
+          if (k >= 1) a.mv = void 0;
+        }
+        if (a.uw) {
+          a.uw.t += dt;
+          const k = Math.min(1, a.uw.t / a.uw.dur);
+          a.u = a.uw.a + (a.uw.b - a.uw.a) * k;
+          if (k >= 1) {
+            a.uw = void 0;
+            if (a.state === "unravel") this.actors.delete(a.id);
+          }
+        }
+      }
+      for (const n of this.npcs) {
+        if (n.flinchT > 0) n.flinchT -= dt;
+        const m = n.ov?.mv;
+        if (m && n.ov) {
+          m.t += dt;
+          const k = Math.min(1, m.t / m.dur);
+          n.ov.x = m.x0 + (m.x1 - m.x0) * k;
+          if (k >= 1) n.ov.mv = void 0;
+        }
+        const x = n.ov?.x ?? n.x;
+        n.facing = n.ov?.facing ?? (g2.player.cx < x ? -1 : 1);
+      }
+      const nt = g2.room?.def.id === "A1_03" && this.has("op.view") && this.onTop() ? 1 : 0;
+      this.near += Math.sign(nt - this.near) * Math.min(Math.abs(nt - this.near), dt / 0.6);
+      this.updateCaps(dt);
+      if (!this.locked) this.syncObjective();
+      if (this.guideVisible() && !this.once("guide:" + g2.room.def.id)) g2.tele.emit("guideShown", { room: g2.room.def.id });
+    }
+    followCam() {
+      const p = this.g.player;
+      return this.clampCam(p.cx - VIEW_W / 2, p.cy - VIEW_H / 2 - 16);
+    }
+    // ---------------------------------------------------------------- エンディングの一段（§5.5）
+    beginEnding() {
+      if (this.auto) return false;
+      const first = !this.seen("end");
+      this.endingPre = { t: 0, dur: first ? 2.5 : 1 };
+      this.markSeen("end");
+      this.g.tele.emit("cutsceneStart", { id: "end", first });
+      return true;
+    }
+    /** エンディングの一段を進める。終わったら（飛ばしたら）true */
+    stepEnding(dt, inp) {
+      const e = this.endingPre;
+      if (!e) return true;
+      e.t += dt;
+      const skip = inp.pressed("jump") || inp.pressed("attack") || inp.pressed("pause");
+      if (e.t >= e.dur || skip) {
+        this.g.tele.emit("cutsceneEnd", { id: "end", skipped: skip && e.t < e.dur, dur: Math.round(e.t * 100) / 100 });
+        this.endingPre = null;
+        inp.clearAll();
+        return true;
+      }
+      return false;
+    }
+    // ---------------------------------------------------------------- 描画に渡す（OpView）
+    guideVisible() {
+      const g2 = this.g, id = g2.room?.def.id ?? "";
+      if (this.sv.guide && this.sv.guide.on !== void 0) return this.sv.guide.on > 0;
+      return this.has("op.tear") && !this.shown().b1 && g2.room?.def.area === "A1" && !!GUIDE_DIR[id];
+    }
+    guideTarget() {
+      const g2 = this.g, p = g2.player, r = g2.room, id = r.def.id, d = GUIDE_DIR[id] ?? "R";
+      if (d === "nest") return { x: NEST.x, y: NEST.y };
+      if (d === "R") return { x: p.cx + 400, y: id === "A1_03" ? 29 * TILE : p.feet - 140 };
+      if (d === "L") return { x: p.cx - 400, y: p.feet - 140 };
+      const ex = g2.exits.find((e) => e.to === GUIDE_EXIT[id] && e.side === d);
+      const hx = ex ? (ex.from + ex.to2) / 2 * TILE + 8 : p.cx;
+      return d === "U" ? { x: hx, y: -200 } : { x: hx, y: r.ph + 200 };
+    }
+    /** 入力源で変える NPC の頭上の印（§8.3: ↑ / W / 上 / 十字上） */
+    talkMark() {
+      return hintText("talkMark", this.g.input);
+    }
+    objective() {
+      return this.shownObj;
+    }
+    view() {
+      const g2 = this.g;
+      if (g2.mode === "title" || !g2.room) return null;
+      const v = {}, id = g2.room.def.id, a1 = g2.room.def.area === "A1", ph = this.phase(), sv = this.sv;
+      const stage = this.riftStage();
+      if (a1 && (stage > 0 || sv.rift)) v.rift = { stage: stage || 1, open: sv.rift?.open ?? 1, near: Math.max(this.near, sv.rift?.near ?? 0), shadow: sv.rift?.shadow ?? 0, pull: sv.rift?.pull ?? 0, village: sv.rift?.village };
+      if (id === "A1_02") v.kaname = { x: KANAME_X, yFloor: FLOOR_02, state: sv.kaname ?? (ph === "pre" ? "tied" : ph === "chase" ? "bare" : "restored"), u: 0 };
+      if (a1) {
+        const fp = sv.folkPull ?? (ph === "chase" ? "pulled" : ph === "after" ? "limp" : void 0);
+        if (fp) v.folkPull = fp;
+        if (id === "A1_04") {
+          const f = sv.fallen ?? (this.has("op.plaza") && ph === "chase" ? 1 : 0);
+          if (f > 0) v.fallen = f >= 1 ? true : f;
+        }
+      }
+      if (sv.omen) {
+        v.omen = sv.omen;
+        if (id === "A1_01") v.omenRoom = { x0: 9 * TILE, x1: 18 * TILE, yCeil: 8 * TILE, yFloor: 15 * TILE };
+      }
+      const npcs = [], near = this.locked ? null : this.nearestNpc(), mark = this.talkMark();
+      for (const n of this.visibleNpcs()) {
+        const x = n.ov?.x ?? n.x, moving = !!n.ov?.mv, talking = this.caps.some((c) => c.kind === "say" && c.who === n.id && !c.full);
+        let pose = n.flinchT > 0 ? "flinch" : moving ? n.who === "yori" ? "hurry" : "idle" : n.ov?.pose ?? (talking ? "talk" : this.actOf(n, ph));
+        if (n.who === "crowd" && sv.crowd) pose = sv.crowd;
+        npcs.push({ who: n.who, x: n.who === "crowd" ? x - 8 : x, yFeet: n.feet, pose, u: n.flinchT > 0 ? 1 - n.flinchT / 0.25 : 0, facing: n.facing, n: n.n, seed: n.x, mark: near?.n === n && g2.mode === "play" ? mark : void 0 });
+      }
+      if (npcs.length) v.npcs = npcs;
+      const acts = [];
+      for (const a of this.actors.values()) {
+        if (a.who === "hami") acts.push({ who: "hami", x: a.x, yFeet: a.y, pose: a.pose, u: a.u, facing: a.facing, knot: a.knot, layer: a.layer });
+        else acts.push({ who: "knot", x: a.x, y: a.y, size: a.size, state: a.state, u: a.u, to: a.to });
+      }
+      if (id === "A1_17" && this.has("op.nest") && !g2.st.bosses.has("B1") && !this.actors.has("nest")) acts.push({ who: "knot", x: NEST.x, y: NEST.y, size: 18, state: "gnawed", u: 0 });
+      if (acts.length) v.actors = acts;
+      if (this.guideVisible()) {
+        const t = this.guideTarget(), pulse = this.guideT % 4 < 0.15 ? 1 : 0;
+        v.guide = { tx: t.x, ty: t.y, tension: Math.max(sv.guide?.tension ?? 0, pulse), rewind: sv.guide?.rewind ?? 0 };
+      }
+      if (sv.tsumugi) v.tsumugi = { nod: sv.tsumugi.nod, tug: sv.tsumugi.tug, raise: !!sv.tsumugi.raise };
+      if (this.shownObj && g2.mode !== "map") v.objective = { text: this.shownObj.text, icon: this.shownObj.icon, hi: this.objHiT / 3 };
+      const caps = this.caps.map((c) => this.capView(c));
+      if (caps.length) v.captions = caps;
+      if (this.locked && g2.input.source === "touch") v.skipTag = true;
+      if (this.skipArm > 0 && this.locked) {
+        v.skipHint = 1 - this.skipArm / 2;
+        v.skipText = hintText("skipAgain", g2.input);
+      }
+      return Object.keys(v).length ? v : null;
+    }
+    actOf(n, ph) {
+      return typeof n.act === "string" ? n.act : n.act[ph] ?? n.act.chase ?? "idle";
+    }
+    capView(c) {
+      const g2 = this.g, inp = g2.input;
+      const lines = c.lines.map((l) => fillKeys(l, inp));
+      const out = c.locked ? 0 : Math.max(0, (c.t - c.dur) / (c.kind === "voice" ? 0.4 : 0.3));
+      const cv = { kind: c.kind, lines, chars: c.full ? Infinity : Math.floor(c.t * 25), inT: c.t, outK: Math.min(1, out) };
+      if (c.kind === "say") {
+        const n = this.npcs.find((q) => q.id === c.who);
+        cv.speaker = SPEAKER[n?.who ?? c.who ?? ""] ?? void 0;
+        if (n) cv.anchor = { x: (n.ov?.x ?? n.x) - g2.cam.x, y: n.feet - headTop(n.who) - g2.cam.y };
+        cv.wait = c.locked;
+      }
+      return cv;
+    }
+    /** テスト・プレイテスター用の状態（__mv.op.state） */
+    state() {
+      return {
+        scene: this.scene?.id ?? null,
+        locked: this.locked,
+        t: Math.round((this.scene?.t ?? 0) * 100) / 100,
+        auto: this.auto,
+        flags: [...this.flags],
+        seen: [...this.seenSet],
+        objective: this.shownObj?.text ?? null,
+        captions: this.caps.map((c) => ({ id: c.id, kind: c.kind, lines: c.lines })),
+        npcs: this.visibleNpcs().map((n) => ({ id: n.id, who: n.who, x: Math.round(n.ov?.x ?? n.x) })),
+        rift: this.riftStage(),
+        endingPre: this.endingPre,
+        skipArmed: this.skipArm > 0
+      };
+    }
+  };
 
   // src/game.ts
   var TILE_GATES = {
@@ -11738,6 +12891,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.saveSpinT = 0;
       this.input = input2;
       this.tele = new Telemetry(() => this.st.playTimeSec);
+      this.story = new Story(this);
     }
     // ---------------------------------------------------------------- 開始・ロード
     /** 周回ごとの一時状態を初期化（レビュー 重-2 / 軽-4） */
@@ -11752,19 +12906,22 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.passedSession.clear();
       this.tele.run++;
     }
-    newGame() {
+    /** はじめから。opening: false で導入演出を即座に終わりの状態へ進める（ボット・テスト用。__mv.newGame() の既定） */
+    newGame(opts = {}) {
       this.resetRun();
       this.st = new GameState();
-      this.tele.emit("newGame", {});
+      this.story.reset(true, opts.opening === false);
+      this.tele.emit("newGame", { opening: opts.opening !== false });
       this.spawnAtSave(START_ROOM);
       writeSave(this.st);
       this.mode = "play";
     }
-    continueGame() {
+    continueGame(opts = {}) {
       const st = loadSave();
       if (!st) return false;
       this.resetRun();
       this.st = st;
+      this.story.reset(false, opts.opening === false);
       this.tele.emit("continue", { room: st.saveRoom });
       this.spawnAtSave(st.saveRoom);
       this.mode = "play";
@@ -11782,6 +12939,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     enterRoom(id, px, py, how) {
       const def = ROOMS[id];
       const first = !this.st.visited.has(id);
+      if (this.room) this.story.onLeaveRoom();
       this.room = new RoomRT(def, this.st.brokenWalls);
       if (!this.st.has("A07")) this.st.color = "r";
       this.room.color = this.st.color;
@@ -11802,6 +12960,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.st.visited.add(id);
       this.tele.emit("roomEnter", { room: id, area: def.area, first, how });
       if (first) writeSave(this.st);
+      this.story.onEnterRoom(def, first);
       this.snapCamera();
       this.fadeT = how === "spawn" ? 0.4 : 0.2;
     }
@@ -11821,10 +12980,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         return { ...e, from, to2 };
       });
     }
-    spawnEntity(def, e) {
+    /** props.after のフラグ待ちで出していなかった敵を出す（OPENING W10: A1_02 の敵は S2 の中で出る） */
+    spawnDeferred(e, force = false) {
+      this.spawnEntity(this.room.def, e, force);
+    }
+    spawnEntity(def, e, force = false) {
       const p = e.props ?? {};
       const area = def.area;
       if (isEnemyKind(e.kind)) {
+        if (!force && this.story.deferSpawn(def.id, e)) return;
         this.enemies.push(makeEnemy(e.kind, e.x, e.y, area, p));
         return;
       }
@@ -11951,6 +13115,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         return;
       }
       if (this.mode === "ending") {
+        if (this.story.endingPre) {
+          this.story.stepEnding(dt, inp);
+          return;
+        }
         this.endingT += dt;
         if (this.endingT > 7 && (inp.pressed("jump") || inp.pressed("attack") || inp.pressed("pause"))) {
           this.mode = "title";
@@ -11959,14 +13127,17 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         return;
       }
       if (this.mode !== "play") return;
-      if (inp.pressed("pause")) {
-        this.mode = "pause";
-        sfx("select");
-        return;
-      }
-      if (inp.pressed("map")) {
-        this.openMap(false);
-        return;
+      if (this.story.locked) this.story.lockedInput(inp);
+      else {
+        if (inp.pressed("pause")) {
+          this.mode = "pause";
+          sfx("select");
+          return;
+        }
+        if (inp.pressed("map")) {
+          this.openMap(false);
+          return;
+        }
       }
       this.st.playTimeSec += dt;
       {
@@ -11984,11 +13155,28 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       }
       if (this.banner) {
         this.banner.t += dt;
-        if (this.banner.t > 3.2 && (!this.banner.tutorial || this.banner.t > 4)) this.banner = null;
+        if (this.banner.t > 3.2 && (!this.banner.tutorial || this.banner.t > 4)) {
+          const id = this.banner.id;
+          this.banner = null;
+          this.story.onBannerGone(id);
+        }
       }
       if (this.bossBannerT > 0) this.bossBannerT -= dt;
       this.shakeT -= dt;
       const p = this.player;
+      this.story.update(dt);
+      if (this.story.locked) {
+        const real = this.input;
+        this.input = this.story.nullInput;
+        try {
+          p.update(this, dt);
+        } finally {
+          this.input = real;
+        }
+        this.updateParticles(dt);
+        this.updateCamera(dt);
+        return;
+      }
       p.update(this, dt);
       if (this.mode !== "play") return;
       this.checkTransition();
@@ -12055,6 +13243,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         }
         if (box.down) p.pogo(this);
       }
+      this.story.onAttackBox(box);
       if (box.down && this.room.overlapsChar(box.x, box.y, box.w, box.h, "^")) p.pogo(this);
       const r = this.room;
       const x0 = Math.floor(box.x / TILE), x1 = Math.floor((box.x + box.w - 0.01) / TILE);
@@ -12206,7 +13395,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
             best = e;
           }
         }
-        if (best) this.interact(best);
+        const npc = this.story.nearestNpc();
+        if (npc && (!best || npc.dx < bd)) this.story.talk(npc.n);
+        else if (best) this.interact(best);
       }
       for (const gr of this.grains) {
         const mag = st.has("P02") ? PHYS.magnetRadius : 0;
@@ -12322,7 +13513,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.freezeT = 0.8;
       const low = this.player.cy - this.cam.y < VIEW_H / 2;
       const inp = this.input, hasTut = !!tutorialText(it.id, inp);
-      this.banner = { title: it.name, get desc() {
+      this.banner = { title: it.name, id: it.id, get desc() {
         return itemDesc(it.id, inp);
       }, t: 0, get tutorial() {
         return hasTut ? tutorialText(it.id, inp) : void 0;
@@ -12411,6 +13602,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       }
       writeSave(st);
       this.showToast(`\u7D50\u3073\u76EE\u300C${b.name}\u300D\u3092\u7E2B\u3044\u7559\u3081\u305F`, 3);
+      this.story.onBossKilled(b.bossId);
     }
     /** B8 撃破 → エンディング。クリアの印（初回の記録）をセーブに残す。位置は最後の糸車のまま（つづきからは収集の続き） */
     beginEnding() {
@@ -12425,6 +13617,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.projs = [];
       this.mode = "ending";
       this.endingT = 0;
+      this.story.beginEnding();
       writeSave(st);
       this.tele.emit("ending", { playTimeSec: Math.round(st.playTimeSec), collected: st.collected, total: ITEMS.length, deaths: st.deaths });
     }
@@ -12817,6 +14010,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.updateCamera(1);
     }
     updateCamera(dt) {
+      const ov = this.story.camOv;
+      if (ov) {
+        this.cam.x = ov.x;
+        this.cam.y = ov.y;
+        return;
+      }
       const p = this.player, r = this.room;
       const tx = Math.max(0, Math.min(r.pw - VIEW_W, p.cx - VIEW_W / 2));
       const ty = Math.max(0, Math.min(r.ph - VIEW_H, p.cy - VIEW_H / 2 - 16));
@@ -20010,7 +21209,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   var YORI_POSES = ["idle", "hurry", "point", "lookUp", "talk", "flinch"];
   var FOLK_KINDS = ["hoshite", "mihari", "itoguruma", "monban"];
   var FOLK_ACTS = ["idle", "talk", "huddle", "cower", "wave", "flinch", "hang"];
-  function headTop(who) {
+  function headTop2(who) {
     return who === "yori" ? 31 : 17;
   }
   var BG2 = AREA_ART.A1.bg;
@@ -23367,7 +24566,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           wheelIcon(ctx3, ex, ey, 2.6, st.warps.has(r.area) ? P.kindei : P.gindei);
           if (warpSel && warpSel.room === r.id) selBox = [x, y, w, h];
         }
-        if (e.kind === "boss" && !st.bosses.has(e.props?.id)) knot(ctx3, ex, ey - 1, 0.55, P.suou, false);
+        if (e.kind === "boss" && !st.bosses.has(e.props?.id)) {
+          const goal = e.props?.id === "B1" && g2.story?.objective()?.id === "chase";
+          knot(ctx3, ex, ey - 1, goal ? 0.75 : 0.55, goal ? P.shu : P.suou, false);
+        }
         if (e.kind === "item" && !st.has(e.props?.id)) {
           const seen = st.seenItems.has(e.props?.id);
           if (seen || st.has("P05") && mapped) goldDot(ctx3, ex, ey, seen ? P.kinpaku : P.gindei);
@@ -23828,6 +25030,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.context = () => "play";
       /** プレイ中に操作より先にタッチを受ける物（iOS の札: 札の矩形の中だけ。true なら消費） */
       this.playIntercept = null;
+      /** 導入演出のロック中のタップ（CSS px）。'pass' なら通常のタッチとして扱う */
+      this.opTap = null;
       this.dirty = true;
     }
     /** 1 本目のタッチ: 入力源をタッチへ */
@@ -23846,6 +25050,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       if (cx === "menu") {
         this.toTouch();
         if (this.menu && this.menu.down(f)) f.kind = "menu";
+        return;
+      }
+      if (this.opTap && this.opTap(x, y) !== "pass") {
+        this.toTouch();
         return;
       }
       if (this.playIntercept && this.playIntercept(f)) {
@@ -24409,16 +25617,20 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     put(ctx3, b.band, r.x, r.y);
   }
-  function drawSkipHint(ctx3, k) {
+  function drawSkipHint(ctx3, k, label = "\u3082\u3046\u4E00\u5EA6\u3067\u98DB\u3070\u3059") {
     if (k >= 1) return;
     ctx3.save();
     ctx3.globalAlpha = 1 - Math.max(0, k);
-    const t = "\u3082\u3046\u4E00\u5EA6\u3067\u98DB\u3070\u3059", x = VIEW_W - 10, y = VIEW_H - 10;
+    const t = label, x = VIEW_W - 10, y = VIEW_H - 10;
     for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) textM(ctx3, t, x + ox, y + oy, P.torinoko, "right", 8);
     textM(ctx3, t, x, y, P.sumi, "right", 8);
     ctx3.restore();
   }
   var CAPTION_INK = { voiceBg: KURO2, voiceInk: P.beni, alpha: rgba(KURO2, 0.9) };
+  function skipTagAt(roomShift) {
+    const r = skipTagRect(0, 0);
+    return { x: VIEW_W - r.w - 6 - roomShift, y: 5 + 17 + 4, w: r.w, h: r.h };
+  }
 
   // src/art/hud.ts
   var cache2 = /* @__PURE__ */ new Map();
@@ -24758,7 +25970,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         drawCaption(ctx3, c, time2, avoid);
         stackCaption(c, avoid);
       }
-      if (op.skipHint && op.skipHint > 0) drawSkipHint(ctx3, op.skipHint);
+      if (op.skipHint && op.skipHint > 0) drawSkipHint(ctx3, op.skipHint, op.skipText);
     }
     ctx3.restore();
   }
@@ -25950,7 +27162,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     if (n.who === "yori") drawYori(ctx3, n.x, n.yFeet, n.pose, n.u, n.facing, time2);
     else if (n.who === "crowd") drawCrowd(ctx3, n.x, n.yFeet, 40, n.n ?? 4, n.pose || "huddle", time2, n.seed ?? 1);
     else drawFolk(ctx3, n.x, n.yFeet, n.who, n.pose || "idle", n.facing, time2, n.seed ?? Math.round(n.x));
-    if (n.mark) drawTalkMark(ctx3, n.x, n.yFeet - headTop(n.who), n.mark, time2);
+    if (n.mark) drawTalkMark(ctx3, n.x, n.yFeet - headTop2(n.who), n.mark, time2);
   }
   function drawActor(ctx3, a, time2) {
     if (a.who === "hami") drawHamiActor(ctx3, a.x, a.yFeet, a.pose, a.u, a.facing, time2, { knot: a.knot });
@@ -26469,9 +27681,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       ctx3.lineTo(x + Math.sin(time2 + i) * 2, len);
       ctx3.stroke();
     }
+    const op = getOpView();
+    if (op?.rift && r.def.area === "A1" && !["A1_01", "A1_06", "A1_09", "A1_13"].includes(r.def.id)) drawRiftClassic(ctx3, op, cx);
     ctx3.save();
     ctx3.translate(-cx, -cy);
     drawDecos(ctx3, r.def.deco, false, area, time2);
+    if (op) drawOpWorldClassic(ctx3, op, g2, time2, false);
     const x0 = Math.max(0, Math.floor(cx / TILE)), x1 = Math.min(r.tw - 1, Math.floor((cx + VIEW_W) / TILE));
     const y0 = Math.max(0, Math.floor(cy / TILE)), y1 = Math.min(r.th - 1, Math.floor((cy + VIEW_H) / TILE));
     const fg = area.fg, top = area.acc, dark = shade2(fg, -0.35), weave = shade2(fg, -0.15);
@@ -26693,6 +27908,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     for (const e of g2.enemies) e.draw(ctx3, g2);
     for (const p of g2.projs) p.draw(ctx3);
+    if (op) drawOpWorldClassic(ctx3, op, g2, time2, true);
     if (g2.mode === "dying") drawUnravel(ctx3, g2, 0.6 - g2.dyingT);
     else g2.player.draw(ctx3, true);
     for (const p of g2.particles) {
@@ -26706,6 +27922,146 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     if (g2.fadeT > 0) {
       ctx3.fillStyle = `rgba(0,0,0,${Math.min(1, g2.fadeT / 0.2)})`;
       ctx3.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
+  }
+  function drawRiftClassic(ctx3, op, cx) {
+    const rv = op.rift;
+    if (rv.stage <= 0) return;
+    const ox = VIEW_W - 300 - cx * 0.2 % 1, w = rv.stage >= 5 ? 0 : [0, 10, 7, 5, 2][rv.stage] * rv.open;
+    ctx3.save();
+    if (w > 0) {
+      ctx3.fillStyle = "#5a3a78";
+      ctx3.beginPath();
+      ctx3.moveTo(ox, 70);
+      ctx3.quadraticCurveTo(ox + 90, 52 - w, ox + 180, 34);
+      ctx3.quadraticCurveTo(ox + 90, 52 + w, ox, 70);
+      ctx3.fill();
+    }
+    ctx3.strokeStyle = rv.stage >= 5 ? "#d4ad4a" : "#d23a7a";
+    ctx3.lineWidth = 1;
+    ctx3.beginPath();
+    ctx3.moveTo(ox, 70);
+    ctx3.quadraticCurveTo(ox + 90, 52, ox + 180, 34);
+    ctx3.stroke();
+    if (rv.stage < 5) {
+      ctx3.beginPath();
+      ctx3.moveTo(ox + 180, 34);
+      ctx3.quadraticCurveTo(ox + 220, 60, ox + 250, 82);
+      ctx3.stroke();
+      ctx3.beginPath();
+      ctx3.arc(ox + 252, 82, 5, 0, Math.PI * 2);
+      ctx3.stroke();
+    }
+    if (rv.shadow > 0) {
+      ctx3.globalAlpha = rv.shadow;
+      ctx3.fillStyle = "#0c070c";
+      ctx3.fillRect(ox + 238, 60, 8, 20);
+    }
+    ctx3.restore();
+  }
+  function drawOpWorldClassic(ctx3, op, g2, time2, front) {
+    if (!front) {
+      if (op.kaname) {
+        const k = op.kaname;
+        ctx3.fillStyle = "#7a5434";
+        ctx3.fillRect(k.x - 4, k.yFloor - 72, 9, 72);
+        if (k.state === "tied" || k.state === "restored") {
+          ctx3.fillStyle = "#d4ad4a";
+          ctx3.beginPath();
+          ctx3.arc(k.x, k.yFloor - 78, 10, 0, Math.PI * 2);
+          ctx3.fill();
+        }
+      }
+      for (const a of op.actors ?? []) if (a.who === "hami" && a.layer === "bg") {
+        ctx3.fillStyle = "rgba(80,70,60,0.3)";
+        ctx3.fillRect(a.x - 14 + g2.cam.x * 0.7, a.yFeet - 14 + g2.cam.y * 0.7, 28, 14);
+      }
+      return;
+    }
+    for (const n of op.npcs ?? []) {
+      const h = n.who === "yori" ? 31 : 17, w = n.who === "crowd" ? 40 : n.who === "yori" ? 14 : 10;
+      ctx3.fillStyle = n.who === "yori" ? "#6b3f2a" : "#d9c89e";
+      ctx3.fillRect(n.who === "crowd" ? n.x : n.x - w / 2, n.yFeet - h, w, h);
+      ctx3.fillStyle = n.who === "yori" ? "#a8adb3" : "#e6d6b0";
+      ctx3.fillRect(n.who === "crowd" ? n.x + 2 : n.x - 4, n.yFeet - h - 5, 8, 6);
+      if (n.mark) text(ctx3, n.mark, n.x, n.yFeet - h - 9 + Math.sin(time2 * 5), "#ffffff", "center", 9);
+    }
+    for (const a of op.actors ?? []) {
+      if (a.who === "knot") {
+        ctx3.fillStyle = a.state === "unravel" ? `rgba(212,173,74,${1 - a.u})` : "#d4ad4a";
+        ctx3.beginPath();
+        ctx3.arc(a.x, a.y, a.size / 2 - 2, 0, Math.PI * 2);
+        ctx3.fill();
+        continue;
+      }
+      if (a.layer !== "fg") continue;
+      ctx3.fillStyle = "#7a6a5a";
+      ctx3.beginPath();
+      ctx3.ellipse(a.x, a.yFeet - 12, 20, 12, 0, 0, Math.PI * 2);
+      ctx3.fill();
+      ctx3.fillStyle = "#ff6040";
+      ctx3.fillRect(a.x + a.facing * 12, a.yFeet - 18, 2, 2);
+      if (a.knot) {
+        ctx3.fillStyle = "#d4ad4a";
+        ctx3.beginPath();
+        ctx3.arc(a.x + a.facing * 22, a.yFeet - 10, 6, 0, Math.PI * 2);
+        ctx3.fill();
+      }
+    }
+    if (op.guide) {
+      const p = g2.player, sx = p.cx, sy = p.feet - 25, d = Math.hypot(op.guide.tx - sx, op.guide.ty - sy) || 1, L = 160 * (1 - op.guide.rewind);
+      ctx3.strokeStyle = "rgba(30,26,23,0.8)";
+      ctx3.lineWidth = 1;
+      ctx3.beginPath();
+      ctx3.moveTo(sx, sy);
+      ctx3.lineTo(sx + (op.guide.tx - sx) / d * L, sy + (op.guide.ty - sy) / d * L);
+      ctx3.stroke();
+    }
+  }
+  function drawOpHudClassic(ctx3, op, time2) {
+    if (op.objective) {
+      const a = op.objective.hi > 0 ? 1 : 0.7;
+      ctx3.globalAlpha = a;
+      text(ctx3, `\u25B8 ${op.objective.text}`, 6, 40, op.objective.hi > 0 ? "#ffe8a0" : "#e0d8c0", "left", 9);
+      ctx3.globalAlpha = 1;
+    }
+    let topY = 6;
+    for (const c of op.captions ?? []) {
+      const lines = c.lines;
+      let left = c.chars;
+      const shown = lines.map((l) => {
+        const n = Math.max(0, Math.min(l.length, left));
+        left -= l.length;
+        return l.slice(0, n);
+      });
+      const a = Math.min(1, c.inT / 0.2) * (1 - Math.min(1, c.outK));
+      if (a <= 0) continue;
+      const w = 220, h = 8 + lines.length * 13;
+      let x = VIEW_W / 2 - w / 2, y = topY;
+      if (c.kind === "say" && c.anchor) {
+        x = Math.max(6, Math.min(VIEW_W - w - 6, c.anchor.x - w / 2));
+        y = Math.max(46, Math.min(VIEW_H - h - 6, c.anchor.y - h - 8));
+      } else topY += h + 4;
+      ctx3.globalAlpha = a;
+      ctx3.fillStyle = c.kind === "voice" ? "rgba(12,7,12,0.9)" : "rgba(10,8,6,0.75)";
+      ctx3.fillRect(x, y, w, h);
+      ctx3.strokeStyle = c.kind === "voice" ? "#d23a7a" : "#f0d090";
+      ctx3.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+      if (c.speaker) text(ctx3, c.speaker, x + 4, y - 2, "#f0d090", "left", 8);
+      shown.forEach((l, i) => text(ctx3, l, x + w / 2, y + 15 + i * 13, c.kind === "voice" ? "#ff7ab0" : "#f0e8d0", "center", 10));
+      if (c.wait && left >= 0) text(ctx3, "\u25BE", x + w - 8, y + h - 2 + Math.sin(time2 * 5), "#f0d090", "center", 8);
+      ctx3.globalAlpha = 1;
+    }
+    if (op.skipTag) {
+      const x = VIEW_W - 64 - hudTouch.roomShift, y = 26;
+      ctx3.fillStyle = "rgba(10,8,6,0.7)";
+      ctx3.fillRect(x, y, 58, 16);
+      text(ctx3, "\u98DB\u3070\u3059 \u25B8\u25B8", x + 29, y + 12, "#f0e8d0", "center", 9);
+    }
+    if (op.skipHint && op.skipHint < 1) {
+      ctx3.globalAlpha = 1 - op.skipHint;
+      text(ctx3, op.skipText ?? "\u3082\u3046\u4E00\u5EA6\u3067\u98DB\u3070\u3059", VIEW_W - 10, VIEW_H - 10, "#f0e8d0", "right", 8);
+      ctx3.globalAlpha = 1;
     }
   }
   function drawUnravel(ctx3, g2, t) {
@@ -26840,6 +28196,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       return;
     }
     const st = g2.st;
+    const op = getOpView();
+    if (op) drawOpHudClassic(ctx3, op, time2);
     for (let i = 0; i < st.maxHp; i++) {
       const x = 10 + i * 13, y = 10;
       const full = i < st.hp;
@@ -27047,9 +28405,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
             ctx3.strokeRect(x - 1.5, y - 1.5, w + 3, h + 3);
           }
         }
-        if (e.kind === "boss" && !st.bosses.has(e.props?.id) && (visited || mapped)) {
-          ctx3.fillStyle = "#ff4040";
-          ctx3.fillRect(ex - 1.5, ey - 1.5, 3, 3);
+        if (e.kind === "boss" && !st.bosses.has(e.props?.id) && (visited || mapped || e.props?.id === "B1" && g2.story.objective()?.id === "chase")) {
+          const goal = e.props?.id === "B1" && g2.story.objective()?.id === "chase";
+          ctx3.fillStyle = goal ? "#ff8030" : "#ff4040";
+          ctx3.fillRect(ex - (goal ? 2.5 : 1.5), ey - (goal ? 2.5 : 1.5), goal ? 5 : 3, goal ? 5 : 3);
         }
         if (e.kind === "item" && !st.has(e.props?.id)) {
           const seen = st.seenItems.has(e.props?.id);
@@ -27827,7 +29186,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         return true;
       }
       if (g2.mode === "ending") {
-        if (g2.endingT > 7) this.tap("jump");
+        if (g2.story.endingPre || g2.endingT > 7) this.tap("jump");
         return true;
       }
       return false;
@@ -28135,6 +29494,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       return g2.mode === "play" || g2.mode === "dying" ? "play" : "menu";
     };
     controls.playIntercept = (f) => menus.hintDown(f);
+    controls.opTap = (x, y) => {
+      if (!g2.story.locked) return "pass";
+      for (const c of CORNERS) {
+        const p = cornerPos(c, g2);
+        if (Math.hypot(x - p.x, y - p.y) <= p.hit) return "pass";
+      }
+      const [lx, ly] = toLogical(x, y);
+      return g2.story.touchTap(lx, ly, skipTagAt(hudTouch.roomShift));
+    };
     controls.menu = menus;
     overlay.showControls = () => !view.portrait && !menus.gate && !api.ui.edit && (g2.mode === "play" || g2.mode === "dying");
     overlay.extras.push({ sig: () => menus.overlaySig(), draw: (x) => menus.overlayDraw(x) });
@@ -28383,6 +29751,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   input.onAny = () => initAudio();
   var g = new Game(input);
   var mouse = initMouse(input, canvas, () => g.mode === "play");
+  g.story.prewarm = (v, stages) => {
+    if (artCfg.enabled) opPrewarm(v, stages);
+  };
   var ui = { titleSel: 0, confirm: false, confirmSel: 1, pauseSel: 0, settings: false, edit: false };
   var resetClock = false;
   function titleOptions() {
@@ -28532,6 +29903,36 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   }
   function drawEnding() {
     const t = g.endingT, W = VIEW_W, H = VIEW_H;
+    const pre = g.story.endingPre;
+    if (pre) {
+      if (artCfg.enabled) {
+        drawEndingVillage(ctx2, pre.t, pre.dur, time);
+        return;
+      }
+      ctx2.fillStyle = "#e8e0c8";
+      ctx2.fillRect(0, 0, W, H);
+      ctx2.fillStyle = "#9a8a60";
+      ctx2.fillRect(0, 200, W, 72);
+      ctx2.strokeStyle = "#c8a040";
+      ctx2.lineWidth = 2;
+      ctx2.beginPath();
+      ctx2.moveTo(120, 60);
+      ctx2.lineTo(300, 40);
+      ctx2.stroke();
+      ctx2.lineWidth = 1;
+      ctx2.fillStyle = "#7a5434";
+      ctx2.fillRect(262, 128, 8, 72);
+      ctx2.fillStyle = "#d4ad4a";
+      ctx2.beginPath();
+      ctx2.arc(266, 130, 10, 0, Math.PI * 2);
+      ctx2.fill();
+      for (let i = 0; i < 5; i++) {
+        ctx2.fillStyle = i === 2 ? "#6b3f2a" : "#d9c89e";
+        ctx2.fillRect(170 + i * 18, 200 - (i === 2 ? 30 : 17), 10, i === 2 ? 30 : 17);
+      }
+      text(ctx2, "\u5E03\u306F\u9589\u3058\u3001\u91CC\u306B\u671D\u304C\u6765\u305F\u3002", W / 2, 24, "#2a2018", "center", 12);
+      return;
+    }
     if (artCfg.enabled) {
       const st = g.endingStats;
       drawEndingArt(ctx2, {
@@ -28632,10 +30033,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       return;
     }
     const opts = pauseOptions(), sp = opts.length > 5 ? 13 : opts.length > 4 ? 15 : 18, pauseSel = ui.pauseSel;
+    const obj = g.story.objective();
     if (artCfg.enabled) {
       drawPauseArt(ctx2, { options: opts, sel: pauseSel, stats: `\u53CE\u96C6\u7387 ${g.st.collected}/${ITEMS.length}\u3000\u30D7\u30EC\u30A4\u6642\u9593 ${fmtTime(g.st.playTimeSec)}\u3000\u6B7B\u4EA1 ${g.st.deaths}` });
+      if (obj) drawObjectiveArt(ctx2, obj.text, obj.icon, 0, false);
       return;
     }
+    if (obj) text(ctx2, `\u76EE\u7684: ${obj.text}`, VIEW_W / 2, 70, "#ffe8a0", "center", 10);
     ctx2.fillStyle = "rgba(0,0,0,0.65)";
     ctx2.fillRect(0, 0, VIEW_W, VIEW_H);
     text(ctx2, "\u2015 \u4E2D\u65AD \u2015", VIEW_W / 2, 90, "#f0e0c0", "center", 14);
@@ -28701,9 +30105,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       return;
     }
     if (g.mode === "title") {
+      setOpView(null);
       drawTitle(time);
       return;
     }
+    setOpView(g.story.view());
     drawWorld(ctx2, g, time);
     if (g.mode === "ending") {
       drawEnding();
@@ -28715,7 +30121,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   }
   requestAnimationFrame(frame);
   function ensureStarted() {
-    if (g.mode === "title") g.newGame();
+    if (g.mode === "title") g.newGame({ opening: false });
+    else g.story.auto = true;
   }
   var mv = {
     getState() {
@@ -28773,11 +30180,48 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       g.speed = Math.max(0.1, Math.min(30, m));
       return g.speed;
     },
-    newGame() {
-      g.newGame();
+    /** はじめから。既定は導入演出を飛ばす（ボット用）。{ opening: true } で人間と同じ（タイトルの「はじめから」と同じ） */
+    newGame(opts = {}) {
+      g.newGame({ opening: opts.opening ?? false });
     },
-    continueGame() {
-      return g.continueGame();
+    continueGame(opts = {}) {
+      return g.continueGame({ opening: opts.opening ?? false });
+    },
+    /** 導入演出（OPENING W9）: 物語のフラグ一覧・一度見た記録 */
+    flags() {
+      return [...g.st.flags];
+    },
+    seen() {
+      return [...g.story.seenSet];
+    },
+    resetSeen() {
+      g.story.resetSeen();
+      return true;
+    },
+    /** 導入演出の状態・飛ばす・フラグ操作（テスト・プレイテスター用） */
+    op: {
+      state: () => g.story.state(),
+      skip: () => {
+        g.story.skip();
+        return g.story.state();
+      },
+      setFlag: (f, on = true) => {
+        g.story.setFlag(f, on);
+        return [...g.st.flags];
+      },
+      /** true で演出を即座に終わりの状態へ進める（ボット）。false で人間と同じ */
+      auto: (on) => {
+        if (on !== void 0) g.story.auto = on;
+        return g.story.auto;
+      },
+      seen: () => [...g.story.seenSet],
+      resetSeen: () => {
+        g.story.resetSeen();
+        return true;
+      },
+      view: () => g.story.view(),
+      /** 「飛ばす ▸▸」札の位置（ロジカル座標） */
+      tagRect: () => skipTagAt(hudTouch.roomShift)
     },
     rooms() {
       return ROOM_LIST.map((r) => r.id);

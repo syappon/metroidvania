@@ -43,7 +43,8 @@ const endState = (p) => p.evaluate(() => new Promise((res) => {
   take();
 }));
 // 敵は同じ出現位置から。ロック解除の最初の描画までに数フレーム進むことがあるので 1 タイルまでのずれは許す
-const sameEnd = (a, b) => { const strip = (x) => JSON.stringify({ ...x, enemies: x.enemies.map((e) => e[0]) }); return strip(a) === strip(b) && a.enemies.every((e, i) => Math.abs(e[1] - b.enemies[i][1]) <= 16 && Math.abs(e[2] - b.enemies[i][2]) <= 16); };
+// （E2 は空中で上下に揺れる飛行敵なので縦は 2 タイルまで）
+const sameEnd = (a, b) => { const strip = (x) => JSON.stringify({ ...x, enemies: x.enemies.map((e) => e[0]) }); return strip(a) === strip(b) && a.enemies.every((e, i) => Math.abs(e[1] - b.enemies[i][1]) <= 16 && Math.abs(e[2] - b.enemies[i][2]) <= (e[0] === 'E2' ? 32 : 16)); };
 
 async function pcKeyboard(b) {
   console.log('--- PC キーボード: 新規開始 → S0 → S2 → 目的の短冊');
