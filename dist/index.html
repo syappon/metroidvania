@@ -223,6 +223,39 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
   };
 
+  // src/hints.ts
+  var T = (keyboard, touch2, gamepad) => ({ keyboard, touch: touch2, gamepad });
+  var TUTORIAL = {
+    A01: T("\u7A7A\u4E2D\u3067\u3082\u3046\u4E00\u5EA6 Z", "\u7A7A\u4E2D\u3067\u3082\u3046\u4E00\u5EA6 \u8DF3", "\u7A7A\u4E2D\u3067\u3082\u3046\u4E00\u5EA6 A"),
+    A02: T("C \u3067\u30C0\u30C3\u30B7\u30E5\uFF08\u7A7A\u4E2D\u3067\u30821\u56DE\uFF09", "\u75BE \u3067\u30C0\u30C3\u30B7\u30E5\uFF08\u7A7A\u4E2D\u3067\u30821\u56DE\uFF09", "B \u3067\u30C0\u30C3\u30B7\u30E5\uFF08\u7A7A\u4E2D\u3067\u30821\u56DE\uFF09"),
+    A03: T("\u58C1\u306B\u5411\u304B\u3063\u3066\u62BC\u3059\u3068\u5F35\u308A\u4ED8\u304F \u2192 Z \u3067\u58C1\u8E74\u308A", "\u58C1\u3078\u30B9\u30C6\u30A3\u30C3\u30AF\u3092\u5012\u3059\u3068\u5F35\u308A\u4ED8\u304F \u2192 \u8DF3 \u3067\u58C1\u8E74\u308A", "\u58C1\u306B\u5411\u304B\u3063\u3066\u5012\u3059\u3068\u5F35\u308A\u4ED8\u304F \u2192 A \u3067\u58C1\u8E74\u308A"),
+    A04: T("\u7A7A\u4E2D\u3067 \u2193 + Z \u3067\u6025\u964D\u4E0B", "\u7A7A\u4E2D\u3067\u30B9\u30C6\u30A3\u30C3\u30AF\u3092\u4E0B + \u8DF3 \u3067\u6025\u964D\u4E0B", "\u7A7A\u4E2D\u3067 \u2193 + A \u3067\u6025\u964D\u4E0B"),
+    A05: T("\u6C34\u4E2D\u3067\u306F\u65B9\u5411\u30AD\u30FC\u3067\u6CF3\u3050", "\u6C34\u4E2D\u3067\u306F\u30B9\u30C6\u30A3\u30C3\u30AF\u3067\u6CF3\u3050", "\u6C34\u4E2D\u3067\u306F\u5DE6\u30B9\u30C6\u30A3\u30C3\u30AF\u304B\u5341\u5B57\u3067\u6CF3\u3050"),
+    A06: T("V \u3067\u524D\u65B9\u4E0A\u306E\u676D\u3078\u9264\u7CF8", "\u9264 \u3067\u524D\u65B9\u4E0A\u306E\u676D\u3078\u9264\u7CF8", "Y \u3067\u524D\u65B9\u4E0A\u306E\u676D\u3078\u9264\u7CF8"),
+    A07: T("F \u3067\u6731\u21D4\u85CD\u3092\u5207\u308A\u66FF\u3048", "\u67D3 \u3067\u6731\u21D4\u85CD\u3092\u5207\u308A\u66FF\u3048", "RB \u3067\u6731\u21D4\u85CD\u3092\u5207\u308A\u66FF\u3048"),
+    A08: T("\u843D\u4E0B\u4E2D\u306B Z \u9577\u62BC\u3057\u3067\u6ED1\u7A7A", "\u843D\u4E0B\u4E2D\u306B \u8DF3 \u3092\u9577\u62BC\u3057\u3067\u6ED1\u7A7A", "\u843D\u4E0B\u4E2D\u306B A \u9577\u62BC\u3057\u3067\u6ED1\u7A7A"),
+    A09: T("\u5730\u4E0A\u3067 \u2193 \u30920.6\u79D2 \u2192 Z", "\u5730\u4E0A\u3067\u30B9\u30C6\u30A3\u30C3\u30AF\u3092\u4E0B\u306B0.6\u79D2 \u2192 \u8DF3", "\u5730\u4E0A\u3067 \u2193 \u30920.6\u79D2 \u2192 A")
+  };
+  function tutorialText(itemId, src, fallback) {
+    const t = TUTORIAL[itemId];
+    return t ? t[src] : fallback;
+  }
+  var HINT = {
+    /** 地図の下の「閉じる」 */
+    mapClose: T("M / Esc \u3067\u9589\u3058\u308B", "\u53F3\u4E0A\u306E \xD7 \u3067\u9589\u3058\u308B", "Back / Start \u3067\u9589\u3058\u308B"),
+    /** 渡し機の地図の操作。タッチは画面の ◀ ▶・「渡る」の札・× がそのまま操作なので書かない（文の位置に ◀ が重なるため） */
+    warpOps: T("\u2190\u2192 \u9078\u629E\u3000Z \u79FB\u52D5\u3000M \u9589\u3058\u308B", "", "\u2190\u2192 \u9078\u629E\u3000A \u79FB\u52D5\u3000Back \u9589\u3058\u308B"),
+    /** 旧描画の渡し機の地図の操作（従来の書式） */
+    warpOpsClassic: T("\u2190\u2192 \u9078\u629E / Z \u79FB\u52D5 / M \u9589\u3058\u308B", "", "\u2190\u2192 \u9078\u629E / A \u79FB\u52D5 / Back \u9589\u3058\u308B"),
+    /** 仕立て場の染め台（ボス戦の開始時） */
+    dyeField: T("\u4ED5\u7ACB\u3066\u5834\u306E\u67D3\u3081\u53F0: F \u3067\u6731\u21D4\u85CD\u3092\u5207\u308A\u66FF\u3048\u3089\u308C\u308B\uFF08\u3053\u306E\u90E8\u5C4B\u306E\u6226\u3044\u306E\u9593\u3060\u3051\uFF09", "\u4ED5\u7ACB\u3066\u5834\u306E\u67D3\u3081\u53F0: \u67D3 \u3067\u6731\u21D4\u85CD\u3092\u5207\u308A\u66FF\u3048\u3089\u308C\u308B\uFF08\u3053\u306E\u90E8\u5C4B\u306E\u6226\u3044\u306E\u9593\u3060\u3051\uFF09", "\u4ED5\u7ACB\u3066\u5834\u306E\u67D3\u3081\u53F0: RB \u3067\u6731\u21D4\u85CD\u3092\u5207\u308A\u66FF\u3048\u3089\u308C\u308B\uFF08\u3053\u306E\u90E8\u5C4B\u306E\u6226\u3044\u306E\u9593\u3060\u3051\uFF09"),
+    /** 風切りの塔（ボス戦の開始時） */
+    windField: T("\u98A8\u5207\u308A\u306E\u5854: \u843D\u4E0B\u4E2D\u306B Z \u9577\u62BC\u3057\u3067\u98A8\u306B\u4E57\u308C\u308B\uFF08\u3053\u306E\u90E8\u5C4B\u306E\u6226\u3044\u306E\u9593\u3060\u3051\uFF09", "\u98A8\u5207\u308A\u306E\u5854: \u843D\u4E0B\u4E2D\u306B \u8DF3 \u3092\u9577\u62BC\u3057\u3067\u98A8\u306B\u4E57\u308C\u308B\uFF08\u3053\u306E\u90E8\u5C4B\u306E\u6226\u3044\u306E\u9593\u3060\u3051\uFF09", "\u98A8\u5207\u308A\u306E\u5854: \u843D\u4E0B\u4E2D\u306B A \u9577\u62BC\u3057\u3067\u98A8\u306B\u4E57\u308C\u308B\uFF08\u3053\u306E\u90E8\u5C4B\u306E\u6226\u3044\u306E\u9593\u3060\u3051\uFF09")
+  };
+  function hintText(key, src) {
+    return HINT[key][src];
+  }
+
   // src/items.ts
   var I = (id, name, kind, area, place, req, desc, extra = {}) => ({ id, name, kind, area, place, req, desc, ...extra });
   var ITEMS = [
@@ -665,8 +698,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         "..............................",
         "..............................",
         "...#########....###########...",
-        "...#########....###########...",
-        "############~~~~##############",
+        "...#########~~~~###########...",
+        "##############################",
         "##############################"
       ],
       exits: [
@@ -10340,9 +10373,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
             const G = 600, y0 = this.b.y + 6, ty = p.cy;
             for (let k = 0; k < 3; k++) {
               const tx = p.cx + (k - 1) * 40, dx = tx - this.cx;
-              const T = 0.9 + k * 0.1;
-              const vy = (ty - y0 - 0.5 * G * T * T) / T;
-              g2.projs.push(new Proj(this.cx, y0, dx / T, vy, 5, 1, true, 4, G, "#a0e0ff"));
+              const T2 = 0.9 + k * 0.1;
+              const vy = (ty - y0 - 0.5 * G * T2 * T2) / T2;
+              g2.projs.push(new Proj(this.cx, y0, dx / T2, vy, 5, 1, true, 4, G, "#a0e0ff"));
             }
           }
           this.facing = p.cx > this.cx ? 1 : -1;
@@ -11390,24 +11423,24 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     drawBody(ctx3, g2) {
       const r = g2.room;
-      const T = TILE;
+      const T2 = TILE;
       const blink = Math.floor(this.t * 12) % 2 === 0;
       for (const c of this.crumbling) if (blink) {
         ctx3.fillStyle = "rgba(255,58,208,0.55)";
-        ctx3.fillRect(c.x * T, this.floorY * T, T, 2 * T);
+        ctx3.fillRect(c.x * T2, this.floorY * T2, T2, 2 * T2);
       }
       if (this.stage === 2 && this.transT <= 0 && this.colorT >= 4.4 && blink) {
         ctx3.fillStyle = "rgba(255,255,255,0.45)";
-        for (let tx = 1; tx < r.tw - 1; tx++) if (r.raw(tx, this.floorY) === r.color) ctx3.fillRect(tx * T, this.floorY * T, T, 2 * T);
+        for (let tx = 1; tx < r.tw - 1; tx++) if (r.raw(tx, this.floorY) === r.color) ctx3.fillRect(tx * T2, this.floorY * T2, T2, 2 * T2);
       }
       if (this.stage === 3 && this.transT > 0 && blink) {
         ctx3.fillStyle = "rgba(255,58,208,0.5)";
-        for (let tx = 1; tx < r.tw - 1; tx++) if (!this.isPillar(tx) && r.raw(tx, this.floorY) !== ".") ctx3.fillRect(tx * T, this.floorY * T, T, 2 * T);
+        for (let tx = 1; tx < r.tw - 1; tx++) if (!this.isPillar(tx) && r.raw(tx, this.floorY) !== ".") ctx3.fillRect(tx * T2, this.floorY * T2, T2, 2 * T2);
       }
       if (this.stage === 3 && this.st === "core" && this.stT >= 4.2 && blink) {
         for (let i = 0; i < 3; i++) if (i !== this.coreIdx) {
           ctx3.fillStyle = "rgba(255,58,208,0.35)";
-          ctx3.fillRect(this.pillars[i][0] * T, this.floorY * T - 4, 2 * T, 4);
+          ctx3.fillRect(this.pillars[i][0] * T2, this.floorY * T2 - 4, 2 * T2, 4);
         }
       }
       if (this.aim) {
@@ -12203,7 +12236,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       sfx(it.kind === "major" ? "major" : it.kind === "hp" ? "hp" : "item");
       this.freezeT = 0.8;
       const low = this.player.cy - this.cam.y < VIEW_H / 2;
-      this.banner = { title: it.name, desc: it.desc, t: 0, tutorial: it.tutorial, tutT: 0, low };
+      this.banner = { title: it.name, desc: it.desc, t: 0, tutorial: tutorialText(it.id, this.input.source, it.tutorial), tutT: 0, low };
       this.burst(this.player.cx, this.player.cy, "#ffe080", 16);
     }
     updateBoss() {
@@ -12218,8 +12251,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           for (const k of this.arenaSeal()) r.override.add(k);
           this.tele.emit("bossStart", { boss: b.bossId, room: r.def.id });
           sfx("boss");
-          if (this.dyeFieldActive() && !this.st.has("A07")) this.showToast("\u4ED5\u7ACB\u3066\u5834\u306E\u67D3\u3081\u53F0: F \u3067\u6731\u21D4\u85CD\u3092\u5207\u308A\u66FF\u3048\u3089\u308C\u308B\uFF08\u3053\u306E\u90E8\u5C4B\u306E\u6226\u3044\u306E\u9593\u3060\u3051\uFF09", 4);
-          if (this.windFieldActive() && !this.st.has("A08")) this.showToast("\u98A8\u5207\u308A\u306E\u5854: \u843D\u4E0B\u4E2D\u306B Z \u9577\u62BC\u3057\u3067\u98A8\u306B\u4E57\u308C\u308B\uFF08\u3053\u306E\u90E8\u5C4B\u306E\u6226\u3044\u306E\u9593\u3060\u3051\uFF09", 4);
+          if (this.dyeFieldActive() && !this.st.has("A07")) this.showToast(hintText("dyeField", this.input.source), 4);
+          if (this.windFieldActive() && !this.st.has("A08")) this.showToast(hintText("windField", this.input.source), 4);
         }
       }
     }
@@ -12762,7 +12795,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     for (const d of decos) if (!!d.fg === fg) drawDeco(ctx3, d, area, time2);
   }
   function drawDeco(ctx3, d, a, time2) {
-    const T = TILE, x = d.x * T, y = d.y * T, w = (d.w ?? 1) * T, h = (d.h ?? 1) * T;
+    const T2 = TILE, x = d.x * T2, y = d.y * T2, w = (d.w ?? 1) * T2, h = (d.h ?? 1) * T2;
     const col2 = d.c ?? a.acc;
     ctx3.save();
     if (!d.fg) ctx3.globalAlpha = d.a ?? 0.9;
@@ -12776,15 +12809,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         ctx3.lineWidth = 3;
         ctx3.beginPath();
         ctx3.moveTo(x + 4, y + 12);
-        ctx3.lineTo(x + 4, y + 12 + T);
+        ctx3.lineTo(x + 4, y + 12 + T2);
         ctx3.moveTo(x + w - 4, y + 12);
-        ctx3.lineTo(x + w - 4, y + 12 + T);
+        ctx3.lineTo(x + w - 4, y + 12 + T2);
         ctx3.stroke();
         ctx3.lineWidth = 2;
         ctx3.beginPath();
-        ctx3.moveTo(x + 4, y + 12 + T * 0.7);
+        ctx3.moveTo(x + 4, y + 12 + T2 * 0.7);
         ctx3.lineTo(x + 14, y + 12);
-        ctx3.moveTo(x + w - 4, y + 12 + T * 0.7);
+        ctx3.moveTo(x + w - 4, y + 12 + T2 * 0.7);
         ctx3.lineTo(x + w - 14, y + 12);
         ctx3.stroke();
         break;
@@ -12800,12 +12833,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         ctx3.strokeStyle = "#c8b890";
         ctx3.lineWidth = 2;
         ctx3.beginPath();
-        ctx3.moveTo(x + 8, y + T);
-        ctx3.lineTo(x + 8, y + T - h);
+        ctx3.moveTo(x + 8, y + T2);
+        ctx3.lineTo(x + 8, y + T2 - h);
         ctx3.stroke();
         ctx3.fillStyle = col2;
         ctx3.beginPath();
-        const top = y + T - h;
+        const top = y + T2 - h;
         ctx3.moveTo(x + 9, top);
         for (let k = 0; k <= 20; k += 4) ctx3.lineTo(x + 9 + k, top + Math.sin(time2 * 5 + k * 0.3) * 2);
         for (let k = 20; k >= 0; k -= 4) ctx3.lineTo(x + 9 + k, top + 12 + Math.sin(time2 * 5 + k * 0.3) * 2);
@@ -12813,7 +12846,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         break;
       }
       case "tree": {
-        const cx = x + 8, base = y + T;
+        const cx = x + 8, base = y + T2;
         ctx3.fillStyle = shade(WOOD, -0.2);
         ctx3.fillRect(cx - 6, base - h, 12, h);
         ctx3.strokeStyle = shade(WOOD, -0.4);
@@ -12856,7 +12889,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         ctx3.fill();
         ctx3.fillRect(x + w / 2 - Math.min(w, h) * 0.28, y + h - 10, Math.min(w, h) * 0.56, 10);
         ctx3.fillStyle = "#3a2418";
-        ctx3.fillRect(x + w / 2 - 6, y - 2 * T, 12, 2 * T);
+        ctx3.fillRect(x + w / 2 - 6, y - 2 * T2, 12, 2 * T2);
         break;
       }
       case "chain": {
@@ -12901,7 +12934,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         ctx3.strokeStyle = IRON_D;
         ctx3.lineWidth = 2;
         ctx3.beginPath();
-        ctx3.moveTo(x + w / 2, y - T);
+        ctx3.moveTo(x + w / 2, y - T2);
         ctx3.lineTo(x + w / 2, y);
         ctx3.stroke();
         ctx3.fillStyle = d.c ?? "#b08a3a";
@@ -13107,7 +13140,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         break;
       }
       case "globe": {
-        const cx = x, cy = y, r = (d.w ?? 3) * T;
+        const cx = x, cy = y, r = (d.w ?? 3) * T2;
         ctx3.strokeStyle = d.c ?? "#d8c070";
         ctx3.lineWidth = 2;
         ctx3.beginPath();
@@ -13242,7 +13275,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         ctx3.fill();
         ctx3.fillStyle = "rgba(255,255,255,0.8)";
         for (let k = 0; k < 5; k++) {
-          const sx = x + (k * 37 + time2 * 8) % w, sy = y - (time2 * 20 + k * 23) % (3 * T);
+          const sx = x + (k * 37 + time2 * 8) % w, sy = y - (time2 * 20 + k * 23) % (3 * T2);
           ctx3.fillRect(sx, sy, 1.5, 1.5);
         }
         break;
@@ -13935,8 +13968,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     const W = r.pw, H = r.ph, tw = r.tw, th = r.th;
     const tb = bake(W, H, s), x = tb.x;
     const seed = hashStr(r.def.id);
-    const T = (tx, ty) => tx < 0 || ty < 0 || tx >= tw || ty >= th ? "#" : r.tiles[ty][tx];
-    const solid = (tx, ty) => isSolidC(T(tx, ty));
+    const T2 = (tx, ty) => tx < 0 || ty < 0 || tx >= tw || ty >= th ? "#" : r.tiles[ty][tx];
+    const solid = (tx, ty) => isSolidC(T2(tx, ty));
     const inR = (tx, ty) => tx >= 0 && ty >= 0 && tx < tw && ty < th;
     x.fillStyle = grainPattern(x, A.body, 101, s, area);
     x.beginPath();
@@ -13994,7 +14027,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       return i < 0 || j < 0 || i >= gw || j >= gh ? -1 : f1[j * gw + i];
     };
     const okTile = (px, py) => {
-      const c = T(Math.floor(px / TILE), Math.floor(py / TILE));
+      const c = T2(Math.floor(px / TILE), Math.floor(py / TILE));
       return c === "#" || c === "h";
     };
     let deepCells = 0, bandCells = 0;
@@ -14300,7 +14333,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
       if (r.tiles[ty][tx] !== "|") continue;
-      const X = tx * TILE, Y = ty * TILE, top = T(tx, ty - 1) !== "|";
+      const X = tx * TILE, Y = ty * TILE, top = T2(tx, ty - 1) !== "|";
       x.globalAlpha = 0.6;
       x.fillStyle = mix(P.hiwada, P.odo, 0.25);
       for (let k = 0.5; k < TILE; k += 1.6) x.fillRect(X + 2, Y + k, TILE - 4, 0.8);
@@ -14334,7 +14367,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     for (let ty = 0; ty < th; ty++) for (let tx = 0; tx < tw; tx++) {
       if (r.tiles[ty][tx] !== "=") continue;
       const X = tx * TILE, Y = ty * TILE;
-      const L = T(tx - 1, ty) !== "=", Rr = T(tx + 1, ty) !== "=";
+      const L = T2(tx - 1, ty) !== "=", Rr = T2(tx + 1, ty) !== "=";
       const x0 = X + (L ? 0.5 : 0), x1 = X + TILE - (Rr ? 0.5 : 0);
       x.fillStyle = P.hiwada;
       x.fillRect(x0, Y, x1 - x0, 5);
@@ -17895,12 +17928,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ctx3.stroke();
   }
   function drawB8(ctx3, e, g2) {
-    const r = g2.room, T = TILE, t = e.t;
+    const r = g2.room, T2 = TILE, t = e.t;
     const blink = Math.floor(t * 12) % 2 === 0;
     ctx3.save();
     ctx3.lineJoin = "round";
     ctx3.lineCap = "round";
-    if (blink) for (const c of e.crumbling) crumbleWarn(ctx3, c.x * T, e.floorY * T, T, 2 * T, c.x);
+    if (blink) for (const c of e.crumbling) crumbleWarn(ctx3, c.x * T2, e.floorY * T2, T2, 2 * T2, c.x);
     if (e.stage === 2 && e.transT <= 0 && e.colorT >= 4.4) {
       ctx3.globalAlpha = blink ? 1 : 0.4;
       ctx3.fillStyle = rgba(P.gofun, 0.35);
@@ -17909,21 +17942,21 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       ctx3.strokeStyle = kin;
       ctx3.lineWidth = 0.8;
       for (let tx = 1; tx < r.tw - 1; tx++) if (r.raw(tx, e.floorY) === r.color) {
-        ctx3.fillRect(tx * T, e.floorY * T, T, 2 * T);
-        ctx3.strokeRect(tx * T + 1.5, e.floorY * T + 1.5, T - 3, 2 * T - 3);
+        ctx3.fillRect(tx * T2, e.floorY * T2, T2, 2 * T2);
+        ctx3.strokeRect(tx * T2 + 1.5, e.floorY * T2 + 1.5, T2 - 3, 2 * T2 - 3);
       }
       ctx3.setLineDash([]);
       ctx3.globalAlpha = 1;
     }
     if (e.stage === 3 && e.transT > 0 && blink) {
-      for (let tx = 1; tx < r.tw - 1; tx++) if (!e.isPillar(tx) && r.raw(tx, e.floorY) !== ".") crumbleWarn(ctx3, tx * T, e.floorY * T, T, 2 * T, tx);
+      for (let tx = 1; tx < r.tw - 1; tx++) if (!e.isPillar(tx) && r.raw(tx, e.floorY) !== ".") crumbleWarn(ctx3, tx * T2, e.floorY * T2, T2, 2 * T2, tx);
     }
     if (e.stage === 3 && e.st === "core" && e.stT >= 4.2) {
       ctx3.globalAlpha = blink ? 1 : 0.45;
       for (let i = 0; i < e.pillars.length; i++) if (i !== e.coreIdx) {
         const [a, b] = e.pillars[i];
-        dashLine(ctx3, a * T, e.floorY * T - 3, (b + 1) * T, e.floorY * T - 3, P.kindei, 1.4);
-        dashLine(ctx3, (a + b + 1) / 2 * T, e.floorY * T - 8, (a + b + 1) / 2 * T, 13 * T, P.kindei, 0.8);
+        dashLine(ctx3, a * T2, e.floorY * T2 - 3, (b + 1) * T2, e.floorY * T2 - 3, P.kindei, 1.4);
+        dashLine(ctx3, (a + b + 1) / 2 * T2, e.floorY * T2 - 8, (a + b + 1) / 2 * T2, 13 * T2, P.kindei, 0.8);
       }
       ctx3.globalAlpha = 1;
     }
@@ -19039,7 +19072,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ctx3.stroke();
   }
   function drawDecoArt(ctx3, d, time2, interior) {
-    const T = TILE, x = d.x * T, y = d.y * T, w = (d.w ?? 1) * T, h = (d.h ?? 1) * T;
+    const T2 = TILE, x = d.x * T2, y = d.y * T2, w = (d.w ?? 1) * T2, h = (d.h ?? 1) * T2;
     ctx3.save();
     ctx3.lineJoin = "round";
     ctx3.lineCap = "round";
@@ -19064,15 +19097,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         for (const sx of [x + 3, x + w - 6]) {
           ctx3.beginPath();
           ctx3.moveTo(sx, y + 11);
-          ctx3.lineTo(sx, y + 11 + T);
+          ctx3.lineTo(sx, y + 11 + T2);
           ctx3.moveTo(sx + 3, y + 11);
-          ctx3.lineTo(sx + 3, y + 11 + T);
+          ctx3.lineTo(sx + 3, y + 11 + T2);
           inkLine(ctx3);
         }
         ctx3.beginPath();
-        ctx3.moveTo(x + 6, y + 11 + T * 0.7);
+        ctx3.moveTo(x + 6, y + 11 + T2 * 0.7);
         ctx3.lineTo(x + 14, y + 11);
-        ctx3.moveTo(x + w - 6, y + 11 + T * 0.7);
+        ctx3.moveTo(x + w - 6, y + 11 + T2 * 0.7);
         ctx3.lineTo(x + w - 14, y + 11);
         inkLine(ctx3);
         break;
@@ -19098,11 +19131,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       }
       case "flag": {
         const c = soft(nearest(d.c, P.odo), 0.25);
-        const top = y + T - h;
+        const top = y + T2 - h;
         ctx3.strokeStyle = LINE;
         ctx3.lineWidth = 1.4;
         ctx3.beginPath();
-        ctx3.moveTo(x + 8, y + T);
+        ctx3.moveTo(x + 8, y + T2);
         ctx3.lineTo(x + 8, top - 2);
         ctx3.stroke();
         ctx3.strokeStyle = WOOD_L;
@@ -19126,7 +19159,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         break;
       }
       case "tree": {
-        const cx = x + 8, base = y + T, crown = d.c ? soft(nearest(d.c, P.rokusho), 0.58) : soft(P.rokusho, 0.6);
+        const cx = x + 8, base = y + T2, crown = d.c ? soft(nearest(d.c, P.rokusho), 0.58) : soft(P.rokusho, 0.6);
         ctx3.fillStyle = WOOD2;
         brush(ctx3, [[cx - 1, base], [cx + 1, base - h * 0.35], [cx - 1, base - h * 0.7], [cx + 2, base - h * 0.95]], (t) => 6 - t * 3.5);
         ctx3.fillStyle = LINE;
@@ -19656,7 +19689,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         }
         ctx3.stroke();
         ctx3.beginPath();
-        ctx3.rect(x + w / 2 - 5, y - 2 * T + 4, 10, 2 * T);
+        ctx3.rect(x + w / 2 - 5, y - 2 * T2 + 4, 10, 2 * T2);
         ctx3.fillStyle = soft(P.hiwada, 0.3);
         ctx3.fill();
         inkStroke(ctx3, 0.7);
@@ -19781,7 +19814,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         break;
       }
       case "globe": {
-        const cx = x, cy = y, rr = (d.w ?? 3) * T;
+        const cx = x, cy = y, rr = (d.w ?? 3) * T2;
         ctx3.strokeStyle = DARK ? rgba(LINE, 0.55) : LINE;
         ctx3.lineWidth = 0.9;
         ctx3.beginPath();
@@ -19832,7 +19865,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         ctx3.strokeStyle = DARK ? rgba(LINE, 0.6) : LINE;
         ctx3.lineWidth = 1;
         ctx3.beginPath();
-        ctx3.moveTo(x + w / 2, y - T);
+        ctx3.moveTo(x + w / 2, y - T2);
         ctx3.lineTo(x + w / 2, y);
         ctx3.stroke();
         ctx3.beginPath();
@@ -19928,7 +19961,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       case "snow": {
         ctx3.fillStyle = rgba("#ffffff", 0.85);
         for (let k = 0; k < Math.round(w / 6); k++) {
-          const sx = x + (k * 37 + d.x * 13) % w, sy = y + h - 4 - (k * 23 + d.y * 7) % (2.5 * T);
+          const sx = x + (k * 37 + d.x * 13) % w, sy = y + h - 4 - (k * 23 + d.y * 7) % (2.5 * T2);
           ctx3.fillRect(sx, sy, 1.1, 1.1);
         }
         break;
@@ -21295,9 +21328,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         textM(ctx3, nm, 48, VIEW_H - 16, P.gunjo, "left", 11, true);
         ctx3.font = fontM(11, true);
         const nx = 48 + ctx3.measureText(nm).width + 8;
-        textM(ctx3, "\u2190\u2192 \u9078\u629E\u3000Z \u79FB\u52D5\u3000M \u9589\u3058\u308B", nx, VIEW_H - 16, P.usuzumi, "left", 9);
+        textM(ctx3, hintText("warpOps", g2.input.source), nx, VIEW_H - 16, P.usuzumi, "left", 9);
       } else textM(ctx3, "\u6E21\u3057\u6A5F\u304C\u307E\u3060\u306A\u3044", 16, VIEW_H - 16, P.usuzumi, "left", 9);
-    } else textM(ctx3, "M / Esc \u3067\u9589\u3058\u308B", 16, VIEW_H - 16, P.usuzumi, "left", 9);
+    } else textM(ctx3, hintText("mapClose", g2.input.source), 16, VIEW_H - 16, P.usuzumi, "left", 9);
   }
   function bakeCloth(x, w, h, side) {
     const R = rng(side < 0 ? 31 : 37);
@@ -21627,18 +21660,18 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       const b = g2.boss;
       ctx3.font = fontM(9);
       const nw = Math.ceil(ctx3.measureText(b.name).width + 14);
-      const T = hudTouch.on ? bossBarTouch(4 + pw, lx - (g2.canDye() || g2.windFieldActive() ? 19 : 0), nw) : null;
-      const bw = T ? T.bw : 176, by = T ? T.by : VIEW_H - 11;
-      const total = nw + 4 + bw + 16, bx = T ? T.bx : Math.round(VIEW_W / 2 - total / 2 + nw + 4 + 8);
+      const T2 = hudTouch.on ? bossBarTouch(4 + pw, lx - (g2.canDye() || g2.windFieldActive() ? 19 : 0), nw) : null;
+      const bw = T2 ? T2.bw : 176, by = T2 ? T2.by : VIEW_H - 11;
+      const total = nw + 4 + bw + 16, bx = T2 ? T2.bx : Math.round(VIEW_W / 2 - total / 2 + nw + 4 + 8);
       const x0 = bx - 12 - nw - 10, x1 = bx + bw + 18;
       const under = (bx0, by1, bw0) => by1 - g2.cam.y > by - 8 && bx0 + bw0 - g2.cam.x > x0 && bx0 - g2.cam.x < x1;
-      const near = !T && (under(g2.player.b.x, g2.player.b.y + g2.player.b.h, g2.player.b.w) || under(b.b.x, b.b.y + b.b.h, b.b.w));
+      const near = !T2 && (under(g2.player.b.x, g2.player.b.y + g2.player.b.h, g2.player.b.w) || under(b.b.x, b.b.y + b.b.h, b.b.w));
       ctx3.save();
       ctx3.globalAlpha = near ? 0.4 : 0.88;
       put(ctx3, cached("bname2:" + b.name, nw, 12, s, (x) => {
         kotobaBand(x, nw, 12, 41, 0.95, false);
         textM(x, b.name, nw / 2, 9, P.sumi, "center", 9);
-      }), T ? T.nx : bx - 8 - 4 - nw, T ? T.ny : by - 3);
+      }), T2 ? T2.nx : bx - 8 - 4 - nw, T2 ? T2.ny : by - 3);
       put(ctx3, cached("scroll2", bw + 16, 12, s, (x) => {
         paperBand(x, bw + 16, 12, 0.95, 31, false);
         x.fillStyle = P.sumi;
@@ -21903,11 +21936,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     return b;
   }
   function prepDye(r, s) {
-    const T = (x, y) => x < 0 || y < 0 || x >= r.tw || y >= r.th ? "" : r.tiles[y][x];
+    const T2 = (x, y) => x < 0 || y < 0 || x >= r.tw || y >= r.th ? "" : r.tiles[y][x];
     for (let ty = 0; ty < r.th; ty++) for (let tx = 0; tx < r.tw; tx++) {
       const c = r.tiles[ty][tx];
       if (c !== "r" && c !== "b") continue;
-      const m = (T(tx, ty - 1) !== c ? 1 : 0) | (T(tx + 1, ty) !== c ? 2 : 0) | (T(tx, ty + 1) !== c ? 4 : 0) | (T(tx - 1, ty) !== c ? 8 : 0);
+      const m = (T2(tx, ty - 1) !== c ? 1 : 0) | (T2(tx + 1, ty) !== c ? 2 : 0) | (T2(tx, ty + 1) !== c ? 4 : 0) | (T2(tx - 1, ty) !== c ? 8 : 0);
       for (const k of ["solid", "ghost", "base", "lat"]) sprite(c, k, m, s);
     }
   }
@@ -21928,11 +21961,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     const k = sw.t0 >= 0 ? (time2 - sw.t0) / SWITCH : 1;
     const tx0 = Math.max(0, Math.floor(cx / TILE)), tx1 = Math.min(r.tw - 1, Math.floor((cx + VIEW_W) / TILE));
     const ty0 = Math.max(0, Math.floor(cy / TILE)), ty1 = Math.min(r.th - 1, Math.floor((cy + VIEW_H) / TILE));
-    const T = (x, y) => x < 0 || y < 0 || x >= r.tw || y >= r.th ? "" : r.tiles[y][x];
+    const T2 = (x, y) => x < 0 || y < 0 || x >= r.tw || y >= r.th ? "" : r.tiles[y][x];
     for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
       const c = r.tiles[ty][tx];
       if (c !== "r" && c !== "b") continue;
-      const m = (T(tx, ty - 1) !== c ? 1 : 0) | (T(tx + 1, ty) !== c ? 2 : 0) | (T(tx, ty + 1) !== c ? 4 : 0) | (T(tx - 1, ty) !== c ? 8 : 0);
+      const m = (T2(tx, ty - 1) !== c ? 1 : 0) | (T2(tx + 1, ty) !== c ? 2 : 0) | (T2(tx, ty + 1) !== c ? 4 : 0) | (T2(tx - 1, ty) !== c ? 8 : 0);
       const X = tx * TILE, Y = ty * TILE, solid = r.color === c;
       if (!solid) {
         draw(ctx3, sprite(c, "ghost", m, s), X, Y);
@@ -23419,8 +23452,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     if (g2.mapWarp) {
       const list = g2.warpList();
       const w = list[g2.mapSel];
-      text(ctx3, w ? `\u6E21\u3057\u6A5F: ${AREAS[w.area].name}  \uFF08\u2190\u2192 \u9078\u629E / Z \u79FB\u52D5 / M \u9589\u3058\u308B\uFF09` : "\u6E21\u3057\u6A5F\u304C\u307E\u3060\u306A\u3044", 12, VIEW_H - 10, "#a0f0ff", "left", 9);
-    } else text(ctx3, "M / Esc \u3067\u9589\u3058\u308B", 12, VIEW_H - 10, "#a09080", "left", 9);
+      const ops = hintText("warpOpsClassic", g2.input.source);
+      text(ctx3, w ? `\u6E21\u3057\u6A5F: ${AREAS[w.area].name}${ops ? `  \uFF08${ops}\uFF09` : ""}` : "\u6E21\u3057\u6A5F\u304C\u307E\u3060\u306A\u3044", 12, VIEW_H - 10, "#a0f0ff", "left", 9);
+    } else text(ctx3, hintText("mapClose", g2.input.source), 12, VIEW_H - 10, "#a09080", "left", 9);
   }
   function fmtTime(s) {
     const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, sec = Math.floor(s) % 60;
@@ -23432,20 +23466,36 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   var SIZES = [0.8, 0.9, 1, 1.15, 1.3];
   var QUALITIES = ["hi", "std", "low"];
   var DEF = { version: 1, size: 1, opacity: 0.4, mirror: false, stick: "float", layout: {}, vibrate: false, quality: "std", tutorialDone: false, iosHint: false };
+  var BTN_IDS = ["jump", "attack", "dash", "hook", "dye", "heal"];
+  var isNum = (v) => typeof v === "number" && Number.isFinite(v);
+  function sanitizeTouchCfg(o) {
+    const s = { ...DEF, layout: {} };
+    if (!o || typeof o !== "object" || Array.isArray(o)) return s;
+    const r = o;
+    if (isNum(r.size) && SIZES.includes(r.size)) s.size = r.size;
+    if (isNum(r.opacity)) s.opacity = Math.max(0.2, Math.min(0.8, Math.round(r.opacity * 10) / 10));
+    if (typeof r.quality === "string" && QUALITIES.includes(r.quality)) s.quality = r.quality;
+    s.stick = r.stick === "fixed" ? "fixed" : "float";
+    s.mirror = r.mirror === true;
+    s.vibrate = r.vibrate === true;
+    s.tutorialDone = r.tutorialDone === true;
+    s.iosHint = r.iosHint === true;
+    const L = r.layout;
+    if (L && typeof L === "object" && !Array.isArray(L)) {
+      for (const id of BTN_IDS) {
+        const v = L[id];
+        if (Array.isArray(v) && v.length === 2 && isNum(v[0]) && isNum(v[1])) s.layout[id] = [v[0], v[1]];
+      }
+    }
+    return s;
+  }
   function load() {
     try {
       const raw = localStorage.getItem(TOUCH_KEY);
-      if (!raw) return { ...DEF, layout: {} };
-      const o = JSON.parse(raw);
-      const s = { ...DEF, ...o, version: 1 };
-      if (!SIZES.includes(s.size)) s.size = 1;
-      s.opacity = Math.max(0.2, Math.min(0.8, Math.round(Number(s.opacity) * 10) / 10 || 0.4));
-      if (!QUALITIES.includes(s.quality)) s.quality = "std";
-      if (s.stick !== "fixed") s.stick = "float";
-      if (!s.layout || typeof s.layout !== "object") s.layout = {};
-      return s;
+      if (!raw) return sanitizeTouchCfg(null);
+      return sanitizeTouchCfg(JSON.parse(raw));
     } catch {
-      return { ...DEF, layout: {} };
+      return sanitizeTouchCfg(null);
     }
   }
   var touchCfg = load();
@@ -23536,7 +23586,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   // src/mobile/controls.ts
   var BTNS = [
     { id: "jump", ch: "\u8DF3", act: "jump", dx: 64, dy: 60, r: 38, hit: 50, show: () => true },
-    { id: "attack", ch: "\u91DD", act: "attack", dx: 150, dy: 44, r: 32, hit: 42, show: () => true },
+    { id: "attack", ch: "\u91DD", act: "attack", dx: 150, dy: 48, r: 32, hit: 42, show: () => true },
     { id: "dash", ch: "\u75BE", act: "dash", dx: 84, dy: 140, r: 30, hit: 40, show: (g2) => g2.st.has("A02") },
     { id: "hook", ch: "\u9264", act: "hook", dx: 166, dy: 120, r: 28, hit: 38, show: (g2) => g2.st.has("A06") },
     // 染: A07 取得後。加えて仕立て場の染め台（A07 未所持でも戦闘中だけ染め替えられる）でも出す（IMPL_NOTES 参照）
@@ -23594,6 +23644,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.menu = null;
       /** タッチの「文脈」: 'play' ならスティック・ボタン、'menu' ならメニュー、'block' なら何もしない */
       this.context = () => "play";
+      /** プレイ中に操作より先にタッチを受ける物（iOS の札: 札の矩形の中だけ。true なら消費） */
+      this.playIntercept = null;
       this.dirty = true;
     }
     /** 1 本目のタッチ: 入力源をタッチへ */
@@ -23612,6 +23664,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       if (cx === "menu") {
         this.toTouch();
         if (this.menu && this.menu.down(f)) f.kind = "menu";
+        return;
+      }
+      if (this.playIntercept && this.playIntercept(f)) {
+        this.toTouch();
         return;
       }
       if (!this.toTouch()) return;
@@ -23815,7 +23871,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           next.down = o.down ? ny > 0.3 : ny >= 0.4;
         } else {
           next.up = o.up ? ny <= -0.65 : ny <= -0.8 && L >= 0.6;
-          next.down = o.down ? ny >= 0.65 : ny >= 0.8 && L >= 0.6;
+          const c = d > 0 ? dy / d : 0;
+          next.down = o.down ? c >= 0.7 && L >= 0.4 : c >= 0.8 && L >= 0.5;
         }
       }
       this.applyDirs(next);
@@ -24549,15 +24606,19 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       return { card, close: { x: card.x + card.w - 22 * s, y: card.y + 22 * s, r: 16 * s } };
     }
     // ---------------------------------------------------------------- タッチ
+    /** iOS の札: 札のどこを触っても閉じる（× を含む）。札の外は false（プレイ中はスティック・ボタンへ回す: レビュー mobile-1 中-2） */
+    hintDown(f) {
+      if (!this.iosHint) return false;
+      const h = this.iosHintRect().card;
+      if (f.x >= h.x && f.x <= h.x + h.w && f.y >= h.y && f.y <= h.y + h.h) {
+        this.iosHint = false;
+        return true;
+      }
+      return false;
+    }
     down(f) {
       const g2 = this.g, ui2 = this.api.ui;
-      if (this.iosHint) {
-        const h = this.iosHintRect().card;
-        if (f.x >= h.x && f.x <= h.x + h.w && f.y >= h.y && f.y <= h.y + h.h) {
-          this.iosHint = false;
-          return true;
-        }
-      }
+      if (this.hintDown(f)) return true;
       if (this.gate) return true;
       if (ui2.edit || ui2.settings) return this.settings.down(f);
       const [lx, ly] = toLogical(f.x, f.y);
@@ -24689,7 +24750,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     // ---------------------------------------------------------------- 操作レイヤーへの描き足し
     overlaySig() {
       const g2 = this.g, ui2 = this.api.ui;
-      let s = `${this.gate}|${this.iosHint}|${view.portrait ? Math.floor(performance.now() / 50) : 0}|${this.pressed ? JSON.stringify(this.pressed.r) : ""}|${this.hold ? Math.round((performance.now() - this.hold.t0) / 20) : ""}|${g2.mode}`;
+      let s = `${this.gate}|${this.iosHint}|${view.portrait ? Math.floor(performance.now() / 50) : 0}|${this.pressed ? JSON.stringify(this.pressed.r) : ""}|${this.hold ? Math.round((performance.now() - this.hold.t0) / 20) : ""}|${g2.mode}|${this.input.source}`;
       if (g2.mode === "map") s += `|${g2.mapWarp}|${g2.mapSel}|${g2.warpList().length}|${mapView.ox},${mapView.oy},${mapView.CW}`;
       if (ui2.edit || ui2.settings) s += "|" + this.settings.sig();
       return s;
@@ -24710,7 +24771,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           x.fillRect(r.x, r.y + r.h - 3, r.w * k, 3);
         }
       }
-      if (g2.mode === "map" && !view.portrait && !(ui2.edit || ui2.settings)) {
+      if (g2.mode === "map" && this.input.source === "touch" && !view.portrait && !(ui2.edit || ui2.settings)) {
         const p = cornerPos(CORNERS[1], g2);
         x.globalAlpha = 0.9;
         drawCorner(x, p.x, p.y, p.r, "\xD7", false);
@@ -24826,16 +24887,26 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   var STD = [[0, "jump"], [2, "attack"], [1, "dash"], [3, "hook"], [5, "dye"], [4, "heal"], [8, "map"], [9, "pause"], [12, "up"], [13, "down"], [14, "left"], [15, "right"]];
   var NONSTD = [[0, "jump"], [2, "attack"], [1, "dash"], [3, "hook"], [12, "up"], [13, "down"], [14, "left"], [15, "right"]];
   var prev = /* @__PURE__ */ new Map();
+  var live = /* @__PURE__ */ new Set();
+  function releasePad(input2, index) {
+    input2.releaseTagged(`pad${index}:`);
+    for (const k of [...prev.keys()]) if (k.startsWith(`pad${index}:`)) prev.delete(k);
+    live.delete(index);
+  }
   function pollGamepads(input2) {
     if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") return;
     let pads;
     try {
-      pads = Array.from(navigator.getGamepads());
+      pads = Array.from(navigator.getGamepads() ?? []);
     } catch {
       return;
     }
+    const seen = /* @__PURE__ */ new Set();
+    for (const pad of pads) if (pad && pad.connected) seen.add(pad.index);
+    for (const i of [...live]) if (!seen.has(i)) releasePad(input2, i);
     for (const pad of pads) {
       if (!pad || !pad.connected) continue;
+      live.add(pad.index);
       const set = (key, a, on2) => {
         const tag2 = `pad${pad.index}:${key}`;
         if ((prev.get(tag2) ?? false) === on2) return;
@@ -24935,9 +25006,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     let pendingPause = false;
     controls.context = () => {
       if (view.portrait) return "block";
-      if (menus.gate || menus.iosHint || api.ui.settings || api.ui.edit) return "menu";
+      if (menus.gate || api.ui.settings || api.ui.edit) return "menu";
       return g2.mode === "play" || g2.mode === "dying" ? "play" : "menu";
     };
+    controls.playIntercept = (f) => menus.hintDown(f);
     controls.menu = menus;
     overlay.showControls = () => !view.portrait && !menus.gate && !api.ui.edit && (g2.mode === "play" || g2.mode === "dying");
     overlay.extras.push({ sig: () => menus.overlaySig(), draw: (x) => menus.overlayDraw(x) });
@@ -24979,6 +25051,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       else {
         api.resetClock();
         requestWakeLock();
+        perfHold();
       }
     });
     window.addEventListener("pagehide", autoPause);
@@ -25015,10 +25088,22 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     window.addEventListener("contextmenu", (e) => {
       if (touchDevice || controls.shown) e.preventDefault();
     });
+    window.addEventListener("gamepaddisconnected", (e) => {
+      const i = e.gamepad?.index;
+      if (typeof i === "number") releasePad(input2, i);
+    });
     registerSW();
     let prevMode = g2.mode;
     let lastT = -1;
     const perfWin = { t0: performance.now(), sum: 0, n: 0 };
+    const PERF_HOLD_MS = 500;
+    let perfHoldUntil = 0, perfRoom = null, perfLastAt = 0;
+    const perfHold = () => {
+      perfHoldUntil = performance.now() + PERF_HOLD_MS;
+      perfWin.t0 = performance.now();
+      perfWin.sum = 0;
+      perfWin.n = 0;
+    };
     return {
       controls,
       menus,
@@ -25030,6 +25115,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         const dt = lastT < 0 ? 0 : Math.min(0.25, time2 - lastT);
         lastT = time2;
         const now = performance.now();
+        if (g2.mode !== "play") perfHold();
         if (g2.mode !== prevMode) {
           if (g2.mode === "lore") menus.loreAt = now;
           if (g2.mode === "play" && prevMode !== "dying") controls.suppressUntil = now + 200;
@@ -25048,15 +25134,21 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       },
       /** 描画時間（§8.2 自動の画質下げ: 直近 2 秒の平均が 13ms を超えたら 1 段下げる。上げるのは自動ではしない） */
       recordRender(ms) {
-        if (!view.mobile || !touchDevice || g2.mode !== "play") {
-          perfWin.t0 = performance.now();
+        const now = performance.now();
+        const room = g2.room ? g2.room.def.id : null;
+        if (room !== perfRoom || now - perfLastAt > 1e3) {
+          perfRoom = room;
+          perfHold();
+        }
+        perfLastAt = now;
+        if (!view.mobile || !touchDevice || g2.mode !== "play" || now < perfHoldUntil) {
+          perfWin.t0 = now;
           perfWin.sum = 0;
           perfWin.n = 0;
           return;
         }
         perfWin.sum += ms;
         perfWin.n++;
-        const now = performance.now();
         if (now - perfWin.t0 >= 2e3) {
           const avg = perfWin.sum / Math.max(1, perfWin.n);
           perfWin.t0 = now;
@@ -25067,6 +25159,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
             touchCfg.quality = QUALITIES[qi + 1];
             saveTouchCfg();
             relayout();
+            perfHold();
             g2.tele.emit("qualityDown", { quality: touchCfg.quality, avgMs: Math.round(avg * 10) / 10 });
           }
         }
@@ -25463,7 +25556,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     /** スマホ版の画面の状態（テスト用: 倍率・セーフエリア・内部解像度、タッチ時の HUD のずらし量） */
     view,
     hud: hudTouch,
-    mapView
+    mapView,
+    /** テスト用: メニューのタッチ状態（iOS の札 iosHint・画面に触れて開く gate） */
+    menus: mobile.menus
   };
   window.__mv = mv;
 })();
