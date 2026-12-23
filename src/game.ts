@@ -1,5 +1,6 @@
 import { PHYS, SCREEN_TH, SCREEN_TW, TILE, VIEW_H, VIEW_W } from './constants';
 import { Input } from './input';
+import { hintText, tutorialText } from './hints';
 import { GameState } from './state';
 import { RoomRT } from './world';
 import { Player } from './player';
@@ -550,7 +551,7 @@ export class Game {
     this.freezeT = 0.8;
     // 帯はツムギと重ならない側に出す（取得時の画面上の位置で決めて固定。PT R3 バグ5）
     const low = this.player.cy - this.cam.y < VIEW_H / 2;
-    this.banner = { title: it.name, desc: it.desc, t: 0, tutorial: it.tutorial, tutT: 0, low };
+    this.banner = { title: it.name, desc: it.desc, t: 0, tutorial: tutorialText(it.id, this.input.source, it.tutorial), tutT: 0, low };
     this.burst(this.player.cx, this.player.cy, '#ffe080', 16);
   }
 
@@ -562,8 +563,8 @@ export class Game {
         this.bossActive = true; b.introT = 0.8; this.bossBannerT = 1.6;
         for (const k of this.arenaSeal()) r.override.add(k);
         this.tele.emit('bossStart', { boss: b.bossId, room: r.def.id }); sfx('boss');
-        if (this.dyeFieldActive() && !this.st.has('A07')) this.showToast('仕立て場の染め台: F で朱⇔藍を切り替えられる（この部屋の戦いの間だけ）', 4);
-        if (this.windFieldActive() && !this.st.has('A08')) this.showToast('風切りの塔: 落下中に Z 長押しで風に乗れる（この部屋の戦いの間だけ）', 4);
+        if (this.dyeFieldActive() && !this.st.has('A07')) this.showToast(hintText('dyeField', this.input.source), 4);
+        if (this.windFieldActive() && !this.st.has('A08')) this.showToast(hintText('windField', this.input.source), 4);
       }
     }
   }

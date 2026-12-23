@@ -5,13 +5,26 @@ const STD: [number, Action][] = [[0, 'jump'], [2, 'attack'], [1, 'dash'], [3, 'h
 /** 非標準配置は十字とボタン 0〜3 だけ */
 const NONSTD: [number, Action][] = [[0, 'jump'], [2, 'attack'], [1, 'dash'], [3, 'hook'], [12, 'up'], [13, 'down'], [14, 'left'], [15, 'right']];
 const prev = new Map<string, boolean>();
+/** 前回つながっていたパッドの番号（切断を検出するため: レビュー mobile-1 重-1） */
+const live = new Set<number>();
+
+/** パッド index の押下をすべて離して忘れる（切断時） */
+export function releasePad(input: Input, index: number) {
+  input.releaseTagged(`pad${index}:`);
+  for (const k of [...prev.keys()]) if (k.startsWith(`pad${index}:`)) prev.delete(k);
+  live.delete(index);
+}
 
 export function pollGamepads(input: Input) {
   if (typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return;
   let pads: (Gamepad | null)[];
-  try { pads = Array.from(navigator.getGamepads()); } catch { return; }
+  try { pads = Array.from(navigator.getGamepads() ?? []); } catch { return; }
+  const seen = new Set<number>();
+  for (const pad of pads) if (pad && pad.connected) seen.add(pad.index);
+  for (const i of [...live]) if (!seen.has(i)) releasePad(input, i);
   for (const pad of pads) {
     if (!pad || !pad.connected) continue;
+    live.add(pad.index);
     const set = (key: string, a: Action, on: boolean) => {
       const tag = `pad${pad.index}:${key}`;
       if ((prev.get(tag) ?? false) === on) return;

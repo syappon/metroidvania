@@ -7,7 +7,7 @@ import { touchCfg, saveTouchCfg, QUALITIES } from './settings';
 import { Controls } from './controls';
 import { Overlay } from './overlay';
 import { Menus, MainApi } from './menus';
-import { pollGamepads } from './gamepad';
+import { pollGamepads, releasePad } from './gamepad';
 import { firstTap, registerSW, requestWakeLock } from './pwa';
 
 export type { MainApi, MenuUi } from './menus';
@@ -22,9 +22,11 @@ export function initMobile(g: Game, input: Input, canvas: HTMLCanvasElement, api
 
   controls.context = () => {
     if (view.portrait) return 'block';
-    if (menus.gate || menus.iosHint || api.ui.settings || api.ui.edit) return 'menu';
+    if (menus.gate || api.ui.settings || api.ui.edit) return 'menu';
+    // iOS の札はプレイ中は札の矩形だけで受ける（外はスティック・ボタン: レビュー mobile-1 中-2）
     return g.mode === 'play' || g.mode === 'dying' ? 'play' : 'menu';
   };
+  controls.playIntercept = (f) => menus.hintDown(f);
   controls.menu = menus;
   overlay.showControls = () => !view.portrait && !menus.gate && !api.ui.edit && (g.mode === 'play' || g.mode === 'dying');
   overlay.extras.push({ sig: () => menus.overlaySig(), draw: (x) => menus.overlayDraw(x) });
@@ -55,7 +57,7 @@ export function initMobile(g: Game, input: Input, canvas: HTMLCanvasElement, api
   }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') autoPause();
-    else { api.resetClock(); requestWakeLock(); }
+    else { api.resetClock(); requestWakeLock(); perfHold(); }
   });
   window.addEventListener('pagehide', autoPause);
   // window の blur はタッチ端末だけ（PC のプレイテスト用ボットがウィンドウ外で止まらないように: IMPL_NOTES）
@@ -73,18 +75,26 @@ export function initMobile(g: Game, input: Input, canvas: HTMLCanvasElement, api
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   window.addEventListener('contextmenu', (e) => { if (touchDevice || controls.shown) e.preventDefault(); }); // PC の右クリックは従来どおり
 
+  // ゲームパッドの切断: 押していた入力をすべて離す（レビュー mobile-1 重-1。poll でも検出する）
+  window.addEventListener('gamepaddisconnected', (e) => { const i = (e as GamepadEvent).gamepad?.index; if (typeof i === 'number') releasePad(input, i); });
+
   registerSW();
 
   // ---------------------------------------------------------------- 毎フレーム
   let prevMode: Mode = g.mode;
   let lastT = -1;
   const perfWin = { t0: performance.now(), sum: 0, n: 0 };
+  // 画質下げの窓から外す時刻（プレイ開始・部屋の切替（焼き直し）・復帰・再配置の直後 0.5 秒。プレイテスト mobile-1 §5-3）
+  const PERF_HOLD_MS = 500;
+  let perfHoldUntil = 0, perfRoom: string | null = null, perfLastAt = 0;
+  const perfHold = () => { perfHoldUntil = performance.now() + PERF_HOLD_MS; perfWin.t0 = performance.now(); perfWin.sum = 0; perfWin.n = 0; };
   return {
     controls, menus, overlay,
     beforeStep() { pollGamepads(input); },
     frame(time: number) {
       const dt = lastT < 0 ? 0 : Math.min(0.25, time - lastT); lastT = time;
       const now = performance.now();
+      if (g.mode !== 'play') perfHold(); // タイトルでは recordRender が呼ばれないので、ここで窓を初期化する
       if (g.mode !== prevMode) {
         if (g.mode === 'lore') menus.loreAt = now;
         if (g.mode === 'play' && prevMode !== 'dying') controls.suppressUntil = now + 200; // 閉じたタップがジャンプに化けない（§2.7）
@@ -99,15 +109,19 @@ export function initMobile(g: Game, input: Input, canvas: HTMLCanvasElement, api
     },
     /** 描画時間（§8.2 自動の画質下げ: 直近 2 秒の平均が 13ms を超えたら 1 段下げる。上げるのは自動ではしない） */
     recordRender(ms: number) {
-      if (!view.mobile || !touchDevice || g.mode !== 'play') { perfWin.t0 = performance.now(); perfWin.sum = 0; perfWin.n = 0; return; }
-      perfWin.sum += ms; perfWin.n++;
       const now = performance.now();
+      const room = g.room ? g.room.def.id : null;
+      // 部屋が変わった（焼き直しの重いフレーム）・前の描画から 1 秒以上空いた（復帰・タブ切替）ときは窓を初期化して少し待つ
+      if (room !== perfRoom || now - perfLastAt > 1000) { perfRoom = room; perfHold(); }
+      perfLastAt = now;
+      if (!view.mobile || !touchDevice || g.mode !== 'play' || now < perfHoldUntil) { perfWin.t0 = now; perfWin.sum = 0; perfWin.n = 0; return; }
+      perfWin.sum += ms; perfWin.n++;
       if (now - perfWin.t0 >= 2000) {
         const avg = perfWin.sum / Math.max(1, perfWin.n);
         perfWin.t0 = now; perfWin.sum = 0; perfWin.n = 0;
         const qi = QUALITIES.indexOf(touchCfg.quality);
         if (avg > 13 && qi < QUALITIES.length - 1) {
-          touchCfg.quality = QUALITIES[qi + 1]; saveTouchCfg(); relayout();
+          touchCfg.quality = QUALITIES[qi + 1]; saveTouchCfg(); relayout(); perfHold();
           g.tele.emit('qualityDown', { quality: touchCfg.quality, avgMs: Math.round(avg * 10) / 10 });
         }
       }

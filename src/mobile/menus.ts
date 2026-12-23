@@ -92,12 +92,16 @@ export class Menus {
   }
 
   // ---------------------------------------------------------------- タッチ
+  /** iOS の札: 札のどこを触っても閉じる（× を含む）。札の外は false（プレイ中はスティック・ボタンへ回す: レビュー mobile-1 中-2） */
+  hintDown(f: F): boolean {
+    if (!this.iosHint) return false;
+    const h = this.iosHintRect().card;
+    if (f.x >= h.x && f.x <= h.x + h.w && f.y >= h.y && f.y <= h.y + h.h) { this.iosHint = false; return true; }
+    return false;
+  }
   down(f: F): boolean {
     const g = this.g, ui = this.api.ui;
-    if (this.iosHint) { // 札のどこを触っても閉じる（× を含む）
-      const h = this.iosHintRect().card;
-      if (f.x >= h.x && f.x <= h.x + h.w && f.y >= h.y && f.y <= h.y + h.h) { this.iosHint = false; return true; }
-    }
+    if (this.hintDown(f)) return true;
     if (this.gate) return true; // 離したときに開く（利用者の操作の中で音・全画面を始めるため）
     if (ui.edit || ui.settings) return this.settings.down(f);
     const [lx, ly] = toLogical(f.x, f.y);
@@ -164,7 +168,7 @@ export class Menus {
   // ---------------------------------------------------------------- 操作レイヤーへの描き足し
   overlaySig(): string {
     const g = this.g, ui = this.api.ui;
-    let s = `${this.gate}|${this.iosHint}|${view.portrait ? Math.floor(performance.now() / 50) : 0}|${this.pressed ? JSON.stringify(this.pressed.r) : ''}|${this.hold ? Math.round((performance.now() - this.hold.t0) / 20) : ''}|${g.mode}`;
+    let s = `${this.gate}|${this.iosHint}|${view.portrait ? Math.floor(performance.now() / 50) : 0}|${this.pressed ? JSON.stringify(this.pressed.r) : ''}|${this.hold ? Math.round((performance.now() - this.hold.t0) / 20) : ''}|${g.mode}|${this.input.source}`;
     if (g.mode === 'map') s += `|${g.mapWarp}|${g.mapSel}|${g.warpList().length}|${mapView.ox},${mapView.oy},${mapView.CW}`;
     if (ui.edit || ui.settings) s += '|' + this.settings.sig();
     return s;
@@ -181,7 +185,8 @@ export class Menus {
         x.fillStyle = P.shu; x.fillRect(r.x, r.y + r.h - 3, r.w * k, 3);
       }
     }
-    if (g.mode === 'map' && !view.portrait && !(ui.edit || ui.settings)) {
+    // 地図のタッチ用の × ・渡る・◀▶ は入力源がタッチの間だけ（PC・キー・パッドでは描かない: レビュー mobile-1 中-3）
+    if (g.mode === 'map' && this.input.source === 'touch' && !view.portrait && !(ui.edit || ui.settings)) {
       const p = cornerPos(CORNERS[1], g);
       x.globalAlpha = 0.9; drawCorner(x, p.x, p.y, p.r, '×', false); x.globalAlpha = 1;
       if (g.mapWarp && g.warpList().length) {

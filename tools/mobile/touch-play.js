@@ -6,6 +6,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const URL = process.env.URL || 'file://' + require('path').resolve(__dirname, '../../dist/index.html');
 const results = [];
 const ok = (name, cond, info = '') => { results.push([cond ? 'PASS' : 'FAIL', name, info]); console.log(cond ? 'PASS' : 'FAIL', name, info); };
+const { TEXT_HOOK, inputTexts, judge } = require('./input-texts');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function setup(b, dev, opts = {}) {
@@ -30,13 +31,127 @@ async function setup(b, dev, opts = {}) {
   const geo = async () => {
     const v = await V(); const s = Math.max(0.9, Math.min(1.25, v.H / 375));
     const br = (dx, dy) => ({ x: v.W - v.safeR - dx * s, y: v.H - v.safeB - dy * s });
-    return { v, s, jump: br(64, 60), attack: br(150, 44), dash: br(84, 140), hook: br(166, 120), dye: br(236, 40), heal: br(60, 214),
+    return { v, s, jump: br(64, 60), attack: br(150, 48), dash: br(84, 140), hook: br(166, 120), dye: br(236, 40), heal: br(60, 214),
       pause: { x: v.W - v.safeR - 28 * s, y: v.safeT + 26 * s }, map: { x: v.W - v.safeR - 78 * s, y: v.safeT + 26 * s },
       stick: { x: v.safeL + 100 * s, y: v.H - v.safeB - 100 * s } };
   };
   const st = () => page.evaluate(() => __mv.getState());
   const held = (a) => page.evaluate((a) => __mv.game.input.held(a), a);
   return { ctx, page, cdp, T, geo, st, held, errs, V };
+}
+
+// ---------------------------------------------------------------- レビュー mobile-1 の回帰テスト
+/** 起動前に localStorage へ設定を入れたページ（Pixel 7 横。iOS の札は出ない）。画面に触れて開いた状態で返す */
+async function setupCfg(b, raw, dev = devices['Pixel 7 landscape']) {
+  const ctx = await b.newContext({ ...dev });
+  await ctx.addInitScript(TEXT_HOOK);
+  if (raw !== undefined) await ctx.addInitScript((raw) => { if (!sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); localStorage.clear(); if (raw !== null) localStorage.setItem('tsumugi_touch_v1', raw); } }, raw);
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
+  await page.goto(URL); await sleep(400);
+  const cdp = await ctx.newCDPSession(page);
+  const pts = new Map();
+  const send = async (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...pts.entries()].map(([id, p]) => ({ x: p.x, y: p.y, id })) });
+  const T = {
+    async down(id, x, y) { pts.set(id, { x, y }); await send('touchStart'); },
+    async move(id, x, y) { pts.set(id, { x, y }); await send('touchMove'); },
+    async up(id) { pts.delete(id); if (pts.size) await send('touchMove'); else await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); },
+    async tap(x, y, hold = 60) { await T.down(99, x, y); await sleep(hold); await T.up(99); },
+  };
+  const v = await page.evaluate(() => ({ ...__mv.view }));
+  const s = Math.max(0.9, Math.min(1.25, v.H / 375));
+  const br = (dx, dy) => ({ x: v.W - v.safeR - dx * s, y: v.H - v.safeB - dy * s });
+  const G = { v, s, jump: br(64, 60), attack: br(150, 48), stick: { x: v.safeL + 100 * s, y: v.H - v.safeB - 100 * s }, tl: (lx, ly) => ({ x: v.x + lx * v.css, y: v.y + ly * v.css }) };
+  await T.tap(v.W / 2, v.H / 2); await sleep(1900); // 画面に触れて開く
+  return { ctx, page, T, G, errs, st: () => page.evaluate(() => __mv.getState()), presses: (id) => page.evaluate((id) => __mv.touch.buttons[id].presses, id) };
+}
+
+async function regressionM1(b) {
+  // 中-1・軽-1: 壊れた設定でも起動して遊べる（壊れた項目は既定値）
+  const cases = [
+    ['layout jump=5', '{"layout":{"jump":5}}'],
+    ['layout jump={}', '{"layout":{"jump":{}}}'],
+    ['layout attack="ab"', '{"layout":{"attack":"ab"}}'],
+    ['layout attack=[null,null]', '{"layout":{"attack":[null,null]}}'],
+    ['layout attack=[1]', '{"layout":{"attack":[1]}}'],
+    ['layout = array', '{"layout":[1,2]}'],
+    ['mirror="false"', '{"mirror":"false"}'],
+    ['types all wrong', '{"size":"1.3","opacity":"x","quality":5,"stick":7,"vibrate":"yes","tutorialDone":1,"iosHint":"true"}'],
+    ['not JSON', '{oops'],
+    ['JSON null', 'null'],
+    ['JSON array', '[1,2,3]'],
+  ];
+  for (const [name, raw] of cases) {
+    const E = await setupCfg(b, raw);
+    const { page, T, G } = E;
+    await page.evaluate(() => { __mv.newGame(); __mv.warp('A1_04'); __mv.game.enemies = []; }); await sleep(600);
+    const t0 = (await E.st()).playTimeSec; await sleep(400); const s1 = await E.st();
+    const j0 = await E.presses('jump'), a0 = await E.presses('attack');
+    await T.tap(G.jump.x, G.jump.y); await sleep(80); await T.tap(G.attack.x, G.attack.y); await sleep(80);
+    const j1 = await E.presses('jump'), a1 = await E.presses('attack');
+    ok(`M1 中-1/軽-1 broken settings (${name}) → playable, default buttons`, s1.playTimeSec > t0 + 0.2 && j1 === j0 + 1 && a1 === a0 + 1 && E.errs.length === 0,
+      `time ${t0}->${s1.playTimeSec} jump ${j0}->${j1} attack ${a0}->${a1} errs ${E.errs.slice(0, 1).join('|')}`);
+    await E.ctx.close();
+  }
+  // 中-2: iOS の「ホーム画面に追加」の札を閉じずにプレイへ進んでも、札の外のタッチはスティック・ボタンに届く
+  {
+    const E = await setupCfg(b, null, devices['iPhone 13 landscape']);
+    const { page, T, G } = E;
+    const hint0 = await page.evaluate(() => __mv.menus.iosHint);
+    let p = G.tl(170, 131); await T.tap(p.x, p.y); await sleep(400); // はじめから（札は閉じない）
+    await page.evaluate(() => { __mv.warp('A1_04'); __mv.game.enemies = []; }); await sleep(500);
+    const s0 = await E.st();
+    await T.down(1, G.stick.x, G.stick.y); await sleep(50); await T.move(1, G.stick.x + 45, G.stick.y + 4); await sleep(600);
+    const s1 = await E.st(); await T.up(1); await sleep(300);
+    const j0 = await E.presses('jump'); await T.tap(G.jump.x, G.jump.y); await sleep(80); const j1 = await E.presses('jump');
+    const hint1 = await page.evaluate(() => __mv.menus.iosHint);
+    await page.screenshot({ path: `${OUT}/m1-ios-hint-play.png` });
+    ok('M1 中-2 iOS hint open during play: stick and jump still work', hint0 && hint1 && s0.mode === 'play' && s1.x > s0.x + 30 && j1 === j0 + 1, `hint ${hint0}/${hint1} mode ${s0.mode} x ${s0.x}->${s1.x} jump ${j0}->${j1}`);
+    // 札の中のタッチは札を閉じるだけ（跳にならない）
+    await sleep(300);
+    const y0 = (await E.st()).y;
+    await T.tap(G.v.W / 2, G.v.H - G.v.safeB - 60); await sleep(150);
+    const hint2 = await page.evaluate(() => __mv.menus.iosHint);
+    ok('M1 中-2 tap inside hint closes it without jumping', !hint2 && (await E.presses('jump')) === j1 && Math.abs((await E.st()).y - y0) < 2 && E.errs.length === 0, `hint ${hint2}`);
+    await E.ctx.close();
+  }
+  // 案内文（保留事項「キー前提の文言」）: タッチ中はボタン名の文
+  {
+    const E = await setupCfg(b, null);
+    await E.page.evaluate(() => { __mv.newGame(); }); await sleep(300);
+    const [g1, i1] = judge(await inputTexts(E.page), 'touch'); ok('M1 texts by input source: touch', g1 && E.errs.length === 0, i1);
+    await E.page.screenshot({ path: `${OUT}/m1-touch-texts.png` });
+    await E.ctx.close();
+  }
+  // プレイテスト mobile-1 §5-3: タイトルに 2 秒以上いても、プレイ最初の重いフレームで画質が落ちない。部屋の切替直後も窓を初期化
+  {
+    const E = await setupCfg(b, null);
+    const { page, T, G } = E;
+    const qd = () => page.evaluate(() => __mv.events.filter((e) => e.type === 'qualityDown' || e.name === 'qualityDown' || JSON.stringify(e).includes('qualityDown')).length);
+    const q = () => page.evaluate(() => JSON.parse(localStorage.getItem('tsumugi_touch_v1') || '{}').quality || 'std');
+    await sleep(2500); // タイトルで 2.5 秒
+    let p = G.tl(170, 131); await T.tap(p.x, p.y); await sleep(1200);
+    const a = [await E.st().then((s) => s.mode), await qd(), await q()];
+    await page.evaluate(() => __mv.warp('A1_08')); await sleep(1200);
+    const c = [await qd(), await q()];
+    ok('M1 PT§5-3 no quality drop right after title / room change', a[0] === 'play' && a[1] === 0 && a[2] === 'std' && c[0] === 0 && c[1] === 'std', `start ${a} afterWarp ${c}`);
+    // 本当に重い（毎フレーム 20ms）ときは 2 秒＋で 1 段下がる（仕組みが止まっていない）
+    await page.evaluate(() => { const c = document.querySelector('canvas:not(#touch)'); const x = c.getContext('2d'); const f = x.setTransform; x.setTransform = function (...a) { const t = performance.now(); while (performance.now() - t < 20); return f.apply(this, a); }; });
+    await sleep(3500);
+    const d = [await qd(), await q()];
+    ok('M1 PT§5-3 sustained heavy frames still lower quality one step', d[0] === 1 && d[1] === 'low', `${d}`);
+    await E.ctx.close();
+  }
+  // 正しい layout は使われる（検証で捨てられない）
+  {
+    const E = await setupCfg(b, '{"layout":{"jump":[120,100]},"mirror":false}');
+    const { page, T, G } = E;
+    await page.evaluate(() => { __mv.newGame(); __mv.warp('A1_04'); __mv.game.enemies = []; }); await sleep(600);
+    const p = { x: G.v.W - G.v.safeR - 120 * G.s, y: G.v.H - G.v.safeB - 100 * G.s };
+    const j0 = await E.presses('jump'); await T.tap(p.x, p.y); await sleep(80);
+    ok('M1 valid layout is kept', (await E.presses('jump')) === j0 + 1);
+    await E.ctx.close();
+  }
 }
 
 (async () => {
@@ -74,6 +189,17 @@ async function setup(b, dev, opts = {}) {
   ok('stick straight down is down', await held('down'));
   await T.up(1); await sleep(80);
   ok('stick release clears dirs', !(await held('down')) && !(await held('right')));
+  // Mobile-2 §2.2.2 の ↓ 判定: ON = 真下から 37° 以内（ny/長さ ≥ 0.80）かつ長さ ≥ 0.50、OFF = 46° 超え（< 0.70）または長さ < 0.40
+  {
+    const R = 56 * G.s, c = { x: G.stick.x, y: G.stick.y };
+    const at = (deg, k) => [c.x + R * k * Math.sin(deg * Math.PI / 180), c.y + R * k * Math.cos(deg * Math.PI / 180)];
+    const seq = async (steps) => { const out = []; await T.down(1, c.x, c.y); await sleep(30); for (const [d, k] of steps) { await T.move(1, ...at(d, k)); await sleep(40); out.push(await held('down')); } await T.up(1); await sleep(40); return out; };
+    let r = await seq([[0, 0.55]]); ok('M2 ↓ shallow straight down (0.55R) is ON', r[0] === true, JSON.stringify(r));
+    r = await seq([[0, 0.45]]); ok('M2 ↓ 0.45R (< 0.50) stays OFF', r[0] === false, JSON.stringify(r));
+    r = await seq([[40, 0.9]]); ok('M2 ↓ 40° deep is OFF (angle)', r[0] === false, JSON.stringify(r));
+    r = await seq([[30, 0.6], [42, 0.6], [50, 0.6]]); ok('M2 ↓ hysteresis: 30° ON → 42° stays ON → 50° OFF', JSON.stringify(r) === '[true,true,false]', JSON.stringify(r));
+    r = await seq([[0, 0.7], [0, 0.45], [0, 0.35]]); ok('M2 ↓ hysteresis: 0.70 ON → 0.45 stays ON → 0.35 OFF', JSON.stringify(r) === '[true,true,false]', JSON.stringify(r));
+  }
   // jump button
   await sleep(300); s = await st(); const y0 = s.y;
   await T.down(2, G.jump.x, G.jump.y); await sleep(200);
@@ -203,6 +329,7 @@ async function setup(b, dev, opts = {}) {
   ok('no page errors', E.errs.length === 0, E.errs.join(' | '));
   console.log('touch stats', await page.evaluate(() => JSON.stringify(__mv.touch)));
   await E.ctx.close();
+  await regressionM1(b);
   await b.close();
   fs.writeFileSync(require('os').tmpdir() + '/results.json', JSON.stringify(results, null, 1));
   console.log(results.filter((r) => r[0] === 'FAIL').length, 'failures of', results.length);

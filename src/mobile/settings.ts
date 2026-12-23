@@ -18,19 +18,37 @@ export const SIZES = [0.8, 0.9, 1.0, 1.15, 1.3];
 export const QUALITIES: Quality[] = ['hi', 'std', 'low'];
 const DEF: TouchSettings = { version: 1, size: 1.0, opacity: 0.4, mirror: false, stick: 'float', layout: {}, vibrate: false, quality: 'std', tutorialDone: false, iosHint: false };
 
+const BTN_IDS = ['jump', 'attack', 'dash', 'hook', 'dye', 'heal'];
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+/** 読み込んだ値を型ごとに検査し、不正な項目は既定値にする（壊れた設定で起動不能にならない: レビュー mobile-1 中-1・軽-1） */
+export function sanitizeTouchCfg(o: unknown): TouchSettings {
+  const s: TouchSettings = { ...DEF, layout: {} };
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return s;
+  const r = o as Record<string, unknown>;
+  if (isNum(r.size) && SIZES.includes(r.size)) s.size = r.size;
+  if (isNum(r.opacity)) s.opacity = Math.max(0.2, Math.min(0.8, Math.round(r.opacity * 10) / 10));
+  if (typeof r.quality === 'string' && (QUALITIES as string[]).includes(r.quality)) s.quality = r.quality as Quality;
+  s.stick = r.stick === 'fixed' ? 'fixed' : 'float';
+  s.mirror = r.mirror === true;
+  s.vibrate = r.vibrate === true;
+  s.tutorialDone = r.tutorialDone === true;
+  s.iosHint = r.iosHint === true;
+  // layout: 既知のボタン id で、[有限の数, 有限の数] の要素だけ残す（他は既定の位置）
+  const L = r.layout;
+  if (L && typeof L === 'object' && !Array.isArray(L)) {
+    for (const id of BTN_IDS) {
+      const v = (L as Record<string, unknown>)[id];
+      if (Array.isArray(v) && v.length === 2 && isNum(v[0]) && isNum(v[1])) s.layout[id] = [v[0], v[1]];
+    }
+  }
+  return s;
+}
 function load(): TouchSettings {
   try {
     const raw = localStorage.getItem(TOUCH_KEY);
-    if (!raw) return { ...DEF, layout: {} };
-    const o = JSON.parse(raw);
-    const s: TouchSettings = { ...DEF, ...o, version: 1 };
-    if (!SIZES.includes(s.size)) s.size = 1.0;
-    s.opacity = Math.max(0.2, Math.min(0.8, Math.round(Number(s.opacity) * 10) / 10 || 0.4));
-    if (!QUALITIES.includes(s.quality)) s.quality = 'std';
-    if (s.stick !== 'fixed') s.stick = 'float';
-    if (!s.layout || typeof s.layout !== 'object') s.layout = {};
-    return s;
-  } catch { return { ...DEF, layout: {} }; }
+    if (!raw) return sanitizeTouchCfg(null);
+    return sanitizeTouchCfg(JSON.parse(raw));
+  } catch { return sanitizeTouchCfg(null); }
 }
 export const touchCfg: TouchSettings = load();
 export function saveTouchCfg() { try { localStorage.setItem(TOUCH_KEY, JSON.stringify(touchCfg)); } catch { /* 保存できない環境では黙って諦める */ } }
