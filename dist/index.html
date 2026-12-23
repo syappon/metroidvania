@@ -2,13 +2,21 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>綻び織りのツムギ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon-180.png">
+<meta name="theme-color" content="#1e1a17">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ツムギ">
 <meta name="claude:search" content="ほどけかけた巨大な織物の世界を糸巻き人形で探索する、2D横スクロールのメトロイドヴァニア。8つのエリアを巡り、二段ジャンプ・ダッシュ・グラップル・色の染め替えなどの能力を集めて道を開き、8体のボスを倒す。キーボードで遊ぶ、図形で描いたシンプルなアクション探索ゲーム。">
 <style>
-html,body{margin:0;height:100%;background:#0b0907;overflow:hidden}
-body{display:flex;align-items:center;justify-content:center}
-canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+html,body{margin:0;height:100%;background:#0b0907;overflow:hidden;overscroll-behavior:none;touch-action:none;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body{position:fixed;inset:0}
+canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch-action:none}
 </style>
 </head>
 <body>
@@ -90,6 +98,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   var SAVE_KEY = "tsumugi_save_v1";
 
   // src/input.ts
+  var TOUCH_COYOTE = 0.15;
+  function coyoteFor(source) {
+    return source === "touch" ? TOUCH_COYOTE : PHYS.coyote;
+  }
   var KEYMAP = {
     ArrowLeft: "left",
     KeyA: "left",
@@ -126,6 +138,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       this.pressedNow = /* @__PURE__ */ new Set();
       this.releasedNow = /* @__PURE__ */ new Set();
       this.onAny = null;
+      /** 最後に使った入力源。既定はキーボード（タッチ端末では起動時に mobile 側が 'touch' にする） */
+      this.source = "keyboard";
+      this.onSource = null;
+    }
+    setSource(s) {
+      if (this.source === s) return;
+      this.source = s;
+      if (this.onSource) this.onSource(s);
     }
     attach(target) {
       target.addEventListener("keydown", (e) => {
@@ -134,26 +154,43 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         if (!a) return;
         e.preventDefault();
         if (e.repeat) return;
-        if (!this.down.has(a)) this.pressedQ.add(a);
-        this.down.add(a);
-        (this.codes.get(a) ?? this.codes.set(a, /* @__PURE__ */ new Set()).get(a)).add(e.code);
+        this.setSource("keyboard");
+        this.vPress(a, e.code);
       });
       target.addEventListener("keyup", (e) => {
         const a = KEYMAP[e.code];
         if (!a) return;
         e.preventDefault();
-        const cs = this.codes.get(a);
-        cs?.delete(e.code);
-        if (cs && cs.size > 0) return;
-        if (!this.down.has(a)) return;
-        this.down.delete(a);
-        this.releasedQ.add(a);
+        this.vRelease(a, e.code);
       });
-      target.addEventListener("blur", () => {
-        for (const a of this.down) this.releasedQ.add(a);
-        this.down.clear();
-        this.codes.clear();
-      });
+      target.addEventListener("blur", () => this.releaseAll());
+    }
+    /** 押下（キー・タッチ・ゲームパッド共通）。tag は押している物の識別子（キーコード、't3:jump'、'pad:0' など） */
+    vPress(a, tag2) {
+      const cs = this.codes.get(a) ?? this.codes.set(a, /* @__PURE__ */ new Set()).get(a);
+      if (cs.has(tag2)) return;
+      if (!this.down.has(a)) this.pressedQ.add(a);
+      this.down.add(a);
+      cs.add(tag2);
+    }
+    /** 離し。同じアクションを別の物（別キー・別の指）がまだ押していれば離さない */
+    vRelease(a, tag2) {
+      const cs = this.codes.get(a);
+      if (!cs || !cs.delete(tag2)) return;
+      if (cs.size > 0) return;
+      if (!this.down.has(a)) return;
+      this.down.delete(a);
+      this.releasedQ.add(a);
+    }
+    /** tag の接頭辞が一致する押下をすべて離す（例: 't' ですべてのタッチ） */
+    releaseTagged(prefix) {
+      for (const [a, cs] of this.codes) for (const t of [...cs]) if (t.startsWith(prefix)) this.vRelease(a, t);
+    }
+    /** 全部離した扱い（blur・自動ポーズ） */
+    releaseAll() {
+      for (const a of this.down) this.releasedQ.add(a);
+      this.down.clear();
+      this.codes.clear();
     }
     /** 1シミュレーションステップの頭で呼ぶ: キューされた押下を今ステップのものにする */
     beginStep() {
@@ -8913,6 +8950,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       ctx = null;
     }
   }
+  function resumeAudio() {
+    initAudio();
+    try {
+      if (ctx && ctx.state !== "running") void ctx.resume().catch(() => {
+      });
+    } catch {
+    }
+  }
   function tone(type, f0, f1, dur, vol = 0.5, delay = 0) {
     if (!ctx || !master) return;
     const t = ctx.currentTime + delay;
@@ -9277,7 +9322,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         if (this.hurtLock > 0) target = b.vx;
         b.vx = approach(b.vx, target, PHYS.run / PHYS.accelTime * dt * (g2.onIce(b) ? PHYS.iceFriction : 1));
         if (grounded) {
-          this.coyote = PHYS.coyote;
+          this.coyote = coyoteFor(inp.source);
           this.canDouble = true;
           this.airDashLeft = st.airDashes;
         }
@@ -12376,10 +12421,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     toggleColor() {
       const st = this.st, r = this.room, b = this.player.b;
       const next = st.color === "r" ? "b" : "r";
-      const prev = r.color;
+      const prev2 = r.color;
       r.color = next;
       if (r.rectSolid(b.x, b.y, b.w, b.h)) {
-        r.color = prev;
+        r.color = prev2;
         sfx("deny");
         return;
       }
@@ -13493,12 +13538,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     if (minchoHit !== null) return minchoHit;
     try {
       const x = document.createElement("canvas").getContext("2d");
-      const probe2 = "\u7DBB\u3073\u7E54\u308A\u306E\u30C4\u30E0\u30AE\u6C38\u30421";
+      const probe4 = "\u7DBB\u3073\u7E54\u308A\u306E\u30C4\u30E0\u30AE\u6C38\u30421";
       x.font = "32px monospace";
-      const base = x.measureText(probe2).width;
+      const base = x.measureText(probe4).width;
       minchoHit = MINCHO_NAMES.some((n) => {
         x.font = `32px "${n}",monospace`;
-        return Math.abs(x.measureText(probe2).width - base) > 0.5;
+        return Math.abs(x.measureText(probe4).width - base) > 0.5;
       });
     } catch {
       minchoHit = true;
@@ -13726,9 +13771,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     return a;
   }
-  function noiseGrid(gw, gh, scale2, amp, base, seed) {
+  function noiseGrid(gw, gh, scale, amp, base, seed) {
     const st = 2, cw = Math.ceil(gw / st) + 2, ch = Math.ceil(gh / st) + 2, c = new Float32Array(cw * ch);
-    for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) c[j * cw + i] = noise2((i * st * CELL - PAD) / scale2, (j * st * CELL - PAD) / scale2, seed);
+    for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) c[j * cw + i] = noise2((i * st * CELL - PAD) / scale, (j * st * CELL - PAD) / scale, seed);
     const out = new Float32Array(gw * gh);
     for (let j = 0; j < gh; j++) {
       const fj = j / st, j0 = Math.floor(fj), v = fj - j0;
@@ -13781,13 +13826,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     for (const start of used) {
       if (seen[start]) continue;
       const loop = [];
-      let prev = -1, cur = start;
+      let prev2 = -1, cur = start;
       for (let guard = 0; guard < 4e5; guard++) {
         seen[cur] = 1;
         loop.push([px[cur], py[cur]]);
-        const n0 = adj[cur * 2], n1 = adj[cur * 2 + 1], nx = n0 !== prev ? n0 : n1;
+        const n0 = adj[cur * 2], n1 = adj[cur * 2 + 1], nx = n0 !== prev2 ? n0 : n1;
         if (nx < 0 || nx === start || seen[nx]) break;
-        prev = cur;
+        prev2 = cur;
         cur = nx;
       }
       if (loop.length > 3) loops.push(loop);
@@ -14435,12 +14480,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     for (const [k0, v0] of out) {
       while (v0.length) {
         const chain = [k0];
-        let k = k0, prev = -1;
+        let k = k0, prev2 = -1;
         for (let guard = 0; guard < 1e5; guard++) {
-          const e = take(k, prev);
+          const e = take(k, prev2);
           if (e === null) break;
           const kx = k % VW, ky = (k - kx) / VW, ex = e % VW, ey = (e - ex) / VW;
-          prev = dirOf(ex - kx, ey - ky);
+          prev2 = dirOf(ex - kx, ey - ky);
           chain.push(e);
           k = e;
           if (e === k0) break;
@@ -21050,7 +21095,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       x.stroke();
     }), px, py);
     v.options.forEach((o, i) => {
-      const y = py + 56 + i * 18, on = i === v.sel, tx = px + 66;
+      const y = py + 56 + i * (v.options.length > 4 ? 15 : 18), on = i === v.sel, tx = px + 66;
       textM(ctx3, o, tx, y, on ? P.sumi : P.usuzumi, "left", 11, on);
       if (on) sel(ctx3, tx - 10, y - 5);
     });
@@ -21392,18 +21437,18 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     const ck = key + ":" + msg + "@" + s + ":" + size + ":" + minW;
     const hit = toastCache.get(ck);
     if (hit) return hit;
-    const probe2 = probeX ?? (probeX = bake(1, 1, 1).x);
+    const probe4 = probeX ?? (probeX = bake(1, 1, 1).x);
     const maxW = VIEW_W - 16, pad = 26;
-    probe2.font = fontM(size);
-    const one = probe2.measureText(msg).width;
+    probe4.font = fontM(size);
+    const one = probe4.measureText(msg).width;
     let lines = [msg];
     if (one + pad > maxW) {
-      lines = wrapM(probe2, msg, Math.ceil(one / 2 + size * 1.5), size);
-      if (lines.length > 2) lines = wrapM(probe2, msg, maxW - pad, size);
+      lines = wrapM(probe4, msg, Math.ceil(one / 2 + size * 1.5), size);
+      if (lines.length > 2) lines = wrapM(probe4, msg, maxW - pad, size);
     }
-    probe2.font = fontM(size);
+    probe4.font = fontM(size);
     let lw = 0;
-    for (const ln of lines) lw = Math.max(lw, probe2.measureText(ln).width);
+    for (const ln of lines) lw = Math.max(lw, probe4.measureText(ln).width);
     const w = Math.min(maxW, Math.max(minW, Math.ceil(lw + pad))), lh = size + 4, h = Math.ceil(lines.length * lh + 9);
     const b = bake(w, h, s);
     kotobaBand(b.x, w, h, hashStr(msg), 0.93, h >= 15);
@@ -21411,6 +21456,25 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     toastCache.set(ck, b);
     if (toastCache.size > 40) toastCache.delete(toastCache.keys().next().value);
     return b;
+  }
+
+  // src/mobile/layout.ts
+  var hudTouch = {
+    /** タッチの操作レイヤーが見えている（＝HUD をタッチ用の配置にする） */
+    on: false,
+    /** 右上の色紙形（部屋名・色の状態）を左へずらす量（論理px）。止・図 と重ねないため */
+    roomShift: 0
+  };
+  function bossBarTouch(left, right, nw) {
+    const gap = right - left - 12;
+    let bw = Math.min(176, gap - 16);
+    if (bw >= 160) {
+      const bx2 = Math.round(left + 6 + (gap - (bw + 16)) / 2 + 8);
+      return { bx: bx2, by: 8.5, bw, nx: Math.round(bx2 + bw / 2 - nw / 2), ny: 22 };
+    }
+    bw = 176;
+    const bx = Math.round(Math.max(left + 14, (left + 480) / 2 - bw / 2));
+    return { bx, by: 28.5, bw, nx: Math.round(bx + bw / 2 - nw / 2), ny: 42 };
   }
 
   // src/art/hud.ts
@@ -21494,7 +21558,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     const area = AREAS[g2.room.def.area];
     const label = `${area.name}\u3000${g2.room.def.name ?? ""}`;
     ctx3.font = fontM(10);
-    const lw = Math.ceil(ctx3.measureText(label).width) + 16, lh = 17, lx = VIEW_W - lw - 5, ly = 5;
+    const lw = Math.ceil(ctx3.measureText(label).width) + 16, lh = 17, lx = VIEW_W - lw - 5 - hudTouch.roomShift, ly = 5;
     const darkA = styleOf(g2.room.def.area).dark;
     put(ctx3, cached("shikishi:" + (darkA ? "kon:" : "") + label, lw, lh, s, (x) => {
       if (darkA) {
@@ -21560,19 +21624,21 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       ctx3.restore();
     }
     if (g2.boss && g2.bossActive && !g2.boss.dead) {
-      const b = g2.boss, bw = 176, by = VIEW_H - 11;
+      const b = g2.boss;
       ctx3.font = fontM(9);
       const nw = Math.ceil(ctx3.measureText(b.name).width + 14);
-      const total = nw + 4 + bw + 16, bx = Math.round(VIEW_W / 2 - total / 2 + nw + 4 + 8);
+      const T = hudTouch.on ? bossBarTouch(4 + pw, lx - (g2.canDye() || g2.windFieldActive() ? 19 : 0), nw) : null;
+      const bw = T ? T.bw : 176, by = T ? T.by : VIEW_H - 11;
+      const total = nw + 4 + bw + 16, bx = T ? T.bx : Math.round(VIEW_W / 2 - total / 2 + nw + 4 + 8);
       const x0 = bx - 12 - nw - 10, x1 = bx + bw + 18;
       const under = (bx0, by1, bw0) => by1 - g2.cam.y > by - 8 && bx0 + bw0 - g2.cam.x > x0 && bx0 - g2.cam.x < x1;
-      const near = under(g2.player.b.x, g2.player.b.y + g2.player.b.h, g2.player.b.w) || under(b.b.x, b.b.y + b.b.h, b.b.w);
+      const near = !T && (under(g2.player.b.x, g2.player.b.y + g2.player.b.h, g2.player.b.w) || under(b.b.x, b.b.y + b.b.h, b.b.w));
       ctx3.save();
       ctx3.globalAlpha = near ? 0.4 : 0.88;
       put(ctx3, cached("bname2:" + b.name, nw, 12, s, (x) => {
         kotobaBand(x, nw, 12, 41, 0.95, false);
         textM(x, b.name, nw / 2, 9, P.sumi, "center", 9);
-      }), bx - 8 - 4 - nw, by - 3);
+      }), T ? T.nx : bx - 8 - 4 - nw, T ? T.ny : by - 3);
       put(ctx3, cached("scroll2", bw + 16, 12, s, (x) => {
         paperBand(x, bw + 16, 12, 0.95, 31, false);
         x.fillStyle = P.sumi;
@@ -22582,7 +22648,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     }
     ctx3.restore();
   }
-  function poseSheet(scale2 = 4) {
+  function poseSheet(scale = 4) {
     const t = 0.3;
     const P0 = (o) => ({ ...basePose(t), ...o });
     const run = (i) => {
@@ -22618,11 +22684,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     ];
     const cw = 72, chh = 64, cols = 6, rows = Math.ceil(cells.length / cols);
     const c = document.createElement("canvas");
-    c.width = cw * cols * scale2;
-    c.height = (chh * rows + 18) * scale2;
+    c.width = cw * cols * scale;
+    c.height = (chh * rows + 18) * scale;
     const x = c.getContext("2d");
-    x.setTransform(scale2, 0, 0, scale2, 0, 0);
-    x.fillStyle = paperPattern(x, "A1", scale2);
+    x.setTransform(scale, 0, 0, scale, 0, 0);
+    x.fillStyle = paperPattern(x, "A1", scale);
     x.fillRect(0, 0, cw * cols, chh * rows + 18);
     x.font = `9px sans-serif`;
     x.fillStyle = P.sumi;
@@ -23140,21 +23206,22 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     ctx3.fillRect(7, 22, st.energy * 1.6, 4);
     ctx3.fillStyle = "#ffffff";
     ctx3.fillRect(7 + 30 * 1.6, 21, 1, 6);
+    const rs = hudTouch.roomShift;
     if (g2.canDye()) {
       ctx3.fillStyle = st.color === "r" ? "#e04a3a" : "#3a5ae0";
-      ctx3.fillRect(VIEW_W - 18, 8, 10, 10);
+      ctx3.fillRect(VIEW_W - 18 - rs, 8, 10, 10);
       ctx3.strokeStyle = "#fff";
-      ctx3.strokeRect(VIEW_W - 18.5, 7.5, 11, 11);
+      ctx3.strokeRect(VIEW_W - 18.5 - rs, 7.5, 11, 11);
     }
-    text(ctx3, `${AREAS[g2.room.def.area].name} ${g2.room.def.name ?? ""}`, VIEW_W - 26, 16, "#e0d8c0", "right", 9);
+    text(ctx3, `${AREAS[g2.room.def.area].name} ${g2.room.def.name ?? ""}`, VIEW_W - 26 - rs, 16, "#e0d8c0", "right", 9);
     if (g2.boss && g2.bossActive && !g2.boss.dead) {
       const b = g2.boss;
-      const bw = 200;
+      const bw = hudTouch.on ? 160 : 200, by = hudTouch.on ? 34 : VIEW_H - 16;
       ctx3.fillStyle = "#201010";
-      ctx3.fillRect(VIEW_W / 2 - bw / 2 - 1, VIEW_H - 16, bw + 2, 7);
+      ctx3.fillRect(VIEW_W / 2 - bw / 2 - 1, by, bw + 2, 7);
       ctx3.fillStyle = "#e05040";
-      ctx3.fillRect(VIEW_W / 2 - bw / 2, VIEW_H - 15, bw * Math.max(0, b.hp) / b.maxHp, 5);
-      text(ctx3, b.name, VIEW_W / 2, VIEW_H - 20, "#ffd0c0", "center", 9);
+      ctx3.fillRect(VIEW_W / 2 - bw / 2, by + 1, bw * Math.max(0, b.hp) / b.maxHp, 5);
+      text(ctx3, b.name, VIEW_W / 2, hudTouch.on ? by + 17 : by - 4, "#ffd0c0", "center", 9);
     }
     if (g2.bossBannerT > 0 && g2.boss) {
       ctx3.fillStyle = "rgba(0,0,0,0.5)";
@@ -23230,6 +23297,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   // src/map.ts
   var CW = 12;
   var CH = 7;
+  var mapView = { ox: 0, oy: 0, CW: 12, CH: 7 };
   function mapStep(g2) {
     const inp = g2.input;
     if (inp.pressed("map") || inp.pressed("pause")) {
@@ -23270,6 +23338,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     const fits = (gx1 - gx0) * CW <= availW && (gy1 - gy0) * CH <= availH;
     const ccx = fits ? (gx0 + gx1) / 2 : cur.gx + cur.w / 2, ccy = fits ? (gy0 + gy1) / 2 : cur.gy + cur.h / 2;
     const ox = Math.round(VIEW_W / 2 - ccx * CW), oy = Math.round(top + availH / 2 - ccy * CH);
+    mapView.ox = ox;
+    mapView.oy = oy;
+    mapView.CW = CW;
+    mapView.CH = CH;
     if (artCfg.enabled) {
       drawMapArt(ctx3, g2, time2, { ox, oy, CW, CH, top, availH }, TOTAL_ITEMS, fmtTime(st.playTimeSec));
       return;
@@ -23355,104 +23427,1769 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     return `${h}:${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
   }
 
+  // src/mobile/settings.ts
+  var TOUCH_KEY = "tsumugi_touch_v1";
+  var SIZES = [0.8, 0.9, 1, 1.15, 1.3];
+  var QUALITIES = ["hi", "std", "low"];
+  var DEF = { version: 1, size: 1, opacity: 0.4, mirror: false, stick: "float", layout: {}, vibrate: false, quality: "std", tutorialDone: false, iosHint: false };
+  function load() {
+    try {
+      const raw = localStorage.getItem(TOUCH_KEY);
+      if (!raw) return { ...DEF, layout: {} };
+      const o = JSON.parse(raw);
+      const s = { ...DEF, ...o, version: 1 };
+      if (!SIZES.includes(s.size)) s.size = 1;
+      s.opacity = Math.max(0.2, Math.min(0.8, Math.round(Number(s.opacity) * 10) / 10 || 0.4));
+      if (!QUALITIES.includes(s.quality)) s.quality = "std";
+      if (s.stick !== "fixed") s.stick = "float";
+      if (!s.layout || typeof s.layout !== "object") s.layout = {};
+      return s;
+    } catch {
+      return { ...DEF, layout: {} };
+    }
+  }
+  var touchCfg = load();
+  function saveTouchCfg() {
+    try {
+      localStorage.setItem(TOUCH_KEY, JSON.stringify(touchCfg));
+    } catch {
+    }
+  }
+
+  // src/mobile/screen.ts
+  var touchDevice = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+  var view = {
+    W: 0,
+    H: 0,
+    // 画面（CSS px）
+    safeL: 0,
+    safeR: 0,
+    safeT: 0,
+    safeB: 0,
+    css: 2,
+    // 論理px → CSS px の倍率
+    rs: 2,
+    // 論理px → キャンバス画素 の倍率（setTransform に使う）
+    x: 0,
+    y: 0,
+    // キャンバスの左上（CSS px）
+    mobile: false,
+    // 非整数倍の載せ方か（タッチ端末 or 960×544 未満）
+    portrait: false,
+    dpr: 1
+  };
+  var probe2 = null;
+  function readSafe() {
+    if (!probe2) {
+      probe2 = document.createElement("div");
+      probe2.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-left:var(--sim-safe-l,env(safe-area-inset-left,0px));padding-right:var(--sim-safe-r,env(safe-area-inset-right,0px));padding-top:var(--sim-safe-t,env(safe-area-inset-top,0px));padding-bottom:var(--sim-safe-b,env(safe-area-inset-bottom,0px));";
+      document.body.appendChild(probe2);
+    }
+    const cs = getComputedStyle(probe2);
+    view.safeL = parseFloat(cs.paddingLeft) || 0;
+    view.safeR = parseFloat(cs.paddingRight) || 0;
+    view.safeT = parseFloat(cs.paddingTop) || 0;
+    view.safeB = parseFloat(cs.paddingBottom) || 0;
+  }
+  var QUALITY_CAP = { hi: 3, std: 2, low: 0 };
+  function layoutCanvas(canvas2) {
+    readSafe();
+    const W = window.innerWidth, H = window.innerHeight;
+    view.W = W;
+    view.H = H;
+    view.dpr = window.devicePixelRatio || 1;
+    view.portrait = touchDevice && H > W;
+    view.mobile = touchDevice || W < VIEW_W * 2 || H < VIEW_H * 2;
+    if (view.mobile) {
+      const availW = Math.max(1, W - view.safeL - view.safeR), availH = Math.max(1, H);
+      view.css = Math.min(availW / VIEW_W, availH / VIEW_H);
+      const cap = QUALITY_CAP[touchCfg.quality];
+      view.rs = cap > 0 ? Math.min(view.css * view.dpr, cap) : view.css;
+      view.x = view.safeL + (availW - VIEW_W * view.css) / 2;
+      view.y = (availH - VIEW_H * view.css) / 2;
+    } else {
+      const sc = Math.max(1, Math.min(4, Math.floor(Math.min(W / VIEW_W, H / VIEW_H))));
+      view.css = sc;
+      view.rs = sc;
+      view.x = (W - VIEW_W * sc) / 2;
+      view.y = (H - VIEW_H * sc) / 2;
+    }
+    const cw = Math.round(VIEW_W * view.rs), ch = Math.round(VIEW_H * view.rs);
+    if (canvas2.width !== cw || canvas2.height !== ch) {
+      canvas2.width = cw;
+      canvas2.height = ch;
+    }
+    const st = canvas2.style;
+    st.position = "absolute";
+    st.left = `${view.x}px`;
+    st.top = `${view.y}px`;
+    st.width = `${VIEW_W * view.css}px`;
+    st.height = `${VIEW_H * view.css}px`;
+  }
+  function toLogical(cx, cy) {
+    return [(cx - view.x) / view.css, (cy - view.y) / view.css];
+  }
+  function toCss(lx, ly) {
+    return [view.x + lx * view.css, view.y + ly * view.css];
+  }
+
+  // src/mobile/controls.ts
+  var BTNS = [
+    { id: "jump", ch: "\u8DF3", act: "jump", dx: 64, dy: 60, r: 38, hit: 50, show: () => true },
+    { id: "attack", ch: "\u91DD", act: "attack", dx: 150, dy: 44, r: 32, hit: 42, show: () => true },
+    { id: "dash", ch: "\u75BE", act: "dash", dx: 84, dy: 140, r: 30, hit: 40, show: (g2) => g2.st.has("A02") },
+    { id: "hook", ch: "\u9264", act: "hook", dx: 166, dy: 120, r: 28, hit: 38, show: (g2) => g2.st.has("A06") },
+    // 染: A07 取得後。加えて仕立て場の染め台（A07 未所持でも戦闘中だけ染め替えられる）でも出す（IMPL_NOTES 参照）
+    { id: "dye", ch: "\u67D3", act: "dye", dx: 236, dy: 40, r: 24, hit: 34, show: (g2) => g2.canDye() },
+    { id: "heal", ch: "\u7E2B", act: "heal", dx: 60, dy: 214, r: 24, hit: 32, show: () => true }
+  ];
+  var BTN_BY_ID = Object.fromEntries(BTNS.map((b) => [b.id, b]));
+  var CORNERS = [
+    { id: "pause", ch: "\u6B62", act: "pause", dx: 28, dy: 26, r: 18, hit: 24 },
+    { id: "map", ch: "\u56F3", act: "map", dx: 78, dy: 26, r: 18, hit: 24 }
+  ];
+  function uiScale() {
+    return Math.max(0.9, Math.min(1.25, view.H / 375)) * touchCfg.size;
+  }
+  function hudStripW(g2) {
+    return Math.ceil(Math.max(g2.st.maxHp * 12 + 6, g2.st.maxEnergy * 1.3 + 22) + 10);
+  }
+  function btnPos(b, layout = touchCfg.layout) {
+    const s = uiScale(), [dx, dy] = layout[b.id] ?? [b.dx, b.dy];
+    const x = touchCfg.mirror ? view.safeL + dx * s : view.W - view.safeR - dx * s;
+    return { x, y: view.H - view.safeB - dy * s, r: b.r * s, hit: b.hit * s };
+  }
+  function cornerPos(c, g2) {
+    const s = uiScale(), r = c.r * s, hit = c.hit * s, y = view.safeT + c.dy * s;
+    if (!touchCfg.mirror) return { x: view.W - view.safeR - c.dx * s, y, r, hit };
+    const hudR = view.x + (4 + hudStripW(g2)) * view.css;
+    const x0 = Math.max(view.safeL + 8 + r, hudR + 10 + r);
+    return { x: c.id === "map" ? x0 : x0 + 50 * s, y, r, hit };
+  }
+  function stickHome() {
+    const s = uiScale();
+    return { x: touchCfg.mirror ? view.W - view.safeR - 100 * s : view.safeL + 100 * s, y: view.H - view.safeB - 100 * s, R: 56 * s, knob: 26 * s };
+  }
+  var Controls = class {
+    constructor(g2, input2) {
+      this.g = g2;
+      this.input = input2;
+      this.fingers = /* @__PURE__ */ new Map();
+      /** スティック: 中心・指の位置・方向の状態 */
+      this.stick = { active: false, id: -1, cx: 0, cy: 0, fx: 0, fy: 0, dirs: { left: false, right: false, up: false, down: false }, downAt: 0 };
+      /** 押下中のボタン（見た目用）: id → 押している指の数 */
+      this.held = /* @__PURE__ */ new Map();
+      /** 操作レイヤーの表示（入力源が touch の間）。fade は 0..1（キー入力で 0.3 秒で消える） */
+      this.shown = false;
+      this.fade = 0;
+      this.suppressUntil = 0;
+      this.stats = { misses: 0, slides: 0, downFlicker: 0, stickDownMs: 0, taps: 0, buttons: Object.fromEntries([...BTNS.map((b) => b.id), "pause", "map"].map((k) => [k, { presses: 0 }])) };
+      /** 取得時の演出（§2.4）: id → 開始時刻（秒）。known = 既に見えていたボタン */
+      this.appearAt = /* @__PURE__ */ new Map();
+      this.known = /* @__PURE__ */ new Set();
+      this.knownInit = false;
+      /** 初回の手ほどき（§2.9）で使った操作 */
+      this.tut = { walk: false, jump: false, attack: false };
+      /** 非プレイ画面（メニュー）でのタッチの受け口 */
+      this.menu = null;
+      /** タッチの「文脈」: 'play' ならスティック・ボタン、'menu' ならメニュー、'block' なら何もしない */
+      this.context = () => "play";
+      this.dirty = true;
+    }
+    /** 1 本目のタッチ: 入力源をタッチへ */
+    toTouch() {
+      const was = this.input.source === "touch" && this.shown;
+      this.input.setSource("touch");
+      return was;
+    }
+    pointerDown(id, x, y) {
+      const now = performance.now();
+      const f = { id, kind: "none", btn: null, jump: false, corner: null, x, y, t0: now };
+      this.fingers.set(id, f);
+      this.stats.taps++;
+      const cx = this.context();
+      if (cx === "block") return;
+      if (cx === "menu") {
+        this.toTouch();
+        if (this.menu && this.menu.down(f)) f.kind = "menu";
+        return;
+      }
+      if (!this.toTouch()) return;
+      if (now < this.suppressUntil) return;
+      if (x < view.safeL + 8 || x > view.W - view.safeR - 8 || y < view.safeT + 8 || y > view.H - view.safeB - 8) return;
+      for (const c of CORNERS) {
+        const p = cornerPos(c, this.g);
+        if (Math.hypot(x - p.x, y - p.y) <= p.hit) {
+          f.kind = "corner";
+          f.corner = c.id;
+          this.stats.buttons[c.id].presses++;
+          this.input.vPress(c.act, `t${id}:${c.act}`);
+          this.setHeld(c.id, 1);
+          this.buzz();
+          return;
+        }
+      }
+      if (!this.stick.active && this.inStickZone(x, y)) {
+        f.kind = "stick";
+        const h = stickHome(), st = this.stick;
+        st.active = true;
+        st.id = id;
+        if (touchCfg.stick === "fixed") {
+          st.cx = h.x;
+          st.cy = h.y;
+        } else {
+          st.cx = x;
+          st.cy = y;
+        }
+        st.fx = x;
+        st.fy = y;
+        this.updateStick();
+        this.dirty = true;
+        return;
+      }
+      f.kind = "btn";
+      const b = this.btnAt(x, y);
+      if (b) this.enterBtn(f, b);
+      else if (touchCfg.mirror ? x < view.W / 2 : x > view.W / 2) {
+        this.stats.misses++;
+        this.g.tele.emit("touchMiss", { x: Math.round(x), y: Math.round(y) });
+      }
+    }
+    pointerMove(id, x, y) {
+      const f = this.fingers.get(id);
+      if (!f) return;
+      f.x = x;
+      f.y = y;
+      if (f.kind === "menu") {
+        this.menu?.move(f);
+        return;
+      }
+      if (f.kind === "stick") {
+        this.stick.fx = x;
+        this.stick.fy = y;
+        this.updateStick();
+        this.dirty = true;
+        return;
+      }
+      if (f.kind === "btn") {
+        const b = this.btnAt(x, y);
+        if ((b?.id ?? null) === f.btn) return;
+        if (f.btn && f.btn !== "jump") this.leaveBtn(f);
+        else if (f.btn === "jump") {
+          f.btn = null;
+        }
+        if (b) {
+          this.stats.slides++;
+          this.enterBtn(f, b);
+        }
+        this.dirty = true;
+      }
+    }
+    pointerUp(id, cancel = false) {
+      const f = this.fingers.get(id);
+      if (!f) return;
+      this.fingers.delete(id);
+      if (f.kind === "menu") {
+        this.menu?.up(f, cancel);
+        return;
+      }
+      this.releaseFinger(f);
+    }
+    releaseFinger(f) {
+      if (f.kind === "stick") this.endStick();
+      if (f.kind === "btn") {
+        if (f.btn && f.btn !== "jump") this.leaveBtn(f);
+        if (f.jump) {
+          this.input.vRelease("jump", `t${f.id}:jump`);
+          f.jump = false;
+          this.setHeld("jump", -1);
+        }
+        f.btn = null;
+      }
+      if (f.kind === "corner" && f.corner) {
+        this.input.vRelease(f.corner === "pause" ? "pause" : "map", `t${f.id}:${f.corner}`);
+        this.setHeld(f.corner, -1);
+      }
+      f.kind = "none";
+      this.dirty = true;
+    }
+    /** 全タッチを離した扱い（pointercancel 以外の blur・visibilitychange・メニューへの切替） */
+    releaseAll() {
+      for (const f of this.fingers.values()) if (f.kind !== "menu") this.releaseFinger(f);
+      this.input.releaseTagged("t");
+      this.input.releaseTagged("stick:");
+      this.held.clear();
+      this.dirty = true;
+    }
+    /** 指を全部忘れる（pointercancel が来ない環境での取りこぼし対策: blur 等） */
+    forgetAll() {
+      this.releaseAll();
+      this.fingers.clear();
+      this.menu?.up({ id: -1, x: 0, y: 0 }, true);
+    }
+    enterBtn(f, b) {
+      f.btn = b.id;
+      if (b.id === "jump") {
+        if (f.jump) return;
+        f.jump = true;
+      }
+      this.input.vPress(b.act, `t${f.id}:${b.act}`);
+      this.stats.buttons[b.id].presses++;
+      this.setHeld(b.id, 1);
+      if (b.id === "jump") this.tut.jump = true;
+      if (b.id === "attack") this.tut.attack = true;
+      this.buzz();
+    }
+    leaveBtn(f) {
+      const b = f.btn ? BTN_BY_ID[f.btn] : null;
+      if (!b) return;
+      this.input.vRelease(b.act, `t${f.id}:${b.act}`);
+      this.setHeld(b.id, -1);
+      f.btn = null;
+    }
+    setHeld(id, d) {
+      const n = Math.max(0, (this.held.get(id) ?? 0) + d);
+      if (n) this.held.set(id, n);
+      else this.held.delete(id);
+      this.dirty = true;
+    }
+    buzz() {
+      if (touchCfg.vibrate && typeof navigator.vibrate === "function") {
+        try {
+          navigator.vibrate(8);
+        } catch {
+        }
+      }
+    }
+    /** ボタンの当たり（ボロノイ: hit 円に入るもののうち中心が最も近い方） */
+    btnAt(x, y) {
+      let best = null, bd = 1e9;
+      for (const b of BTNS) {
+        if (!b.show(this.g)) continue;
+        const p = btnPos(b), d = Math.hypot(x - p.x, y - p.y);
+        if (d <= p.hit && d < bd) {
+          bd = d;
+          best = b;
+        }
+      }
+      return best;
+    }
+    inStickZone(x, y) {
+      if (touchCfg.stick === "fixed") {
+        const h = stickHome();
+        return Math.hypot(x - h.x, y - h.y) <= h.R * 1.8;
+      }
+      const sw2 = view.W - view.safeL - view.safeR;
+      if (y < 0.25 * view.H) return false;
+      return touchCfg.mirror ? x > view.W - view.safeR - 0.45 * sw2 : x < view.safeL + 0.45 * sw2;
+    }
+    swimming() {
+      const g2 = this.g, p = g2.player, b = p.b;
+      if (!g2.room || !g2.st.has("A05")) return false;
+      return g2.room.overlapsChar(b.x, b.y + 6, b.w, b.h - 6, "~");
+    }
+    /** §2.2.2 方向への変換（ヒステリシス付き）。泳ぎの間だけ ↑↓ を ←→ と同じ条件に（§2.2.3） */
+    updateStick() {
+      const st = this.stick, R = stickHome().R;
+      let dx = st.fx - st.cx, dy = st.fy - st.cy;
+      const d = Math.hypot(dx, dy);
+      if (d > R && touchCfg.stick === "float") {
+        st.cx = st.fx - dx / d * R;
+        st.cy = st.fy - dy / d * R;
+        dx = st.fx - st.cx;
+        dy = st.fy - st.cy;
+      }
+      let nx = dx / R, ny = dy / R;
+      const len = Math.hypot(nx, ny);
+      if (len > 1) {
+        nx /= len;
+        ny /= len;
+      }
+      const L = Math.min(1, len), o = st.dirs, swim = this.swimming();
+      const next = { left: false, right: false, up: false, down: false };
+      if (L >= 0.3) {
+        next.left = o.left ? nx < -0.3 : nx <= -0.4;
+        next.right = o.right ? nx > 0.3 : nx >= 0.4;
+        if (swim) {
+          next.up = o.up ? ny < -0.3 : ny <= -0.4;
+          next.down = o.down ? ny > 0.3 : ny >= 0.4;
+        } else {
+          next.up = o.up ? ny <= -0.65 : ny <= -0.8 && L >= 0.6;
+          next.down = o.down ? ny >= 0.65 : ny >= 0.8 && L >= 0.6;
+        }
+      }
+      this.applyDirs(next);
+    }
+    applyDirs(next) {
+      const st = this.stick;
+      for (const k of ["left", "right", "up", "down"]) {
+        if (next[k] === st.dirs[k]) continue;
+        st.dirs[k] = next[k];
+        if (next[k]) {
+          this.input.vPress(k, `stick:${k}`);
+          if (k === "down") st.downAt = performance.now();
+          if (k === "left" || k === "right") this.tut.walk = true;
+        } else {
+          this.input.vRelease(k, `stick:${k}`);
+          if (k === "down") {
+            const ms = performance.now() - st.downAt;
+            this.stats.stickDownMs += ms;
+            if (ms < 100) this.stats.downFlicker++;
+          }
+        }
+      }
+    }
+    endStick() {
+      this.applyDirs({ left: false, right: false, up: false, down: false });
+      this.stick.active = false;
+      this.stick.id = -1;
+      this.dirty = true;
+    }
+    /** 毎フレーム: 表示の状態・HUD の位置・演出の時計 */
+    frame(time2, dt) {
+      const g2 = this.g;
+      const want = this.input.source === "touch";
+      if (want !== this.shown) {
+        this.shown = want;
+        this.dirty = true;
+        if (!want) this.releaseAll();
+      }
+      const f0 = this.fade;
+      this.fade = want ? 1 : Math.max(0, this.fade - dt / 0.3);
+      if (f0 !== this.fade) this.dirty = true;
+      if (g2.mode !== "play" && g2.mode !== "dying" && (this.held.size || this.stick.active)) this.releaseAll();
+      if (this.stick.active) this.updateStick();
+      hudTouch.on = want;
+      if (want && !touchCfg.mirror) {
+        const band2 = view.W - view.safeR - (view.x + 480 * view.css);
+        hudTouch.roomShift = Math.max(0, (110 * uiScale() - band2) / view.css);
+      } else hudTouch.roomShift = 0;
+      if (g2.mode === "play" || g2.mode === "dying") {
+        if (!this.knownInit) {
+          for (const b of BTNS) if (b.show(g2)) this.known.add(b.id);
+          this.knownInit = true;
+        }
+        for (const b of BTNS) {
+          if (this.known.has(b.id) || !b.show(g2)) continue;
+          if (g2.banner || g2.freezeT > 0) continue;
+          this.known.add(b.id);
+          this.appearAt.set(b.id, time2);
+        }
+      }
+      if (!touchCfg.tutorialDone && this.tut.walk && this.tut.jump && this.tut.attack) {
+        touchCfg.tutorialDone = true;
+        saveTouchCfg();
+        this.dirty = true;
+      }
+    }
+    /** 新しい周回（はじめから・つづきから）で「見えていたボタン」を取り直す */
+    resetKnown() {
+      this.known.clear();
+      this.knownInit = false;
+      this.appearAt.clear();
+    }
+    tutorialActive() {
+      return !touchCfg.tutorialDone && this.shown && this.g.mode === "play" && this.g.room?.def.id === START_ROOM;
+    }
+    /** 溜めの進み（0..1）。throwK: 投げ針、healK: 縫い直し、skyK: 天上糸 */
+    charges() {
+      const g2 = this.g, p = g2.player, st = g2.st;
+      const throwK = st.has("W03") && this.input.held("attack") && p.holdX >= 0.15 && !p.thrown ? Math.min(1, p.holdX / PHYS.throwHold) : 0;
+      const healK = p.healT > 0 ? Math.min(1, p.healT / st.healTime) : 0;
+      const skyK = st.has("A09") && p.b.onGround && this.stick.dirs.down ? Math.min(1, p.downHold / PHYS.skyCharge) : 0;
+      return { throwK, healK, skyK };
+    }
+  };
+
+  // src/mobile/overlay.ts
+  function brushRing(x, cx, cy, r, w0, w1, seed, color) {
+    const n = 48, ph = seed % 628 / 100;
+    x.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const a = i / n * Math.PI * 2, w = w0 + (w1 - w0) * (0.5 + 0.5 * Math.sin(a * 2 + ph));
+      const rr = r + w / 2;
+      i ? x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr) : x.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+    }
+    for (let i = n; i >= 0; i--) {
+      const a = i / n * Math.PI * 2, w = w0 + (w1 - w0) * (0.5 + 0.5 * Math.sin(a * 2 + ph));
+      const rr = r - w / 2;
+      x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+    }
+    x.closePath();
+    x.fillStyle = color;
+    x.fill();
+  }
+  function arc(x, cx, cy, r, k, color, w) {
+    if (k <= 0) return;
+    x.beginPath();
+    x.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, k));
+    x.strokeStyle = P.sumi;
+    x.lineWidth = w + 2;
+    x.lineCap = "round";
+    x.stroke();
+    x.strokeStyle = color;
+    x.lineWidth = w;
+    x.stroke();
+  }
+  function glyph(x, ch, cx, cy, size, color) {
+    x.font = `${Math.round(size)}px ${MINCHO}`;
+    x.textAlign = "center";
+    x.textBaseline = "middle";
+    x.fillStyle = color;
+    x.fillText(ch, cx, cy + size * 0.04);
+  }
+  function drawButton(x, o) {
+    const s = uiScale();
+    x.save();
+    x.translate(o.cx, o.cy);
+    if (o.pressed) x.scale(0.92, 0.92);
+    if (o.dotted) {
+      x.setLineDash([4, 4]);
+      x.beginPath();
+      x.arc(0, 0, o.r, 0, Math.PI * 2);
+      x.strokeStyle = P.gofun;
+      x.lineWidth = 1.5;
+      x.stroke();
+      x.setLineDash([]);
+      glyph(x, o.ch, 0, 0, o.r * 0.95, rgba(P.gofun, 0.7));
+      x.restore();
+      return;
+    }
+    x.beginPath();
+    x.arc(0, 0, o.r, 0, Math.PI * 2);
+    x.fillStyle = o.pressed ? P.sumi : P.torinoko;
+    x.fill();
+    if (o.face) {
+      const q = o.r * 0.62;
+      x.fillStyle = o.face;
+      x.fillRect(-q, -q, q * 2, q * 2);
+      x.strokeStyle = P.sumi;
+      x.lineWidth = 1.2;
+      x.strokeRect(-q, -q, q * 2, q * 2);
+    }
+    const R = rng(o.seed);
+    const nDots = 3 + Math.floor(R() * 3);
+    for (let i = 0; i < nDots; i++) {
+      const a = R() * Math.PI * 2, d = o.r * (0.45 + R() * 0.4);
+      x.fillStyle = P.kinpaku;
+      x.beginPath();
+      x.arc(Math.cos(a) * d, Math.sin(a) * d, (0.9 + R() * 0.8) * s, 0, Math.PI * 2);
+      x.fill();
+    }
+    brushRing(x, 0, 0, o.r, 1.5 * s, 2.5 * s, o.seed, o.pressed ? P.gofun : P.sumi);
+    if (o.main) {
+      x.beginPath();
+      x.arc(0, 0, o.r + 5 * s, 0, Math.PI * 2);
+      x.strokeStyle = P.usuzumi;
+      x.lineWidth = 1;
+      x.stroke();
+    }
+    const col2 = o.pressed ? P.gofun : o.dim ? P.usuzumi : P.sumi;
+    glyph(x, o.ch, 0, 0, o.r * 0.95, o.face ? P.gofun : col2);
+    x.restore();
+  }
+  function drawCorner(x, cx, cy, r, ch, pressed) {
+    x.save();
+    x.translate(cx, cy);
+    if (pressed) x.scale(0.92, 0.92);
+    const q = r;
+    x.fillStyle = pressed ? P.sumi : P.torinoko;
+    x.fillRect(-q, -q, q * 2, q * 2);
+    x.strokeStyle = pressed ? P.gofun : P.sumi;
+    x.lineWidth = 1.5;
+    x.strokeRect(-q, -q, q * 2, q * 2);
+    x.strokeStyle = P.kindei;
+    x.lineWidth = 2;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      x.beginPath();
+      x.moveTo(sx * q, sy * (q - 6));
+      x.lineTo(sx * q, sy * q);
+      x.lineTo(sx * (q - 6), sy * q);
+      x.stroke();
+    }
+    glyph(x, ch, 0, 0, r * 1.1, pressed ? P.gofun : P.sumi);
+    x.restore();
+  }
+  function tag(x, t, cx, cy, size) {
+    x.font = `${Math.round(size)}px ${MINCHO}`;
+    const w = x.measureText(t).width + size * 1.2, h = size * 1.7;
+    x.fillStyle = rgba(P.torinoko, 0.92);
+    x.fillRect(cx - w / 2, cy - h / 2, w, h);
+    x.strokeStyle = P.sumi;
+    x.lineWidth = 1;
+    x.strokeRect(cx - w / 2 + 0.5, cy - h / 2 + 0.5, w - 1, h - 1);
+    x.textAlign = "center";
+    x.textBaseline = "middle";
+    x.fillStyle = P.sumi;
+    x.fillText(t, cx, cy + size * 0.05);
+  }
+  var Overlay = class {
+    constructor(g2, c) {
+      this.g = g2;
+      this.c = c;
+      this.sig = "";
+      /** 追加の描き物（地図の × や渡る・横にしてください等）。署名と描画の組 */
+      this.extras = [];
+      /** 操作部（スティック・ボタン）を描くか */
+      this.showControls = () => true;
+      this.cv = document.createElement("canvas");
+      this.cv.id = "touch";
+      this.cv.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;z-index:2;touch-action:none";
+      document.body.appendChild(this.cv);
+      this.x = this.cv.getContext("2d");
+    }
+    resize() {
+      const d = view.dpr, w = Math.round(view.W * d), h = Math.round(view.H * d);
+      if (this.cv.width !== w || this.cv.height !== h) {
+        this.cv.width = w;
+        this.cv.height = h;
+      }
+      this.cv.style.width = `${view.W}px`;
+      this.cv.style.height = `${view.H}px`;
+      this.sig = "";
+    }
+    nearInteract() {
+      const g2 = this.g;
+      if (g2.mode !== "play" || !g2.room) return false;
+      const p = g2.player;
+      return g2.ents.some((e) => (e.kind === "save" || e.kind === "warp" || e.kind === "lore") && Math.abs(p.cx - (e.x + 8)) < 20 && Math.abs(p.feet - (e.y + 16)) < 20);
+    }
+    /** 毎フレーム呼ぶ。署名が変わったときだけ描き直す */
+    draw(time2) {
+      const g2 = this.g, c = this.c, q = (v, k = 50) => Math.round(v * k);
+      const ctl = this.showControls() && c.fade > 0;
+      let sig = `${view.W}x${view.H}@${view.dpr}|${ctl ? 1 : 0}|`;
+      if (ctl) {
+        const ch = c.charges(), st = c.stick, p = g2.player;
+        const vis = BTNS.filter((b) => b.show(g2)).map((b) => b.id).join(",");
+        const anim = [...c.appearAt.values()].some((t0) => time2 - t0 < 3.6);
+        sig += [
+          q(c.fade, 20),
+          vis,
+          [...c.held.keys()].sort().join(","),
+          st.active ? `${q(st.cx, 1)},${q(st.cy, 1)},${q(st.fx, 1)},${q(st.fy, 1)}` : "-",
+          q(ch.throwK),
+          q(ch.healK),
+          q(ch.skyK),
+          ch.skyK >= 1 ? Math.floor(time2 * 8) % 2 : 0,
+          p.dashCd > 0 ? 1 : 0,
+          g2.st.energy >= 30 ? 1 : 0,
+          g2.st.color,
+          this.nearInteract() ? 1 : 0,
+          c.tutorialActive() ? `${c.tut.walk}${c.tut.jump}${c.tut.attack}` : "",
+          anim ? q(time2, 30) : 0,
+          touchCfg.opacity,
+          touchCfg.size,
+          touchCfg.mirror,
+          touchCfg.stick,
+          JSON.stringify(touchCfg.layout),
+          g2.st.maxHp,
+          g2.st.maxEnergy
+        ].join("|");
+      }
+      for (const e of this.extras) sig += "|" + e.sig();
+      if (sig === this.sig && !c.dirty) return;
+      this.sig = sig;
+      c.dirty = false;
+      const x = this.x, d = view.dpr;
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      x.clearRect(0, 0, this.cv.width, this.cv.height);
+      x.setTransform(d, 0, 0, d, 0, 0);
+      if (ctl) this.drawControls(x, time2);
+      for (const e of this.extras) e.draw(x);
+    }
+    drawControls(x, time2) {
+      const g2 = this.g, c = this.c, s = uiScale(), A = touchCfg.opacity * c.fade, ch = c.charges();
+      const h = stickHome(), st = c.stick;
+      const scx = st.active ? st.cx : h.x, scy = st.active ? st.cy : h.y;
+      x.globalAlpha = (st.active ? 0.75 : 0.25 / 0.4 * touchCfg.opacity) * c.fade;
+      x.beginPath();
+      x.arc(scx, scy, h.R * 0.82, 0, Math.PI * 2);
+      x.strokeStyle = rgba(P.gofun, 0.5);
+      x.lineWidth = h.R * 0.22;
+      x.stroke();
+      brushRing(x, scx, scy, h.R, 1.5 * s, 2.5 * s, 17, P.usuzumi);
+      if (ch.skyK > 0) {
+        x.globalAlpha = Math.max(0.75, A);
+        arc(x, scx, scy, h.R, ch.skyK, P.shu, 4 * s);
+        if (ch.skyK >= 1 && Math.floor(time2 * 8) % 2 === 0) brushRing(x, scx, scy, h.R + 4 * s, 2 * s, 3 * s, 5, P.kinpaku);
+        x.globalAlpha = (st.active ? 0.75 : 0.25) * c.fade;
+      }
+      const kx = st.active ? st.fx : h.x, ky = st.active ? st.fy : h.y;
+      x.save();
+      x.translate(kx, ky);
+      x.beginPath();
+      x.arc(0, 0, h.knob, 0, Math.PI * 2);
+      x.fillStyle = rgba(P.torinoko, 0.6);
+      x.fill();
+      x.strokeStyle = P.sumi;
+      x.lineWidth = 1.2;
+      x.stroke();
+      knot(x, 0, 0, h.knob / 6.2, P.shu, false);
+      x.restore();
+      for (const b of BTNS) {
+        if (!b.show(g2)) continue;
+        const p = btnPos(b), pressed = c.held.has(b.id);
+        x.globalAlpha = pressed ? 0.75 * c.fade : A;
+        drawButton(x, { cx: p.x, cy: p.y, r: p.r, ch: b.ch, pressed, dim: this.dim(b), main: b.id === "jump", face: b.id === "dye" ? g2.st.color === "r" ? P.shu : "#3a5ae0" : null, seed: hashStr(b.id) });
+        x.globalAlpha = Math.max(A, 0.75 * c.fade);
+        if (b.id === "attack") arc(x, p.x, p.y, p.r + 3 * s, ch.throwK, P.kinpaku, 3 * s);
+        if (b.id === "heal") arc(x, p.x, p.y, p.r + 3 * s, ch.healK, P.gofun, 3 * s);
+        const t0 = c.appearAt.get(b.id);
+        if (t0 !== void 0 && time2 - t0 < 3.6) {
+          const k = time2 - t0;
+          x.globalAlpha = c.fade;
+          if (k < 0.6) {
+            arc(x, p.x, p.y, p.r + 4 * s, k / 0.6, P.shu, 2.5 * s);
+            knot(x, p.x, p.y - p.r - 4 * s, 1.6 * s, P.shu, false);
+          } else {
+            x.globalAlpha = c.fade * (0.5 + 0.5 * Math.sin((k - 0.6) * Math.PI * 2 / 1.2));
+            brushRing(x, p.x, p.y, p.r + 3 * s, 2 * s, 3 * s, 9, P.kinpaku);
+          }
+        }
+      }
+      for (const k of CORNERS) {
+        const p = cornerPos(k, g2);
+        x.globalAlpha = c.held.has(k.id) ? 0.75 * c.fade : Math.max(A, 0.5 * c.fade);
+        drawCorner(x, p.x, p.y, p.r, k.ch, c.held.has(k.id));
+      }
+      x.globalAlpha = c.fade;
+      if (this.nearInteract()) tag(x, "\u2191 \u8ABF\u3079\u308B", h.x, h.y - h.R - 18 * s, 12 * s);
+      if (c.tutorialActive()) {
+        if (!c.tut.walk) tag(x, "\u5DE6\u3067\u6B69\u304F", h.x, h.y - h.R - (this.nearInteract() ? 44 : 18) * s, 12 * s);
+        const pj = btnPos(BTNS[0]), pa = btnPos(BTNS[1]);
+        if (!c.tut.jump) tag(x, "\u8DF3\u3076", pj.x, pj.y - pj.r - 16 * s, 12 * s);
+        if (!c.tut.attack) tag(x, "\u65AC\u308B", pa.x, pa.y - pa.r - 16 * s, 12 * s);
+      }
+      x.globalAlpha = 1;
+    }
+    /** 使えない瞬間は字を薄墨に（押すことはできる） */
+    dim(b) {
+      const g2 = this.g, p = g2.player;
+      if (b.id === "dash") return p.dashCd > 0 || p.dashT > 0;
+      if (b.id === "heal") return g2.st.energy < 30;
+      return false;
+    }
+  };
+
+  // src/mobile/artkit.ts
+  function paperBandSafe(ctx3, x, y, w, h, alpha, seed) {
+    ctx3.save();
+    ctx3.translate(x, y);
+    paperBand(ctx3, w, h, alpha, seed);
+    ctx3.restore();
+  }
+  function kotobaBandSafe(ctx3, x, y, w, h, seed) {
+    ctx3.save();
+    ctx3.translate(x, y);
+    kotobaBand(ctx3, w, h, seed, 0.97);
+    ctx3.restore();
+  }
+
+  // src/mobile/settingsui.ts
+  var QNAME = { hi: "\u9AD8", std: "\u6A19\u6E96", low: "\u4F4E" };
+  var SettingsScreen = class {
+    constructor(g2, input2, c, api) {
+      this.g = g2;
+      this.input = input2;
+      this.c = c;
+      this.api = api;
+      this.sel = 0;
+      this.drag = null;
+      this.flash = null;
+      const save = () => {
+        saveTouchCfg();
+        this.c.dirty = true;
+        sfx("select");
+      };
+      const relayout = () => window.dispatchEvent(new Event("resize"));
+      const step = (arr, v, d) => arr[Math.max(0, Math.min(arr.length - 1, arr.indexOf(v) + d))];
+      this.rows = [
+        { label: "\u30DC\u30BF\u30F3\u306E\u5927\u304D\u3055", value: () => `${Math.round(touchCfg.size * 100)}%`, prev: () => {
+          touchCfg.size = step(SIZES, touchCfg.size, -1);
+          save();
+        }, next: () => {
+          touchCfg.size = step(SIZES, touchCfg.size, 1);
+          save();
+        }, arrows: true },
+        { label: "\u4E0D\u900F\u660E\u5EA6", value: () => `${Math.round(touchCfg.opacity * 100)}%`, prev: () => {
+          touchCfg.opacity = Math.max(0.2, Math.round(touchCfg.opacity * 10 - 1) / 10);
+          save();
+        }, next: () => {
+          touchCfg.opacity = Math.min(0.8, Math.round(touchCfg.opacity * 10 + 1) / 10);
+          save();
+        }, arrows: true },
+        { label: "\u5DE6\u53F3\u53CD\u8EE2\uFF08\u5DE6\u5229\u304D\uFF09", value: () => touchCfg.mirror ? "\u5165" : "\u5207", next: () => {
+          touchCfg.mirror = !touchCfg.mirror;
+          save();
+        }, arrows: false },
+        { label: "\u30B9\u30C6\u30A3\u30C3\u30AF", value: () => touchCfg.stick === "float" ? "\u6D6E\u52D5" : "\u56FA\u5B9A", next: () => {
+          touchCfg.stick = touchCfg.stick === "float" ? "fixed" : "float";
+          save();
+        }, arrows: false },
+        { label: "\u632F\u52D5", value: () => touchCfg.vibrate ? "\u5165" : "\u5207", next: () => {
+          touchCfg.vibrate = !touchCfg.vibrate;
+          save();
+        }, arrows: false },
+        { label: "\u753B\u8CEA", value: () => QNAME[touchCfg.quality], prev: () => {
+          touchCfg.quality = step(QUALITIES, touchCfg.quality, -1);
+          save();
+          relayout();
+        }, next: () => {
+          touchCfg.quality = step(QUALITIES, touchCfg.quality, 1);
+          save();
+          relayout();
+        }, arrows: true },
+        { label: "\u914D\u7F6E\u306E\u7DE8\u96C6", value: () => "\u2192", next: () => {
+          this.api.ui.edit = true;
+          this.c.dirty = true;
+          sfx("select");
+        }, arrows: false },
+        { label: "\u623B\u308B", value: () => "", next: () => this.back(), arrows: false }
+      ];
+    }
+    back() {
+      this.api.ui.settings = false;
+      this.api.ui.edit = false;
+      this.drag = null;
+      this.input.clearAll();
+      sfx("select");
+    }
+    /** 2 列 × 4 行（行の高さ 42 論理px ≒ 58pt 以上） */
+    rowRect(i) {
+      const col2 = i < 4 ? 0 : 1, r = i % 4;
+      return { x: 26 + col2 * 218, y: 54 + r * 42, w: 210, h: 38 };
+    }
+    /** キー操作（中断メニューと同じ文法: ↑↓ 選択、←→ 変更、Z 決定、Esc 戻る） */
+    step() {
+      const inp = this.input, ui2 = this.api.ui;
+      if (ui2.edit) {
+        if (inp.pressed("pause") || inp.pressed("jump")) {
+          ui2.edit = false;
+          this.c.dirty = true;
+          inp.clearAll();
+        }
+        return;
+      }
+      if (inp.pressed("pause")) {
+        this.back();
+        return;
+      }
+      const n = this.rows.length;
+      if (inp.pressed("up")) {
+        this.sel = (this.sel + n - 1) % n;
+        sfx("select");
+      }
+      if (inp.pressed("down")) {
+        this.sel = (this.sel + 1) % n;
+        sfx("select");
+      }
+      const r = this.rows[this.sel];
+      if (inp.pressed("left")) (r.prev ?? r.next)();
+      if (inp.pressed("right")) r.next();
+      if (inp.pressed("jump") || inp.pressed("attack")) {
+        r.next();
+        inp.clearAll();
+      }
+    }
+    // ---------------------------------------------------------------- タッチ
+    down(f) {
+      if (this.api.ui.edit) return this.editDown(f);
+      const [lx, ly] = toLogical(f.x, f.y);
+      for (let i = 0; i < this.rows.length; i++) {
+        const R = this.rowRect(i), r = this.rows[i];
+        if (lx < R.x || lx > R.x + R.w || ly < R.y || ly > R.y + R.h) continue;
+        this.sel = i;
+        if (r.arrows && r.prev && lx < R.x + R.w - 70) {
+          if (lx >= R.x + R.w - 118) r.prev();
+          else r.next();
+        } else r.next();
+        this.c.dirty = true;
+        return true;
+      }
+      return true;
+    }
+    move(f) {
+      if (!this.drag || this.drag.id !== f.id) return;
+      this.drag.x = f.x;
+      this.drag.y = f.y;
+      this.drag.ok = this.valid(this.drag.btn, f.x, f.y);
+      this.c.dirty = true;
+    }
+    up(f, cancel) {
+      const d = this.drag;
+      if (!d || d.id !== f.id && f.id >= 0) return;
+      this.drag = null;
+      if (!cancel && d.ok) {
+        const s = uiScale();
+        const dx = touchCfg.mirror ? (d.x - view.safeL) / s : (view.W - view.safeR - d.x) / s, dy = (view.H - view.safeB - d.y) / s;
+        touchCfg.layout[d.btn] = [Math.round(dx), Math.round(dy)];
+        saveTouchCfg();
+      } else this.flash = { btn: d.btn, t: performance.now() };
+      this.c.dirty = true;
+    }
+    editBar() {
+      const s = uiScale(), y = view.safeT + 30 * s;
+      return { reset: { x: view.W / 2 - 70 * s, y, w: 110 * s, h: 40 * s }, done: { x: view.W / 2 + 70 * s, y, w: 110 * s, h: 40 * s } };
+    }
+    editDown(f) {
+      const b = this.editBar();
+      for (const [k, r] of Object.entries(b)) {
+        if (Math.abs(f.x - r.x) <= r.w / 2 && Math.abs(f.y - r.y) <= r.h / 2) {
+          if (k === "reset") {
+            touchCfg.layout = {};
+            saveTouchCfg();
+            sfx("select");
+          } else {
+            this.api.ui.edit = false;
+            sfx("select");
+          }
+          this.c.dirty = true;
+          return true;
+        }
+      }
+      let best = null, bd = 1e9;
+      for (const bt of BTNS) {
+        const p = btnPos(bt), d = Math.hypot(f.x - p.x, f.y - p.y);
+        if (d <= p.hit && d < bd) {
+          bd = d;
+          best = bt.id;
+        }
+      }
+      if (best) {
+        this.drag = { id: f.id, btn: best, x: f.x, y: f.y, ok: true };
+        this.c.dirty = true;
+      }
+      return true;
+    }
+    /** 置ける位置か: セーフエリア内＋8pt、他のボタンと見た目で 6pt 以上離す、HUD の短冊・色紙形・止・図 に重ねない */
+    valid(id, x, y) {
+      const s = uiScale(), r = BTN_BY_ID[id].r * s;
+      if (x - r < view.safeL + 8 || x + r > view.W - view.safeR - 8 || y - r < view.safeT + 8 || y + r > view.H - view.safeB - 16) return false;
+      for (const b of BTNS) {
+        if (b.id === id) continue;
+        const p = btnPos(b);
+        if (Math.hypot(x - p.x, y - p.y) < r + p.r + 6 * s) return false;
+      }
+      for (const k of CORNERS) {
+        const p = cornerPos(k, this.g);
+        if (Math.hypot(x - p.x, y - p.y) < r + p.r + 6 * s) return false;
+      }
+      const overlap2 = (rx, ry, rw, rh) => {
+        const cx = Math.max(rx, Math.min(x, rx + rw)), cy = Math.max(ry, Math.min(y, ry + rh));
+        return Math.hypot(x - cx, y - cy) < r;
+      };
+      const [hx, hy] = toCss(4, 4);
+      if (overlap2(hx, hy, hudStripW(this.g) * view.css, 32 * view.css)) return false;
+      const [sx, sy] = toCss(VIEW_W - 200, 4);
+      if (overlap2(sx, sy, 196 * view.css, 20 * view.css)) return false;
+      return true;
+    }
+    // ---------------------------------------------------------------- 描画
+    sig() {
+      return `${this.api.ui.edit}|${this.sel}|${this.drag ? `${this.drag.btn},${Math.round(this.drag.x)},${Math.round(this.drag.y)},${this.drag.ok}` : ""}|${this.flash && performance.now() - this.flash.t < 400 ? 1 : 0}|${JSON.stringify(touchCfg)}`;
+    }
+    /** 設定画面（ゲームのキャンバスに論理px で） */
+    draw(ctx3) {
+      const s = scaleOf(ctx3);
+      ctx3.fillStyle = rgba(P.gofun, 0.6);
+      ctx3.fillRect(0, 0, VIEW_W, VIEW_H);
+      put(ctx3, cachedUI("touchCfg", VIEW_W - 24, VIEW_H - 16, s, (x) => paperBand(x, VIEW_W - 24, VIEW_H - 16, 0.97, 313)), 12, 8);
+      textM(ctx3, "\u64CD\u4F5C\u306E\u8A2D\u5B9A", VIEW_W / 2, 34, P.sumi, "center", 14, true);
+      ctx3.strokeStyle = P.kindei;
+      ctx3.lineWidth = 0.8;
+      ctx3.beginPath();
+      ctx3.moveTo(60, 42);
+      ctx3.lineTo(VIEW_W - 60, 42);
+      ctx3.stroke();
+      this.rows.forEach((r, i) => {
+        const R = this.rowRect(i), on = i === this.sel, cy = R.y + R.h / 2 + 4;
+        ctx3.strokeStyle = rgba(P.sumi, on ? 0.7 : 0.25);
+        ctx3.lineWidth = on ? 1 : 0.6;
+        ctx3.strokeRect(R.x + 0.5, R.y + 0.5, R.w - 1, R.h - 1);
+        if (on) knot(ctx3, R.x + 9, cy - 4, 0.9, P.shu, false);
+        textM(ctx3, r.label, R.x + 18, cy, on ? P.sumi : P.usuzumi, "left", 10, on);
+        const vx = R.x + R.w - 44;
+        if (r.arrows) {
+          textM(ctx3, "\u25C0", vx - 40, cy, P.sumi, "center", 10);
+          textM(ctx3, "\u25B6", vx + 34, cy, P.sumi, "center", 10);
+        }
+        textM(ctx3, r.value(), vx, cy, P.sumi, "center", 11, true);
+      });
+      textM(ctx3, "\u6D88\u97F3\u30B9\u30A4\u30C3\u30C1\u304C\u5165\u3063\u3066\u3044\u308B\u3068\u97F3\u304C\u51FA\u307E\u305B\u3093\uFF08iOS\uFF09", VIEW_W / 2, 238, P.usuzumi, "center", 8);
+      textM(ctx3, "Safari \u3068\u30DB\u30FC\u30E0\u753B\u9762\u304B\u3089\u8D77\u52D5\u3057\u305F\u7248\u306E\u8A18\u9332\u306F\u5225\u7269\u3067\u3059\u3002\u30DB\u30FC\u30E0\u753B\u9762\u306B\u8FFD\u52A0\u3057\u3066\u904A\u3076\u3053\u3068\u3092\u52E7\u3081\u307E\u3059", VIEW_W / 2, 251, P.usuzumi, "center", 8);
+    }
+    /** 配置の編集（操作レイヤーに CSS px で） */
+    drawOverlay(x) {
+      if (!this.api.ui.edit) return;
+      const s = uiScale();
+      x.fillStyle = "rgba(30,26,23,0.35)";
+      x.fillRect(0, 0, view.W, view.H);
+      x.setLineDash([6, 6]);
+      x.strokeStyle = rgba(P.gofun, 0.5);
+      x.lineWidth = 1;
+      x.strokeRect(view.safeL + 8, view.safeT + 8, view.W - view.safeL - view.safeR - 16, view.H - view.safeT - view.safeB - 24);
+      x.setLineDash([]);
+      for (const b of BTNS) {
+        let p = btnPos(b);
+        const dragging = this.drag?.btn === b.id;
+        if (dragging) p = { ...p, x: this.drag.x, y: this.drag.y };
+        x.globalAlpha = dragging ? 0.9 : 0.75;
+        drawButton(x, { cx: p.x, cy: p.y, r: p.r, ch: b.ch, pressed: false, dim: false, main: b.id === "jump", dotted: !b.show(this.g), seed: hashStr(b.id) });
+        if (dragging && !this.drag.ok) {
+          x.globalAlpha = 1;
+          x.strokeStyle = P.shu;
+          x.lineWidth = 3;
+          x.beginPath();
+          x.arc(p.x, p.y, p.r + 4, 0, Math.PI * 2);
+          x.stroke();
+        }
+        if (this.flash?.btn === b.id && performance.now() - this.flash.t < 400) {
+          x.globalAlpha = 1;
+          x.strokeStyle = P.shu;
+          x.lineWidth = 2;
+          x.beginPath();
+          x.arc(p.x, p.y, p.r + 4, 0, Math.PI * 2);
+          x.stroke();
+        }
+      }
+      x.globalAlpha = 1;
+      const bar = this.editBar();
+      tag(x, "\u5143\u306B\u623B\u3059", bar.reset.x, bar.reset.y, 15 * s);
+      tag(x, "\u5B8C\u4E86", bar.done.x, bar.done.y, 15 * s);
+      x.font = `${Math.round(11 * s)}px ${MINCHO}`;
+      x.fillStyle = P.gofun;
+      x.textAlign = "center";
+      x.fillText("\u30DC\u30BF\u30F3\u3092\u30C9\u30E9\u30C3\u30B0\u3057\u3066\u52D5\u304B\u3059\uFF08\u70B9\u7DDA\u306F\u672A\u53D6\u5F97\uFF09", view.W / 2, bar.done.y + 34 * s);
+    }
+  };
+
+  // src/mobile/menus.ts
+  var probe3 = null;
+  function textW(s, size) {
+    probe3 ?? (probe3 = document.createElement("canvas").getContext("2d"));
+    probe3.font = fontM(size);
+    return probe3.measureText(s).width;
+  }
+  var Menus = class {
+    constructor(g2, input2, c, api, gate) {
+      this.g = g2;
+      this.input = input2;
+      this.c = c;
+      this.api = api;
+      this.iosHint = false;
+      this.loreAt = 0;
+      /** 押下中の項目（地を鳥の子に反転して見せる。CSS px） */
+      this.pressed = null;
+      /** 「はい」の長押し（0.3 秒で確定） */
+      this.hold = null;
+      /** 最初のタップで行う処理（音・全画面・スリープ防止・永続化） */
+      this.onFirstTap = null;
+      this.gate = gate;
+      this.settings = new SettingsScreen(g2, input2, c, api);
+    }
+    tap(a) {
+      this.input.vPress(a, "menu");
+      this.input.vRelease(a, "menu");
+    }
+    /** 論理 px の矩形の当たり（高さは 44pt 以上、幅は左右 24pt 以上の余白を足す: §7） */
+    hitL(lx, ly, x, yBase, w, size, padYmin = 22) {
+      const cy = yBase - size * 0.35, half = Math.max(padYmin / view.css, size * 0.85);
+      const pad = 24 / view.css;
+      if (lx < x - pad || lx > x + w + pad) return -1;
+      const d = Math.abs(ly - cy);
+      return d <= half ? d : -1;
+    }
+    rectL(x, yBase, w, size) {
+      const [cx, cy] = toCss(x - 4, yBase - size - 3);
+      return { x: cx, y: cy, w: (w + 8) * view.css, h: (size + 8) * view.css };
+    }
+    titleItems() {
+      const o = this.api.titleOptions();
+      return artCfg.enabled ? o.map((s, i) => ({ x: 148, y: 136 + i * 22, w: textW(s, 13), size: 13 })) : o.map((s, i) => ({ x: 206, y: 158 + i * 18, w: textW("\u25B6 " + s, 12), size: 12 }));
+    }
+    confirmItems() {
+      if (artCfg.enabled) return ["\u306F\u3044", "\u3044\u3044\u3048"].map((s, i) => {
+        const w = textW(s, 11), cx = 95 + 105 + (i === 0 ? -38 : 38);
+        return { x: cx - w / 2, y: 153, w, size: 11 };
+      });
+      return [{ x: 196, y: 186, w: 34, size: 11 }, { x: 250, y: 186, w: 44, size: 11 }];
+    }
+    pauseItems() {
+      const o = this.api.pauseOptions(), sp = o.length > 4 ? 15 : 18;
+      return artCfg.enabled ? o.map((s, i) => ({ x: 204, y: 114 + i * sp, w: Math.max(80, textW(s, 11)), size: 11 })) : o.map((s, i) => ({ x: 200, y: 124 + i * sp, w: Math.max(80, textW("\u25B6 " + s, 11)), size: 11 }));
+    }
+    pick(items, lx, ly) {
+      let best = -1, bd = 1e9;
+      items.forEach((it, i) => {
+        const d = this.hitL(lx, ly, it.x, it.y, it.w, it.size, Math.min(22, 0.5 * (items.length > 1 ? Math.abs(items[1].y - items[0].y) : 44) * view.css));
+        if (d >= 0 && d < bd) {
+          bd = d;
+          best = i;
+        }
+      });
+      return best;
+    }
+    /** 渡し機のアイコン（CSS px）。g.warpList() と同じ順 */
+    warpIcons() {
+      const out = [], st = this.g.st, m = mapView;
+      for (const r of ROOM_LIST) for (const e of r.entities) if (e.kind === "warp" && st.warps.has(r.area)) {
+        const [x, y] = toCss(m.ox + r.gx * m.CW + e.x / 30 * m.CW, m.oy + r.gy * m.CH + e.y / 17 * m.CH);
+        out.push({ x, y });
+      }
+      return out;
+    }
+    mapArrows() {
+      const s = uiScale(), r = 28 * s, y = view.H - view.safeB - 16 * s - r;
+      return { l: { x: view.W / 2 - 130 * s, y, r }, r: { x: view.W / 2 + 130 * s, y, r } };
+    }
+    iosHintRect() {
+      const s = uiScale(), w = Math.min(view.W - view.safeL - view.safeR - 32, 460 * s), h = 74 * s;
+      const card = { x: view.W / 2 - w / 2, y: view.H - view.safeB - 24 * s - h, w, h };
+      return { card, close: { x: card.x + card.w - 22 * s, y: card.y + 22 * s, r: 16 * s } };
+    }
+    // ---------------------------------------------------------------- タッチ
+    down(f) {
+      const g2 = this.g, ui2 = this.api.ui;
+      if (this.iosHint) {
+        const h = this.iosHintRect().card;
+        if (f.x >= h.x && f.x <= h.x + h.w && f.y >= h.y && f.y <= h.y + h.h) {
+          this.iosHint = false;
+          return true;
+        }
+      }
+      if (this.gate) return true;
+      if (ui2.edit || ui2.settings) return this.settings.down(f);
+      const [lx, ly] = toLogical(f.x, f.y);
+      if (g2.mode === "title") {
+        if (ui2.confirm) {
+          const it2 = this.confirmItems(), i2 = this.pick(it2, lx, ly);
+          if (i2 === 0) {
+            this.hold = { id: f.id, t0: performance.now() };
+            this.pressed = { id: f.id, r: this.rectL(it2[0].x, it2[0].y, it2[0].w, it2[0].size) };
+          } else if (i2 === 1) {
+            ui2.confirmSel = 1;
+            this.tap("jump");
+            this.pressed = { id: f.id, r: this.rectL(it2[1].x, it2[1].y, it2[1].w, it2[1].size) };
+          }
+          return true;
+        }
+        const it = this.titleItems(), i = this.pick(it, lx, ly);
+        if (i >= 0) {
+          ui2.titleSel = i;
+          this.tap("jump");
+          this.pressed = { id: f.id, r: this.rectL(it[i].x, it[i].y, it[i].w, it[i].size) };
+        }
+        return true;
+      }
+      if (g2.mode === "pause") {
+        const it = this.pauseItems(), i = this.pick(it, lx, ly);
+        if (i >= 0) {
+          ui2.pauseSel = i;
+          this.tap("jump");
+          this.pressed = { id: f.id, r: this.rectL(it[i].x, it[i].y, it[i].w, it[i].size) };
+          return true;
+        }
+        const panel = artCfg.enabled ? { x: 138, y: 58, w: 204, h: 150 } : { x: 150, y: 76, w: 180, h: 140 };
+        if (lx < panel.x || lx > panel.x + panel.w || ly < panel.y || ly > panel.y + panel.h) this.tap("pause");
+        return true;
+      }
+      if (g2.mode === "map") {
+        for (const k of CORNERS) {
+          const p = cornerPos(k, g2);
+          if (Math.hypot(f.x - p.x, f.y - p.y) <= p.hit) {
+            this.tap("map");
+            return true;
+          }
+        }
+        if (!g2.mapWarp) return true;
+        const list = g2.warpList();
+        if (!list.length) return true;
+        const icons = this.warpIcons(), s = uiScale();
+        const sel2 = icons[g2.mapSel % icons.length];
+        if (sel2 && Math.abs(f.x - sel2.x) <= 30 * s && Math.abs(f.y - (sel2.y - 26 * s)) <= 14 * s) {
+          this.tap("jump");
+          return true;
+        }
+        let best = -1, bd = 1e9;
+        icons.forEach((p, i) => {
+          const dx = Math.abs(f.x - p.x), dy = Math.abs(f.y - p.y);
+          if (dx <= 16 * s && dy <= 16 * s && dx + dy < bd) {
+            bd = dx + dy;
+            best = i;
+          }
+        });
+        if (best >= 0) {
+          if (best === g2.mapSel) this.tap("jump");
+          else g2.mapSel = best;
+          this.c.dirty = true;
+          return true;
+        }
+        const a = this.mapArrows();
+        if (Math.hypot(f.x - a.l.x, f.y - a.l.y) <= a.l.r + 6) {
+          this.tap("left");
+          return true;
+        }
+        if (Math.hypot(f.x - a.r.x, f.y - a.r.y) <= a.r.r + 6) {
+          this.tap("right");
+          return true;
+        }
+        return true;
+      }
+      if (g2.mode === "lore") {
+        if (performance.now() - this.loreAt >= 250) this.tap("jump");
+        return true;
+      }
+      if (g2.mode === "ending") {
+        if (g2.endingT > 7) this.tap("jump");
+        return true;
+      }
+      return false;
+    }
+    move(f) {
+      if (this.api.ui.edit || this.api.ui.settings) {
+        this.settings.move(f);
+        return;
+      }
+      if (this.hold && this.hold.id === f.id && this.pressed) {
+        const r = this.pressed.r;
+        if (f.x < r.x - 24 || f.x > r.x + r.w + 24 || f.y < r.y - 24 || f.y > r.y + r.h + 24) {
+          this.hold = null;
+          this.pressed = null;
+        }
+      }
+    }
+    up(f, cancel) {
+      if (this.pressed && (this.pressed.id === f.id || f.id < 0)) this.pressed = null;
+      if (this.hold && (this.hold.id === f.id || f.id < 0)) this.hold = null;
+      if (this.api.ui.edit || this.api.ui.settings) {
+        this.settings.up(f, cancel);
+        return;
+      }
+      if (this.gate && !cancel && f.id >= 0) {
+        this.gate = false;
+        if (this.onFirstTap) this.onFirstTap();
+      }
+    }
+    /** 毎フレーム: 「はい」の長押しの確定 */
+    frame() {
+      const ui2 = this.api.ui;
+      if (this.hold && performance.now() - this.hold.t0 >= 300) {
+        if (this.g.mode === "title" && ui2.confirm) {
+          ui2.confirmSel = 0;
+          this.tap("jump");
+        }
+        this.hold = null;
+        this.pressed = null;
+      }
+      if (this.g.mode !== "title" || !ui2.confirm) {
+        if (this.hold) this.hold = null;
+      }
+    }
+    // ---------------------------------------------------------------- 操作レイヤーへの描き足し
+    overlaySig() {
+      const g2 = this.g, ui2 = this.api.ui;
+      let s = `${this.gate}|${this.iosHint}|${view.portrait ? Math.floor(performance.now() / 50) : 0}|${this.pressed ? JSON.stringify(this.pressed.r) : ""}|${this.hold ? Math.round((performance.now() - this.hold.t0) / 20) : ""}|${g2.mode}`;
+      if (g2.mode === "map") s += `|${g2.mapWarp}|${g2.mapSel}|${g2.warpList().length}|${mapView.ox},${mapView.oy},${mapView.CW}`;
+      if (ui2.edit || ui2.settings) s += "|" + this.settings.sig();
+      return s;
+    }
+    overlayDraw(x) {
+      const g2 = this.g, s = uiScale(), ui2 = this.api.ui;
+      if (ui2.edit || ui2.settings) this.settings.drawOverlay(x);
+      if (this.pressed && !view.portrait) {
+        const r = this.pressed.r;
+        x.fillStyle = rgba(P.torinoko, 0.55);
+        x.fillRect(r.x, r.y, r.w, r.h);
+        x.strokeStyle = P.sumi;
+        x.lineWidth = 1;
+        x.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+        if (this.hold) {
+          const k = Math.min(1, (performance.now() - this.hold.t0) / 300);
+          x.fillStyle = P.shu;
+          x.fillRect(r.x, r.y + r.h - 3, r.w * k, 3);
+        }
+      }
+      if (g2.mode === "map" && !view.portrait && !(ui2.edit || ui2.settings)) {
+        const p = cornerPos(CORNERS[1], g2);
+        x.globalAlpha = 0.9;
+        drawCorner(x, p.x, p.y, p.r, "\xD7", false);
+        x.globalAlpha = 1;
+        if (g2.mapWarp && g2.warpList().length) {
+          const icons = this.warpIcons(), sel2 = icons[g2.mapSel % icons.length];
+          if (sel2) tag(x, "\u6E21\u308B", sel2.x, sel2.y - 26 * s, 13 * s);
+          const a = this.mapArrows();
+          for (const [b, ch] of [[a.l, "\u25C0"], [a.r, "\u25B6"]]) {
+            x.globalAlpha = 0.8;
+            x.beginPath();
+            x.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+            x.fillStyle = P.torinoko;
+            x.fill();
+            x.strokeStyle = P.sumi;
+            x.lineWidth = 2;
+            x.stroke();
+            x.font = `${Math.round(b.r * 0.9)}px ${MINCHO}`;
+            x.textAlign = "center";
+            x.textBaseline = "middle";
+            x.fillStyle = P.sumi;
+            x.fillText(ch, b.x, b.y);
+            x.globalAlpha = 1;
+          }
+        }
+      }
+      if (this.iosHint) {
+        const { card, close } = this.iosHintRect();
+        x.fillStyle = rgba(P.torinoko, 0.96);
+        x.fillRect(card.x, card.y, card.w, card.h);
+        x.strokeStyle = P.sumi;
+        x.lineWidth = 1.5;
+        x.strokeRect(card.x + 0.75, card.y + 0.75, card.w - 1.5, card.h - 1.5);
+        x.fillStyle = P.sumi;
+        x.textAlign = "left";
+        x.textBaseline = "alphabetic";
+        x.font = `${Math.round(14 * s)}px ${MINCHO}`;
+        x.fillText("\u5171\u6709 \u2192 \u30DB\u30FC\u30E0\u753B\u9762\u306B\u8FFD\u52A0 \u3067\u5168\u753B\u9762\u3067\u904A\u3079\u307E\u3059", card.x + 16 * s, card.y + 28 * s);
+        x.font = `${Math.round(10.5 * s)}px ${MINCHO}`;
+        x.fillStyle = P.usuzumi;
+        x.fillText("Safari \u3067\u904A\u3076\u8A18\u9332\u3068\u30DB\u30FC\u30E0\u753B\u9762\u304B\u3089\u8D77\u52D5\u3057\u305F\u7248\u306E\u8A18\u9332\u306F\u5225\u7269\u3067\u3059\u3002", card.x + 16 * s, card.y + 48 * s);
+        x.fillText("Safari \u3067\u306F\u9577\u304F\u958B\u304B\u306A\u3044\u3068\u8A18\u9332\u304C\u6D88\u3048\u308B\u3053\u3068\u304C\u3042\u308A\u307E\u3059 \u2192 \u30DB\u30FC\u30E0\u753B\u9762\u306B\u8FFD\u52A0\u3057\u3066\u904A\u3076\u3053\u3068\u3092\u52E7\u3081\u307E\u3059", card.x + 16 * s, card.y + 64 * s, card.w - 24 * s);
+        x.font = `${Math.round(16 * s)}px ${MINCHO}`;
+        x.textAlign = "center";
+        x.textBaseline = "middle";
+        x.fillStyle = P.sumi;
+        x.fillText("\xD7", close.x, close.y);
+      }
+      if (view.portrait) this.drawPortrait(x);
+    }
+    /** 横にしてください（§1.2）: 墨 α0.85 でゲーム画面を隠し、鳥の子の短冊に墨の明朝、端末が 90° 回る線画 */
+    drawPortrait(x) {
+      const W = view.W, H = view.H;
+      x.fillStyle = "rgba(30,26,23,0.85)";
+      x.fillRect(0, 0, W, H);
+      const cw = Math.min(W - 48, 260), ch = 220, cx = W / 2, cy = H / 2;
+      x.fillStyle = P.torinoko;
+      x.fillRect(cx - cw / 2, cy - ch / 2, cw, ch);
+      x.strokeStyle = P.sumi;
+      x.lineWidth = 1.5;
+      x.strokeRect(cx - cw / 2, cy - ch / 2, cw, ch);
+      x.strokeStyle = P.kindei;
+      x.lineWidth = 2;
+      x.strokeRect(cx - cw / 2 + 6, cy - ch / 2 + 6, cw - 12, ch - 12);
+      const t = performance.now() / 1e3 % 2.4, k = Math.min(1, Math.max(0, (t - 0.6) / 0.8)), e = k * k * (3 - 2 * k);
+      x.save();
+      x.translate(cx, cy - 28);
+      x.rotate(-Math.PI / 2 * e);
+      x.strokeStyle = P.sumi;
+      x.lineWidth = 2.5;
+      x.beginPath();
+      x.roundRect(-22, -38, 44, 76, 7);
+      x.stroke();
+      x.lineWidth = 1.5;
+      x.beginPath();
+      x.moveTo(-8, 31);
+      x.lineTo(8, 31);
+      x.stroke();
+      x.restore();
+      x.strokeStyle = P.shu;
+      x.lineWidth = 1.5;
+      x.beginPath();
+      x.arc(cx, cy - 28, 52, -Math.PI * 0.9, -Math.PI * 0.6);
+      x.stroke();
+      x.font = `22px ${MINCHO}`;
+      x.textAlign = "center";
+      x.textBaseline = "alphabetic";
+      x.fillStyle = P.sumi;
+      x.fillText("\u6A2A\u306B\u3057\u3066\u304F\u3060\u3055\u3044", cx, cy + 70);
+    }
+    // ---------------------------------------------------------------- 画面に触れて開く（ゲームのキャンバスに論理px で描く）
+    drawGate(ctx3, time2) {
+      const tw = 40, th = 168, tx = VIEW_W / 2 - tw / 2, ty = 42;
+      put(ctx3, cachedUI("touchGate", VIEW_W, VIEW_H, scaleOf(ctx3), (x) => {
+        x.fillStyle = "#1a1411";
+        x.fillRect(0, 0, VIEW_W, VIEW_H);
+        paperBandSafe(x, 40, 22, VIEW_W - 80, VIEW_H - 44, 0.95, 71);
+        kotobaBandSafe(x, tx, ty, tw, th, 501);
+        x.strokeStyle = P.sumi;
+        x.lineWidth = 0.8;
+        x.strokeRect(tx + 3.5, ty + 3.5, tw - 7, th - 7);
+        textV(x, "\u7DBB\u3073\u7E54\u308A\u306E\u30C4\u30E0\u30AE", VIEW_W / 2, ty + 14, P.sumi, 17, 1.08, true);
+      }), 0, 0);
+      const a = 0.55 + 0.45 * Math.sin(time2 * 2.4);
+      ctx3.save();
+      ctx3.globalAlpha = a;
+      textM(ctx3, "\u753B\u9762\u306B\u89E6\u308C\u3066\u958B\u304F", VIEW_W / 2, 236, P.sumi, "center", 11);
+      ctx3.restore();
+    }
+  };
+
+  // src/mobile/gamepad.ts
+  var STD = [[0, "jump"], [2, "attack"], [1, "dash"], [3, "hook"], [5, "dye"], [4, "heal"], [8, "map"], [9, "pause"], [12, "up"], [13, "down"], [14, "left"], [15, "right"]];
+  var NONSTD = [[0, "jump"], [2, "attack"], [1, "dash"], [3, "hook"], [12, "up"], [13, "down"], [14, "left"], [15, "right"]];
+  var prev = /* @__PURE__ */ new Map();
+  function pollGamepads(input2) {
+    if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") return;
+    let pads;
+    try {
+      pads = Array.from(navigator.getGamepads());
+    } catch {
+      return;
+    }
+    for (const pad of pads) {
+      if (!pad || !pad.connected) continue;
+      const set = (key, a, on2) => {
+        const tag2 = `pad${pad.index}:${key}`;
+        if ((prev.get(tag2) ?? false) === on2) return;
+        prev.set(tag2, on2);
+        if (on2) {
+          input2.setSource("gamepad");
+          input2.vPress(a, tag2);
+        } else input2.vRelease(a, tag2);
+      };
+      for (const [i, a] of pad.mapping === "standard" ? STD : NONSTD) {
+        const b = pad.buttons[i];
+        if (!b) continue;
+        set(`b${i}`, a, b.pressed || b.value > 0.5);
+      }
+      const ax = pad.axes[0] ?? 0, ay = pad.axes[1] ?? 0, len = Math.hypot(ax, ay);
+      const on = len >= 0.5;
+      set("ax-l", "left", on && ax <= -0.5);
+      set("ax-r", "right", on && ax >= 0.5);
+      set("ax-u", "up", on && ay / len <= -0.8);
+      set("ax-d", "down", on && ay / len >= 0.8);
+    }
+  }
+
+  // src/mobile/pwa.ts
+  var isIOS = typeof navigator !== "undefined" && (/iP(hone|ad|od)/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  function isStandalone() {
+    try {
+      return !!navigator.standalone || matchMedia("(display-mode: fullscreen)").matches || matchMedia("(display-mode: standalone)").matches;
+    } catch {
+      return false;
+    }
+  }
+  function registerSW() {
+    try {
+      if (!("serviceWorker" in navigator)) return;
+      const okProto = location.protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+      if (!okProto || window.top !== window.self) return;
+      fetch("sw.js", { method: "HEAD", cache: "no-store" }).then((r) => {
+        if (r.ok) return navigator.serviceWorker.register("sw.js").then(() => void 0);
+        return void 0;
+      }).catch(() => {
+      });
+    } catch {
+    }
+  }
+  var wake = null;
+  function requestWakeLock() {
+    try {
+      const wl = navigator.wakeLock;
+      if (!wl || document.visibilityState !== "visible") return;
+      if (wake && !wake.released) return;
+      wl.request("screen").then((s) => {
+        wake = s;
+      }).catch(() => {
+      });
+    } catch {
+    }
+  }
+  var persisted = false;
+  function firstTap() {
+    resumeAudio();
+    requestWakeLock();
+    if (!persisted) {
+      persisted = true;
+      try {
+        const st = navigator.storage;
+        if (st && typeof st.persist === "function") st.persist().catch(() => {
+        });
+      } catch {
+      }
+    }
+    if (!isIOS && !isStandalone()) {
+      try {
+        const el = document.documentElement;
+        const p = el.requestFullscreen ? el.requestFullscreen({ navigationUI: "hide" }) : null;
+        if (p && typeof p.then === "function") p.then(() => {
+          try {
+            screen.orientation?.lock?.("landscape")?.catch?.(() => {
+            });
+          } catch {
+          }
+        }).catch(() => {
+        });
+      } catch {
+      }
+    }
+    return { iosHint: isIOS && !isStandalone() };
+  }
+
+  // src/mobile/index.ts
+  var KEYS_HELP_TOUCH = "\u5DE6\u3067\u6B69\u304F\u30FB\u8DF3 \u8DF3\u3076\u30FB\u91DD \u65AC\u308B\u30FB\u2191\u3067\u8ABF\u3079\u308B";
+  function initMobile(g2, input2, canvas2, api) {
+    const controls = new Controls(g2, input2);
+    const overlay = new Overlay(g2, controls);
+    const menus = new Menus(g2, input2, controls, api, touchDevice);
+    if (touchDevice) input2.source = "touch";
+    let pendingPause = false;
+    controls.context = () => {
+      if (view.portrait) return "block";
+      if (menus.gate || menus.iosHint || api.ui.settings || api.ui.edit) return "menu";
+      return g2.mode === "play" || g2.mode === "dying" ? "play" : "menu";
+    };
+    controls.menu = menus;
+    overlay.showControls = () => !view.portrait && !menus.gate && !api.ui.edit && (g2.mode === "play" || g2.mode === "dying");
+    overlay.extras.push({ sig: () => menus.overlaySig(), draw: (x) => menus.overlayDraw(x) });
+    menus.onFirstTap = () => {
+      const r = firstTap();
+      if (r.iosHint && !touchCfg.iosHint) {
+        menus.iosHint = true;
+        touchCfg.iosHint = true;
+        saveTouchCfg();
+      }
+    };
+    input2.onSource = (s) => {
+      g2.tele.emit("inputSource", { source: s });
+      controls.dirty = true;
+      if (s !== "touch") menus.gate = false;
+    };
+    function relayout() {
+      const wasPortrait = view.portrait;
+      layoutCanvas(canvas2);
+      canvas2.style.imageRendering = view.mobile ? "auto" : "";
+      overlay.resize();
+      controls.dirty = true;
+      if (view.portrait && !wasPortrait) autoPause();
+    }
+    window.addEventListener("resize", relayout);
+    window.addEventListener("orientationchange", () => setTimeout(relayout, 50));
+    relayout();
+    function autoPause() {
+      input2.releaseAll();
+      controls.forgetAll();
+      api.resetClock();
+      if (g2.mode === "play") {
+        g2.mode = "pause";
+        api.ui.pauseSel = 0;
+      } else if (g2.mode === "dying") pendingPause = true;
+    }
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") autoPause();
+      else {
+        api.resetClock();
+        requestWakeLock();
+      }
+    });
+    window.addEventListener("pagehide", autoPause);
+    window.addEventListener("blur", () => {
+      if (touchDevice) autoPause();
+      else controls.forgetAll();
+    });
+    const isTouch = (e) => e.pointerType === "touch" || e.pointerType === "pen";
+    window.addEventListener("pointerdown", (e) => {
+      if (!isTouch(e)) return;
+      e.preventDefault();
+      controls.pointerDown(e.pointerId, e.clientX, e.clientY);
+    }, { passive: false });
+    window.addEventListener("pointermove", (e) => {
+      if (!isTouch(e)) return;
+      e.preventDefault();
+      controls.pointerMove(e.pointerId, e.clientX, e.clientY);
+    }, { passive: false });
+    window.addEventListener("pointerup", (e) => {
+      if (!isTouch(e)) return;
+      e.preventDefault();
+      controls.pointerUp(e.pointerId, false);
+      resumeAudio();
+    }, { passive: false });
+    window.addEventListener("pointercancel", (e) => {
+      if (!isTouch(e)) return;
+      controls.forgetAll();
+    });
+    window.addEventListener("touchend", () => resumeAudio(), { passive: true });
+    document.addEventListener("touchmove", (e) => {
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
+    document.addEventListener("gesturestart", (e) => e.preventDefault());
+    window.addEventListener("contextmenu", (e) => {
+      if (touchDevice || controls.shown) e.preventDefault();
+    });
+    registerSW();
+    let prevMode = g2.mode;
+    let lastT = -1;
+    const perfWin = { t0: performance.now(), sum: 0, n: 0 };
+    return {
+      controls,
+      menus,
+      overlay,
+      beforeStep() {
+        pollGamepads(input2);
+      },
+      frame(time2) {
+        const dt = lastT < 0 ? 0 : Math.min(0.25, time2 - lastT);
+        lastT = time2;
+        const now = performance.now();
+        if (g2.mode !== prevMode) {
+          if (g2.mode === "lore") menus.loreAt = now;
+          if (g2.mode === "play" && prevMode !== "dying") controls.suppressUntil = now + 200;
+          if (prevMode === "title") controls.resetKnown();
+          prevMode = g2.mode;
+        }
+        if (pendingPause && g2.mode === "play") {
+          pendingPause = false;
+          g2.mode = "pause";
+          api.ui.pauseSel = 0;
+        }
+        if (g2.mode === "title" || g2.mode === "ending") pendingPause = false;
+        controls.frame(time2, dt);
+        menus.frame();
+        overlay.draw(time2);
+      },
+      /** 描画時間（§8.2 自動の画質下げ: 直近 2 秒の平均が 13ms を超えたら 1 段下げる。上げるのは自動ではしない） */
+      recordRender(ms) {
+        if (!view.mobile || !touchDevice || g2.mode !== "play") {
+          perfWin.t0 = performance.now();
+          perfWin.sum = 0;
+          perfWin.n = 0;
+          return;
+        }
+        perfWin.sum += ms;
+        perfWin.n++;
+        const now = performance.now();
+        if (now - perfWin.t0 >= 2e3) {
+          const avg = perfWin.sum / Math.max(1, perfWin.n);
+          perfWin.t0 = now;
+          perfWin.sum = 0;
+          perfWin.n = 0;
+          const qi = QUALITIES.indexOf(touchCfg.quality);
+          if (avg > 13 && qi < QUALITIES.length - 1) {
+            touchCfg.quality = QUALITIES[qi + 1];
+            saveTouchCfg();
+            relayout();
+            g2.tele.emit("qualityDown", { quality: touchCfg.quality, avgMs: Math.round(avg * 10) / 10 });
+          }
+        }
+      },
+      /** タッチ中か（操作説明の差し替え等） */
+      touchActive() {
+        return input2.source === "touch";
+      },
+      relayout
+    };
+  }
+
   // src/main.ts
   var canvas = document.getElementById("game");
   var ctx2 = canvas.getContext("2d");
-  var scale = 2;
-  function resize() {
-    scale = Math.max(1, Math.min(4, Math.floor(Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H))));
-    canvas.width = VIEW_W * scale;
-    canvas.height = VIEW_H * scale;
-    canvas.style.width = `${VIEW_W * scale}px`;
-    canvas.style.height = `${VIEW_H * scale}px`;
-  }
-  resize();
-  window.addEventListener("resize", resize);
   var input = new Input();
   input.attach(window);
   input.onAny = () => initAudio();
   var g = new Game(input);
-  var titleSel = 0;
-  var confirm = false;
-  var confirmSel = 1;
+  var ui = { titleSel: 0, confirm: false, confirmSel: 1, pauseSel: 0, settings: false, edit: false };
+  var resetClock = false;
   function titleOptions() {
     return hasSave() ? ["\u3064\u3065\u304D\u304B\u3089", "\u306F\u3058\u3081\u304B\u3089"] : ["\u306F\u3058\u3081\u304B\u3089"];
   }
+  var mobile = initMobile(g, input, canvas, { ui, titleOptions, pauseOptions: () => pauseOptions(), resetClock: () => {
+    resetClock = true;
+  } });
   function titleStep() {
-    const opts = titleOptions();
-    if (confirm) {
-      if (input.pressed("left") || input.pressed("right") || input.pressed("up") || input.pressed("down")) {
-        confirmSel ^= 1;
+    let { titleSel, confirm, confirmSel } = ui;
+    titleStepInner();
+    function titleStepInner() {
+      const opts = titleOptions();
+      if (confirm) {
+        if (input.pressed("left") || input.pressed("right") || input.pressed("up") || input.pressed("down")) {
+          confirmSel ^= 1;
+          sfx("select");
+        }
+        if (input.pressed("jump") || input.pressed("attack") || input.pressed("pause")) {
+          if (confirmSel === 0) {
+            clearSave();
+            g.newGame();
+          }
+          confirm = false;
+        }
+        return;
+      }
+      if (input.pressed("up")) {
+        titleSel = (titleSel + opts.length - 1) % opts.length;
         sfx("select");
       }
-      if (input.pressed("jump") || input.pressed("attack") || input.pressed("pause")) {
-        if (confirmSel === 0) {
-          clearSave();
-          g.newGame();
-        }
-        confirm = false;
+      if (input.pressed("down")) {
+        titleSel = (titleSel + 1) % opts.length;
+        sfx("select");
       }
+      titleSel = Math.min(titleSel, opts.length - 1);
+      if (input.pressed("jump") || input.pressed("attack") || input.pressed("pause")) {
+        const o = opts[titleSel];
+        sfx("select");
+        if (o === "\u3064\u3065\u304D\u304B\u3089") {
+          if (!g.continueGame()) g.newGame();
+        } else if (hasSave()) {
+          confirm = true;
+          confirmSel = 1;
+        } else g.newGame();
+      }
+    }
+    Object.assign(ui, { titleSel, confirm, confirmSel });
+  }
+  function pauseOptions() {
+    const o = ["\u518D\u958B", `\u97F3: ${soundOn ? "ON" : "OFF"}`, `\u7D75: ${artCfg.enabled ? "\u7D75\u5DFB" : "\u65E7\u63CF\u753B"}`];
+    if (touchDevice) o.push("\u64CD\u4F5C\u306E\u8A2D\u5B9A");
+    o.push("\u30BF\u30A4\u30C8\u30EB\u3078\u623B\u308B");
+    return o;
+  }
+  function pauseStep() {
+    if (ui.settings || ui.edit) {
+      mobile.menus.settings.step();
       return;
     }
-    if (input.pressed("up")) {
-      titleSel = (titleSel + opts.length - 1) % opts.length;
-      sfx("select");
-    }
-    if (input.pressed("down")) {
-      titleSel = (titleSel + 1) % opts.length;
-      sfx("select");
-    }
-    titleSel = Math.min(titleSel, opts.length - 1);
-    if (input.pressed("jump") || input.pressed("attack") || input.pressed("pause")) {
-      const o = opts[titleSel];
-      sfx("select");
-      if (o === "\u3064\u3065\u304D\u304B\u3089") {
-        if (!g.continueGame()) g.newGame();
-      } else if (hasSave()) {
-        confirm = true;
-        confirmSel = 1;
-      } else g.newGame();
-    }
-  }
-  var pauseSel = 0;
-  function pauseStep() {
-    const n = 4;
+    const opts = pauseOptions(), n = opts.length;
+    ui.pauseSel = Math.min(ui.pauseSel, n - 1);
     if (input.pressed("pause")) {
       g.mode = "play";
       input.clearAll();
       return;
     }
     if (input.pressed("up")) {
-      pauseSel = (pauseSel + n - 1) % n;
+      ui.pauseSel = (ui.pauseSel + n - 1) % n;
       sfx("select");
     }
     if (input.pressed("down")) {
-      pauseSel = (pauseSel + 1) % n;
+      ui.pauseSel = (ui.pauseSel + 1) % n;
       sfx("select");
     }
     if (input.pressed("jump") || input.pressed("attack")) {
-      if (pauseSel === 0) g.mode = "play";
-      else if (pauseSel === 1) setSound(!soundOn);
-      else if (pauseSel === 2) setArt(!artCfg.enabled);
-      else {
+      const o = opts[ui.pauseSel];
+      if (ui.pauseSel === 0) g.mode = "play";
+      else if (ui.pauseSel === 1) setSound(!soundOn);
+      else if (ui.pauseSel === 2) setArt(!artCfg.enabled);
+      else if (o === "\u64CD\u4F5C\u306E\u8A2D\u5B9A") {
+        ui.settings = true;
+        mobile.menus.settings.sel = 0;
+      } else {
         g.mode = "title";
-        titleSel = 0;
+        ui.titleSel = 0;
       }
       input.clearAll();
     }
   }
-  var KEYS_HELP = "\u2190\u2192\u79FB\u52D5 Z\u8DF3 X\u653B\u6483 C\u75BE\u8D70 V\u9264\u7CF8 F\u67D3\u3081\u66FF\u3048 R\u7E2B\u3044\u76F4\u3057 \u2191\u8ABF\u3079\u308B M\u5730\u56F3 Esc\u4E2D\u65AD";
-  var artNote = () => `\u7D75: ${artCfg.enabled ? "\u7D75\u5DFB\uFF08Esc \u4E2D\u65AD\u30E1\u30CB\u30E5\u30FC / URL #classic \u3067\u65E7\u63CF\u753B\uFF09" : "\u65E7\u63CF\u753B\uFF08\u4E2D\u65AD\u30E1\u30CB\u30E5\u30FC\u3067\u7D75\u5DFB\u306B\u623B\u3059\uFF09"}`;
+  var KEYS_HELP_PC = "\u2190\u2192\u79FB\u52D5 Z\u8DF3 X\u653B\u6483 C\u75BE\u8D70 V\u9264\u7CF8 F\u67D3\u3081\u66FF\u3048 R\u7E2B\u3044\u76F4\u3057 \u2191\u8ABF\u3079\u308B M\u5730\u56F3 Esc\u4E2D\u65AD";
+  var keysHelp = () => mobile.touchActive() ? KEYS_HELP_TOUCH : KEYS_HELP_PC;
+  var artNote = () => mobile.touchActive() ? `\u7D75: ${artCfg.enabled ? "\u7D75\u5DFB\uFF08\u6B62 \u2192 \u4E2D\u65AD\u30E1\u30CB\u30E5\u30FC\u3067\u65E7\u63CF\u753B\u306B\u5207\u66FF\uFF09" : "\u65E7\u63CF\u753B\uFF08\u4E2D\u65AD\u30E1\u30CB\u30E5\u30FC\u3067\u7D75\u5DFB\u306B\u623B\u3059\uFF09"}` : `\u7D75: ${artCfg.enabled ? "\u7D75\u5DFB\uFF08Esc \u4E2D\u65AD\u30E1\u30CB\u30E5\u30FC / URL #classic \u3067\u65E7\u63CF\u753B\uFF09" : "\u65E7\u63CF\u753B\uFF08\u4E2D\u65AD\u30E1\u30CB\u30E5\u30FC\u3067\u7D75\u5DFB\u306B\u623B\u3059\uFF09"}`;
+  var endPrompt = () => mobile.touchActive() ? "\u30BF\u30C3\u30D7\u3067\u30BF\u30A4\u30C8\u30EB\u3078\uFF08\u3064\u3065\u304D\u304B\u3089\u306F\u6700\u5F8C\u306E\u7CF8\u8ECA\u304B\u3089\u3001\u6B8B\u308A\u306E\u53CE\u96C6\u3078\uFF09" : "Z \u3067\u30BF\u30A4\u30C8\u30EB\u3078\uFF08\u3064\u3065\u304D\u304B\u3089\u306F\u6700\u5F8C\u306E\u7CF8\u8ECA\u304B\u3089\u3001\u6B8B\u308A\u306E\u53CE\u96C6\u3078\uFF09";
   function drawTitle(time2) {
     if (artCfg.enabled) {
       const ci2 = saveClearInfo();
       drawTitleArt(ctx2, time2, {
         options: titleOptions(),
-        sel: titleSel,
-        confirm,
-        confirmSel,
+        sel: ui.titleSel,
+        confirm: ui.confirm,
+        confirmSel: ui.confirmSel,
         artNote: artNote(),
-        keys: KEYS_HELP,
+        keys: keysHelp(),
         clear: ci2 ? { time: fmtTime(ci2.time), collected: ci2.collected, deaths: ci2.deaths, now: ci2.now, total: ITEMS.length } : null
       });
       return;
@@ -23477,14 +25214,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     const ci = saveClearInfo();
     if (ci) text(ctx2, `\u2726 \u7E2B\u3044\u7559\u3081\u6E08\u307F \u2014 \u521D\u56DE ${fmtTime(ci.time)} / \u53CE\u96C6 ${ci.collected}/${ITEMS.length} / \u6B7B\u4EA1 ${ci.deaths}\uFF08\u3044\u307E ${ci.now}/${ITEMS.length}\uFF09`, VIEW_W / 2, 132, "#ff9ae8", "center", 9);
     const opts = titleOptions();
-    opts.forEach((o, i) => text(ctx2, (i === titleSel ? "\u25B6 " : "\u3000") + o, VIEW_W / 2 - 34, 158 + i * 18, i === titleSel ? "#ffe8a0" : "#c0b090", "left", 12));
-    if (confirm) {
+    opts.forEach((o, i) => text(ctx2, (i === ui.titleSel ? "\u25B6 " : "\u3000") + o, VIEW_W / 2 - 34, 158 + i * 18, i === ui.titleSel ? "#ffe8a0" : "#c0b090", "left", 12));
+    if (ui.confirm) {
       ctx2.fillStyle = "rgba(0,0,0,0.8)";
       ctx2.fillRect(VIEW_W / 2 - 110, 140, 220, 60);
       text(ctx2, "\u30BB\u30FC\u30D6\u3092\u4E0A\u66F8\u304D\u3057\u307E\u3059\u304B\uFF1F", VIEW_W / 2, 162, "#ffe0c0", "center", 11);
-      text(ctx2, (confirmSel === 0 ? "\u25B6\u306F\u3044" : "\u3000\u306F\u3044") + "\u3000\u3000" + (confirmSel === 1 ? "\u25B6\u3044\u3044\u3048" : "\u3000\u3044\u3044\u3048"), VIEW_W / 2, 186, "#ffffff", "center", 11);
+      text(ctx2, (ui.confirmSel === 0 ? "\u25B6\u306F\u3044" : "\u3000\u306F\u3044") + "\u3000\u3000" + (ui.confirmSel === 1 ? "\u25B6\u3044\u3044\u3048" : "\u3000\u3044\u3044\u3048"), VIEW_W / 2, 186, "#ffffff", "center", 11);
     }
-    text(ctx2, KEYS_HELP, VIEW_W / 2, VIEW_H - 14, "#807060", "center", 8);
+    text(ctx2, keysHelp(), VIEW_W / 2, VIEW_H - 14, "#807060", "center", 8);
     text(ctx2, artNote(), VIEW_W / 2, VIEW_H - 28, "#807060", "center", 8);
   }
   function drawEnding() {
@@ -23493,7 +25230,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       const st = g.endingStats;
       drawEndingArt(ctx2, {
         t,
-        prompt: "Z \u3067\u30BF\u30A4\u30C8\u30EB\u3078\uFF08\u3064\u3065\u304D\u304B\u3089\u306F\u6700\u5F8C\u306E\u7CF8\u8ECA\u304B\u3089\u3001\u6B8B\u308A\u306E\u53CE\u96C6\u3078\uFF09",
+        prompt: endPrompt(),
         stats: [`\u30D7\u30EC\u30A4\u6642\u9593	${fmtTime(st.time)}`, `\u53CE\u96C6\u7387	${st.collected} / ${ITEMS.length}\uFF08${Math.round(st.collected / ITEMS.length * 100)}%\uFF09`, `\u6B7B\u4EA1\u56DE\u6570	${st.deaths}`]
       });
       return;
@@ -23557,12 +25294,16 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       text(ctx2, `\u30D7\u30EC\u30A4\u6642\u9593\u3000${fmtTime(st.time)}`, W / 2, 132, "#f0e0c0", "center", 11);
       text(ctx2, `\u53CE\u96C6\u7387\u3000${st.collected} / ${ITEMS.length}\uFF08${Math.round(st.collected / ITEMS.length * 100)}%\uFF09`, W / 2, 152, "#f0e0c0", "center", 11);
       text(ctx2, `\u6B7B\u4EA1\u56DE\u6570\u3000${st.deaths}`, W / 2, 172, "#f0e0c0", "center", 11);
-      if (t > 7) text(ctx2, "Z \u3067\u30BF\u30A4\u30C8\u30EB\u3078\uFF08\u3064\u3065\u304D\u304B\u3089\u306F\u6700\u5F8C\u306E\u7CF8\u8ECA\u304B\u3089\u3001\u6B8B\u308A\u306E\u53CE\u96C6\u3078\uFF09", W / 2, 202, "#b0a080", "center", 8);
+      if (t > 7) text(ctx2, endPrompt(), W / 2, 202, "#b0a080", "center", 8);
       ctx2.globalAlpha = 1;
     }
   }
   function drawPause() {
-    const opts = ["\u518D\u958B", `\u97F3: ${soundOn ? "ON" : "OFF"}`, `\u7D75: ${artCfg.enabled ? "\u7D75\u5DFB" : "\u65E7\u63CF\u753B"}`, "\u30BF\u30A4\u30C8\u30EB\u3078\u623B\u308B"];
+    if (ui.settings) {
+      if (!ui.edit) mobile.menus.settings.draw(ctx2);
+      return;
+    }
+    const opts = pauseOptions(), sp = opts.length > 4 ? 15 : 18, pauseSel = ui.pauseSel;
     if (artCfg.enabled) {
       drawPauseArt(ctx2, { options: opts, sel: pauseSel, stats: `\u53CE\u96C6\u7387 ${g.st.collected}/${ITEMS.length}\u3000\u30D7\u30EC\u30A4\u6642\u9593 ${fmtTime(g.st.playTimeSec)}\u3000\u6B7B\u4EA1 ${g.st.deaths}` });
       return;
@@ -23570,10 +25311,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
     ctx2.fillStyle = "rgba(0,0,0,0.65)";
     ctx2.fillRect(0, 0, VIEW_W, VIEW_H);
     text(ctx2, "\u2015 \u4E2D\u65AD \u2015", VIEW_W / 2, 90, "#f0e0c0", "center", 14);
-    opts.forEach((o, i) => text(ctx2, (i === pauseSel ? "\u25B6 " : "\u3000") + o, VIEW_W / 2 - 40, 124 + i * 18, i === pauseSel ? "#ffe8a0" : "#c0b090", "left", 11));
+    opts.forEach((o, i) => text(ctx2, (i === pauseSel ? "\u25B6 " : "\u3000") + o, VIEW_W / 2 - 40, 124 + i * sp, i === pauseSel ? "#ffe8a0" : "#c0b090", "left", 11));
     text(ctx2, `\u53CE\u96C6\u7387 ${g.st.collected}/${ITEMS.length}   \u30D7\u30EC\u30A4\u6642\u9593 ${fmtTime(g.st.playTimeSec)}   \u6B7B\u4EA1 ${g.st.deaths}`, VIEW_W / 2, 210, "#a09080", "center", 9);
   }
   function stepOnce() {
+    mobile.beforeStep();
     input.beginStep();
     switch (g.mode) {
       case "title":
@@ -23593,8 +25335,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
   var acc = 0;
   var time = 0;
   function frame(now) {
-    const el = Math.min(0.25, (now - last) / 1e3);
+    let el = Math.min(0.25, (now - last) / 1e3);
     last = now;
+    if (resetClock) {
+      resetClock = false;
+      el = 0;
+      acc = 0;
+    }
     acc += el * g.speed;
     time += el;
     let n = 0;
@@ -23604,16 +25351,25 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       n++;
     }
     render();
+    mobile.frame(time);
     requestAnimationFrame(frame);
   }
   function render() {
     const t0 = performance.now();
     renderInner();
-    if (g.mode !== "title") recordFrame(performance.now() - t0);
+    const ms = performance.now() - t0;
+    if (g.mode !== "title") {
+      recordFrame(ms);
+      mobile.recordRender(ms);
+    }
   }
   function renderInner() {
-    ctx2.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx2.setTransform(view.rs, 0, 0, view.rs, 0, 0);
     ctx2.imageSmoothingEnabled = false;
+    if (mobile.menus.gate) {
+      mobile.menus.drawGate(ctx2, time);
+      return;
+    }
     if (g.mode === "title") {
       drawTitle(time);
       return;
@@ -23661,7 +25417,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
         visited: st.visited.size,
         collected: st.collected,
         shortcuts: [...st.shortcuts],
-        boss: g.boss && g.bossActive ? { id: g.boss.bossId, hp: g.boss.hp, phase: g.boss.phase } : null
+        boss: g.boss && g.bossActive ? { id: g.boss.bossId, hp: g.boss.hp, phase: g.boss.phase } : null,
+        // MOBILE §5・§9: 最後に使った入力源と、コヨーテの実効値
+        inputSource: input.source,
+        coyote: coyoteFor(input.source)
       };
     },
     events: g.tele.events,
@@ -23698,7 +25457,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block}
       return r ? { id: r.id, name: r.name, area: r.area, gx: r.gx, gy: r.gy, w: r.w, h: r.h, exits: r.exits, entities: r.entities } : null;
     },
     items: ITEMS.map((i) => ({ id: i.id, name: i.name, kind: i.kind, area: i.area, req: i.req })),
-    game: g
+    game: g,
+    /** MOBILE §9 タッチのテレメトリ（misses / slides / downFlicker / stickDownMs / buttons.*.presses） */
+    touch: mobile.controls.stats,
+    /** スマホ版の画面の状態（テスト用: 倍率・セーフエリア・内部解像度、タッチ時の HUD のずらし量） */
+    view,
+    hud: hudTouch,
+    mapView
   };
   window.__mv = mv;
 })();
