@@ -65,6 +65,17 @@ async function pcMapOverlay(p, label) {
     await p.evaluate(() => { __pad.buttons[2] = { pressed: true, value: 1 }; }); await sleep(100); await p.evaluate(() => { __pad.buttons[2] = { pressed: false, value: 0 }; }); await sleep(100);
     [g1, i1] = judge(await inputTexts(p), 'gamepad'); ok('M1 texts by input source: gamepad', g1, i1);
     await p.evaluate(() => { navigator.getGamepads = () => []; }); await sleep(100);
+    // プレイテスト mobile-1 §2（スマホ版と無関係）: A1_08 のほつれ水の穴（A05 なし）からキーボードの跳＋横で出られる（左右・短押し/長押し）
+    {
+      const res = [];
+      for (const dir of ['ArrowRight', 'ArrowLeft']) for (const hold of [250, 400]) {
+        await p.evaluate(() => { __mv.warp('A1_08', 13, 14); __mv.game.enemies = []; }); await sleep(600);
+        await p.keyboard.down(dir); await p.keyboard.down('z'); await sleep(hold); await p.keyboard.up('z'); await sleep(500); await p.keyboard.up(dir); await sleep(300);
+        const s1 = await p.evaluate(() => __mv.getState());
+        res.push(s1.room === 'A1_08' && s1.onGround && s1.y <= 208 && (s1.x < 192 || s1.x > 256) && s1.hp > 0);
+      }
+      ok('PT A1_08 water pit escapable without A05 (4/4)', res.every(Boolean), JSON.stringify(res));
+    }
     ok('PC (art) no errors', errs.length === 0, errs.join('|'));
     await p.close();
   }
