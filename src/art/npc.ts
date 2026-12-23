@@ -198,14 +198,16 @@ export function drawYori(ctx: CanvasRenderingContext2D, x: number, yFeet: number
 
 // ================================================================ 端切れ衆（§11.2）
 const FOLK_DARK: Record<FolkKind, string> = { hoshite: P.taisha, mihari: P.hiwada, itoguruma: atL(P.ai, 35), monban: P.odo };
-interface FP { lean: number; dy: number; nod: number; shrink: number; armF: number; armB: number; hands: 'down' | 'head' | 'up' | 'wave' }
-function folkPose(act: FolkAct, time: number, seed: number): FP {
+interface FP { lean: number; dy: number; nod: number; shrink: number; armF: number; armB: number; hands: 'down' | 'head' | 'up' | 'wave' | 'clutch' }
+function folkPose(act: FolkAct, time: number, seed: number, hos = false): FP {
   const ph = (seed % 97) / 97 * TAU;
   const p: FP = { lean: 0, dy: Math.sin(time * TAU / 2.2 + ph) * 0.5, nod: 0, shrink: 0, armF: 0.25, armB: -0.2, hands: 'down' };
   switch (act) {
     case 'talk': p.nod = 0.5 * (0.5 + 0.5 * Math.sin(time * TAU * 1.8 + ph)); break;
     case 'huddle': p.lean = 0.17 + Math.sin(time * TAU / 1.8) * 0.05; p.dy = Math.sin(time * TAU / 1.8) * 0.4; p.armF = 0.6; break;
-    case 'cower': p.shrink = 2; p.dy = Math.sin(time * TAU * 10 + ph) * 0.3; p.hands = 'head'; break;
+    // 干し手（名のある住人）のおびえ: 縮まずに立ったまま、布を胸に抱いて身を引く（opening-2: 小さな獣に見えないように。両手を頭へ上げるのは群衆だけ）
+    case 'cower': if (hos) { p.lean = -0.1; p.dy = Math.sin(time * TAU * 10 + ph) * 0.3; p.hands = 'clutch'; break; }
+      p.shrink = 2; p.dy = Math.sin(time * TAU * 10 + ph) * 0.3; p.hands = 'head'; break;
     case 'wave': p.hands = 'wave'; p.armF = -2.2 + Math.sin(time * TAU * 1.5) * 0.35; break;
     case 'flinch': p.shrink = 1.2; p.lean = -0.18; p.hands = 'head'; break;
     case 'hang': p.hands = 'up'; p.armF = -2.6; p.armB = -2.4; break;
@@ -215,12 +217,15 @@ function folkPose(act: FolkAct, time: number, seed: number): FP {
 }
 interface FolkOpt { mark: boolean; fade: number; bodyOnly?: boolean }
 function folkBody(ctx: CanvasRenderingContext2D, kind: FolkKind, act: FolkAct, time: number, seed: number, o: FolkOpt) {
-  const p = folkPose(act, time, seed), R = rng(seed * 7 + 3);
+  // 干し手（名のある住人。群衆＝mark なしは含まない）は人の立ち姿として読ませる（opening-2）:
+  // 姉さん被りの手拭い（頭の包みの結び端＝耳に見える形を出さない）、衿、裾の下の足、胴を 1.1px 長く（高さ 17.5〜18px: §11.2 の 17±1）
+  const hos = kind === 'hoshite' && o.mark;
+  const p = folkPose(act, time, seed, hos), R = rng(seed * 7 + 3);
   const f = (c: string) => (o.fade > 0 ? mix(c, BG, o.fade) : c);
   const dark = f(FOLK_DARK[kind]);
   const ink = o.fade > 0 ? mix(P.sumi, BG, o.fade * 0.6) : P.sumi;
   ctx.save(); ctx.rotate(p.lean);
-  const top = -9.2 + p.shrink, hemY = 0;
+  const top = (hos ? -10.3 : -9.2) + p.shrink, hemY = hos ? -1.6 : 0;
   const bodyPts: V[] = [[-3.2, top], [3.0, top], [4.6, hemY - 0.2], [-5.0, hemY - 0.2]];
   // 後ろの腕
   const arm = (front: boolean, a: number) => {
@@ -234,8 +239,13 @@ function folkBody(ctx: CanvasRenderingContext2D, kind: FolkKind, act: FolkAct, t
     }
     ctx.restore();
   };
-  const handsHead = p.hands === 'head';
-  if (!handsHead) arm(false, p.hands === 'up' ? p.armB : p.armB);
+  const handsHead = p.hands === 'head', clutch = p.hands === 'clutch';
+  if (hos) { // 足（裾の下に墨の脚 2 本と草履）: 立っている人の形
+    ctx.strokeStyle = ink; ctx.lineWidth = 1.1; ctx.lineCap = 'butt';
+    ctx.beginPath(); ctx.moveTo(-1.9, hemY - 0.4); ctx.lineTo(-2.0, -0.5); ctx.moveTo(1.5, hemY - 0.4); ctx.lineTo(1.7, -0.5); ctx.stroke();
+    ctx.lineCap = 'round'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(-3.0, -0.4); ctx.lineTo(-0.9, -0.4); ctx.moveTo(1.0, -0.4); ctx.lineTo(3.1, -0.4); ctx.stroke();
+  }
+  if (!handsHead && !clutch) arm(false, p.hands === 'up' ? p.armB : p.armB);
   // 胴: 継ぎはぎ 3〜4 枚（生成り絹と鳥の子の多角形を交互）＋暗い当て布 1 枚（胴の 20〜30%）
   ctx.save();
   ctx.beginPath(); bodyPts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1] + (i < 2 ? p.dy * 0.5 : 0)) : ctx.moveTo(q[0], q[1] + p.dy * 0.5))); ctx.closePath();
@@ -264,14 +274,32 @@ function folkBody(ctx: CanvasRenderingContext2D, kind: FolkKind, act: FolkAct, t
   ctx.setLineDash([]);
   ctx.restore();
   ctx.strokeStyle = ink; ctx.lineWidth = LW; ctx.stroke(bodyPath);
+  if (hos) { // 衿（着物の重ね: 着物を着た人と読ませる）
+    const ny = top + p.dy * 0.5;
+    ctx.strokeStyle = dark; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(-2.2, ny + 0.5); ctx.lineTo(0.9, ny + 3.6); ctx.moveTo(2.3, ny + 0.5); ctx.lineTo(0.3, ny + 2.6); ctx.stroke();
+  }
   // 頭: 端切れを丸めて結んだ包み（結び目の端が 2 本、耳のように左右へ）
-  const hy = top - 3.6 + p.dy * 0.5 + p.nod;
+  const hy = top - (hos ? 3.3 : 3.6) + p.dy * 0.5 + p.nod;
   ctx.fillStyle = f(P.torinoko); ctx.strokeStyle = ink; ctx.lineWidth = 0.8;
-  for (const sgn of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sgn * 2.6, hy - 2.6); ctx.quadraticCurveTo(sgn * 4.6, hy - 4.8, sgn * 4.4, hy - 3.0); ctx.quadraticCurveTo(sgn * 4.0, hy - 1.8, sgn * 2.8, hy - 1.6); ctx.closePath(); ctx.fill(); ctx.stroke(); }
-  ctx.beginPath(); ctx.ellipse(0.2, hy, 3.6, 3.3, 0, 0, TAU); ctx.fillStyle = f(P.torinoko); ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = LW; ctx.stroke();
-  ctx.strokeStyle = rgba(P.usuzumi, o.fade > 0 ? 0.5 : 0.8); ctx.lineWidth = 0.5;
-  ctx.beginPath(); ctx.moveTo(-1.8, hy - 2.6); ctx.quadraticCurveTo(0.2, hy - 1.6, 2.4, hy - 2.7); ctx.stroke(); // 結び目のしわ
-  if (!handsHead) { // 目: 墨の短い横線 2 つ（略した引目）。鼻・口なし
+  if (!hos) for (const sgn of [-1, 1]) { ctx.beginPath(); ctx.moveTo(sgn * 2.6, hy - 2.6); ctx.quadraticCurveTo(sgn * 4.6, hy - 4.8, sgn * 4.4, hy - 3.0); ctx.quadraticCurveTo(sgn * 4.0, hy - 1.8, sgn * 2.8, hy - 1.6); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  ctx.beginPath(); if (hos) ctx.ellipse(0.4, hy, 3.2, 3.2, 0, 0, TAU); else ctx.ellipse(0.2, hy, 3.6, 3.3, 0, 0, TAU);
+  ctx.fillStyle = f(P.torinoko); ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = LW; ctx.stroke();
+  if (hos) { // 姉さん被りの手拭い（代赭）: 額から頭頂を覆い、端を後ろへ 1 枚垂らす（左右対称の耳にしない）
+    ctx.beginPath(); ctx.moveTo(3.7, hy - 1.4);
+    ctx.quadraticCurveTo(3.2, hy - 4.3, 0.2, hy - 3.9); ctx.quadraticCurveTo(-3.4, hy - 3.6, -3.5, hy - 0.2);
+    ctx.lineTo(-5.4, hy + 3.4); ctx.lineTo(-3.4, hy + 2.8); ctx.lineTo(-2.2, hy + 0.4);
+    ctx.quadraticCurveTo(0.6, hy - 2.6, 3.7, hy - 1.4); ctx.closePath();
+    ctx.fillStyle = dark; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 0.8; ctx.stroke();
+    ctx.strokeStyle = rgba(P.torinoko, 0.7); ctx.lineWidth = 0.5; // 手拭いの縁の線（布と読ませる）
+    ctx.beginPath(); ctx.moveTo(3.1, hy - 1.9); ctx.quadraticCurveTo(0.4, hy - 3.0, -2.0, hy - 0.2); ctx.stroke();
+  } else {
+    ctx.strokeStyle = rgba(P.usuzumi, o.fade > 0 ? 0.5 : 0.8); ctx.lineWidth = 0.5;
+    ctx.beginPath(); ctx.moveTo(-1.8, hy - 2.6); ctx.quadraticCurveTo(0.2, hy - 1.6, 2.4, hy - 2.7); ctx.stroke(); // 結び目のしわ
+  }
+  if (clutch) { // おびえ（干し手）: 目を見開いて東を見る（墨の点 2 つ、少し上へ）
+    ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(1.3, hy + 0.3, 0.55, 0, TAU); ctx.arc(3.0, hy + 0.2, 0.55, 0, TAU); ctx.fill();
+  } else if (!handsHead) { // 目: 墨の短い横線 2 つ（略した引目）。鼻・口なし
     ctx.strokeStyle = ink; ctx.lineWidth = 0.8;
     ctx.beginPath(); ctx.moveTo(0.6, hy + 0.5); ctx.lineTo(1.4, hy + 0.5); ctx.moveTo(2.4, hy + 0.4); ctx.lineTo(3.2, hy + 0.4); ctx.stroke();
   } else { ctx.strokeStyle = ink; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(0.8, hy + 0.8); ctx.lineTo(1.6, hy + 0.6); ctx.moveTo(2.4, hy + 0.6); ctx.lineTo(3.2, hy + 0.8); ctx.stroke(); }
@@ -284,6 +312,16 @@ function folkBody(ctx: CanvasRenderingContext2D, kind: FolkKind, act: FolkAct, t
   // 前の腕
   if (handsHead) { // 両手を頭へ
     for (const sgn of [-1, 1]) { ctx.save(); ctx.translate(sgn * 2.6, top + 1.4); ctx.rotate(sgn * -2.5); ctx.beginPath(); ctx.moveTo(-1.1, -0.4); ctx.lineTo(1.2, -0.4); ctx.lineTo(1.3, 4.6); ctx.lineTo(-0.9, 4.8); ctx.closePath(); ctx.fillStyle = f(P.torinoko); ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 0.8; ctx.stroke(); ctx.restore(); }
+  } else if (clutch) { // 布を胸に抱く: 白緑の布が胸から膝へ垂れ、両手が布の上端をつかむ
+    const cy = top + 2.2 + p.dy * 0.5;
+    ctx.beginPath(); ctx.moveTo(-0.6, cy); ctx.lineTo(4.4, cy - 0.4); ctx.lineTo(5.0, hemY - 2.0); ctx.lineTo(3.2, hemY - 3.0); ctx.lineTo(1.2, hemY - 1.6); ctx.lineTo(-0.2, hemY - 2.6); ctx.closePath();
+    ctx.fillStyle = f(mix(P.byakuroku, BG, 0.25)); ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 0.6; ctx.stroke();
+    ctx.strokeStyle = rgba(P.usuzumi, 0.7); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(1.6, cy + 1.0); ctx.lineTo(2.0, hemY - 2.6); ctx.stroke(); // 布のひだ
+    // 前の袖（肩から胸の手へ折る）
+    ctx.beginPath(); ctx.moveTo(1.4, top + 0.6 + p.dy * 0.5); ctx.lineTo(3.8, top + 1.2 + p.dy * 0.5); ctx.lineTo(4.2, cy + 1.4); ctx.lineTo(2.2, cy + 1.6); ctx.closePath();
+    ctx.fillStyle = f(P.torinoko); ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 0.8; ctx.stroke();
+    ctx.fillStyle = f(P.torinoko); ctx.strokeStyle = ink; ctx.lineWidth = 0.4;
+    for (const hx of [0.4, 3.4]) { ctx.beginPath(); ctx.arc(hx, cy + 0.2, 0.9, 0, TAU); ctx.fill(); ctx.stroke(); }
   } else arm(true, p.armF);
   // 門番: 棒（檜皮 1.2px、身長より 6px 長い縦の棒。先は切りっぱなし）
   if (kind === 'monban' && o.mark) {
