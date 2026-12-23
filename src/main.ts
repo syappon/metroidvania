@@ -9,17 +9,11 @@ import { ITEMS, ITEM_BY_ID } from './items';
 import { ROOM_LIST, ROOMS } from './rooms';
 import { artCfg, setArt, recordFrame } from './art';
 import { drawTitleArt, drawPauseArt, drawEndingArt } from './art/ui';
+import { coyoteFor } from './input';
+import { initMobile, KEYS_HELP_TOUCH, MenuUi, view, touchDevice } from './mobile';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
-let scale = 2;
-function resize() {
-  scale = Math.max(1, Math.min(4, Math.floor(Math.min(window.innerWidth / VIEW_W, window.innerHeight / VIEW_H))));
-  canvas.width = VIEW_W * scale; canvas.height = VIEW_H * scale;
-  canvas.style.width = `${VIEW_W * scale}px`; canvas.style.height = `${VIEW_H * scale}px`;
-}
-resize();
-window.addEventListener('resize', resize);
 
 const input = new Input();
 input.attach(window);
@@ -27,50 +21,74 @@ input.onAny = () => initAudio();
 const g = new Game(input);
 
 // ---------------------------------------------------------------- タイトル / ポーズ
-let titleSel = 0; let confirm = false; let confirmSel = 1;
+// メニューの選択状態（タッチのタップからも同じ値を触る: MOBILE §7）
+const ui: MenuUi = { titleSel: 0, confirm: false, confirmSel: 1, pauseSel: 0, settings: false, edit: false };
+/** 自動ポーズ・非表示からの復帰の直後は、そのフレームの経過を 0 にする（MOBILE §6.4） */
+let resetClock = false;
 function titleOptions() { return hasSave() ? ['つづきから', 'はじめから'] : ['はじめから']; }
+// スマホ版（画面適応・タッチ・PWA）。キャンバスの大きさもここで決める（PC は従来どおりの整数倍）
+const mobile = initMobile(g, input, canvas, { ui, titleOptions, pauseOptions: () => pauseOptions(), resetClock: () => { resetClock = true; } });
 function titleStep() {
-  const opts = titleOptions();
-  if (confirm) {
-    if (input.pressed('left') || input.pressed('right') || input.pressed('up') || input.pressed('down')) { confirmSel ^= 1; sfx('select'); }
-    if (input.pressed('jump') || input.pressed('attack') || input.pressed('pause')) {
-      if (confirmSel === 0) { clearSave(); g.newGame(); }
-      confirm = false;
+  let { titleSel, confirm, confirmSel } = ui;
+  titleStepInner();
+  function titleStepInner() {
+    const opts = titleOptions();
+    if (confirm) {
+      if (input.pressed('left') || input.pressed('right') || input.pressed('up') || input.pressed('down')) { confirmSel ^= 1; sfx('select'); }
+      if (input.pressed('jump') || input.pressed('attack') || input.pressed('pause')) {
+        if (confirmSel === 0) { clearSave(); g.newGame(); }
+        confirm = false;
+      }
+      return;
     }
-    return;
+    if (input.pressed('up')) { titleSel = (titleSel + opts.length - 1) % opts.length; sfx('select'); }
+    if (input.pressed('down')) { titleSel = (titleSel + 1) % opts.length; sfx('select'); }
+    titleSel = Math.min(titleSel, opts.length - 1);
+    if (input.pressed('jump') || input.pressed('attack') || input.pressed('pause')) {
+      const o = opts[titleSel];
+      sfx('select');
+      if (o === 'つづきから') { if (!g.continueGame()) g.newGame(); }
+      else if (hasSave()) { confirm = true; confirmSel = 1; }
+      else g.newGame();
+    }
   }
-  if (input.pressed('up')) { titleSel = (titleSel + opts.length - 1) % opts.length; sfx('select'); }
-  if (input.pressed('down')) { titleSel = (titleSel + 1) % opts.length; sfx('select'); }
-  titleSel = Math.min(titleSel, opts.length - 1);
-  if (input.pressed('jump') || input.pressed('attack') || input.pressed('pause')) {
-    const o = opts[titleSel];
-    sfx('select');
-    if (o === 'つづきから') { if (!g.continueGame()) g.newGame(); }
-    else if (hasSave()) { confirm = true; confirmSel = 1; }
-    else g.newGame();
-  }
+  Object.assign(ui, { titleSel, confirm, confirmSel });
 }
-let pauseSel = 0;
+/** 中断メニューの項目（タッチ端末では「操作の設定」を足す: MOBILE §7） */
+function pauseOptions(): string[] {
+  const o = ['再開', `音: ${soundOn ? 'ON' : 'OFF'}`, `絵: ${artCfg.enabled ? '絵巻' : '旧描画'}`];
+  if (touchDevice) o.push('操作の設定');
+  o.push('タイトルへ戻る');
+  return o;
+}
 function pauseStep() {
-  const n = 4;
+  if (ui.settings || ui.edit) { mobile.menus.settings.step(); return; }
+  const opts = pauseOptions(), n = opts.length;
+  ui.pauseSel = Math.min(ui.pauseSel, n - 1);
   if (input.pressed('pause')) { g.mode = 'play'; input.clearAll(); return; }
-  if (input.pressed('up')) { pauseSel = (pauseSel + n - 1) % n; sfx('select'); }
-  if (input.pressed('down')) { pauseSel = (pauseSel + 1) % n; sfx('select'); }
+  if (input.pressed('up')) { ui.pauseSel = (ui.pauseSel + n - 1) % n; sfx('select'); }
+  if (input.pressed('down')) { ui.pauseSel = (ui.pauseSel + 1) % n; sfx('select'); }
   if (input.pressed('jump') || input.pressed('attack')) {
-    if (pauseSel === 0) g.mode = 'play';
-    else if (pauseSel === 1) setSound(!soundOn);
-    else if (pauseSel === 2) setArt(!artCfg.enabled); // 描画の切替（絵巻 ⇔ 旧描画）。ゲームの状態は変えない
-    else { g.mode = 'title'; titleSel = 0; }
+    const o = opts[ui.pauseSel];
+    if (ui.pauseSel === 0) g.mode = 'play';
+    else if (ui.pauseSel === 1) setSound(!soundOn);
+    else if (ui.pauseSel === 2) setArt(!artCfg.enabled); // 描画の切替（絵巻 ⇔ 旧描画）。ゲームの状態は変えない
+    else if (o === '操作の設定') { ui.settings = true; mobile.menus.settings.sel = 0; }
+    else { g.mode = 'title'; ui.titleSel = 0; }
     input.clearAll();
   }
 }
 
-const KEYS_HELP = '←→移動 Z跳 X攻撃 C疾走 V鉤糸 F染め替え R縫い直し ↑調べる M地図 Esc中断';
-const artNote = () => `絵: ${artCfg.enabled ? '絵巻（Esc 中断メニュー / URL #classic で旧描画）' : '旧描画（中断メニューで絵巻に戻す）'}`;
+const KEYS_HELP_PC = '←→移動 Z跳 X攻撃 C疾走 V鉤糸 F染め替え R縫い直し ↑調べる M地図 Esc中断';
+/** タイトルの操作説明（タッチ中はタッチ用の文: MOBILE §4） */
+const keysHelp = () => mobile.touchActive() ? KEYS_HELP_TOUCH : KEYS_HELP_PC;
+const artNote = () => mobile.touchActive() ? `絵: ${artCfg.enabled ? '絵巻（止 → 中断メニューで旧描画に切替）' : '旧描画（中断メニューで絵巻に戻す）'}`
+  : `絵: ${artCfg.enabled ? '絵巻（Esc 中断メニュー / URL #classic で旧描画）' : '旧描画（中断メニューで絵巻に戻す）'}`;
+const endPrompt = () => mobile.touchActive() ? 'タップでタイトルへ（つづきからは最後の糸車から、残りの収集へ）' : 'Z でタイトルへ（つづきからは最後の糸車から、残りの収集へ）';
 function drawTitle(time: number) {
   if (artCfg.enabled) { // 絵巻のタイトル（§8）。項目・順序・選択は同じ値を渡すだけ
     const ci = saveClearInfo();
-    drawTitleArt(ctx, time, { options: titleOptions(), sel: titleSel, confirm, confirmSel, artNote: artNote(), keys: KEYS_HELP,
+    drawTitleArt(ctx, time, { options: titleOptions(), sel: ui.titleSel, confirm: ui.confirm, confirmSel: ui.confirmSel, artNote: artNote(), keys: keysHelp(),
       clear: ci ? { time: fmtTime(ci.time), collected: ci.collected, deaths: ci.deaths, now: ci.now, total: ITEMS.length } : null });
     return;
   }
@@ -83,13 +101,13 @@ function drawTitle(time: number) {
   const ci = saveClearInfo();
   if (ci) text(ctx, `✦ 縫い留め済み — 初回 ${fmtTime(ci.time)} / 収集 ${ci.collected}/${ITEMS.length} / 死亡 ${ci.deaths}（いま ${ci.now}/${ITEMS.length}）`, VIEW_W / 2, 132, '#ff9ae8', 'center', 9);
   const opts = titleOptions();
-  opts.forEach((o, i) => text(ctx, (i === titleSel ? '▶ ' : '　') + o, VIEW_W / 2 - 34, 158 + i * 18, i === titleSel ? '#ffe8a0' : '#c0b090', 'left', 12));
-  if (confirm) {
+  opts.forEach((o, i) => text(ctx, (i === ui.titleSel ? '▶ ' : '　') + o, VIEW_W / 2 - 34, 158 + i * 18, i === ui.titleSel ? '#ffe8a0' : '#c0b090', 'left', 12));
+  if (ui.confirm) {
     ctx.fillStyle = 'rgba(0,0,0,0.8)'; ctx.fillRect(VIEW_W / 2 - 110, 140, 220, 60);
     text(ctx, 'セーブを上書きしますか？', VIEW_W / 2, 162, '#ffe0c0', 'center', 11);
-    text(ctx, (confirmSel === 0 ? '▶はい' : '　はい') + '　　' + (confirmSel === 1 ? '▶いいえ' : '　いいえ'), VIEW_W / 2, 186, '#ffffff', 'center', 11);
+    text(ctx, (ui.confirmSel === 0 ? '▶はい' : '　はい') + '　　' + (ui.confirmSel === 1 ? '▶いいえ' : '　いいえ'), VIEW_W / 2, 186, '#ffffff', 'center', 11);
   }
-  text(ctx, KEYS_HELP, VIEW_W / 2, VIEW_H - 14, '#807060', 'center', 8);
+  text(ctx, keysHelp(), VIEW_W / 2, VIEW_H - 14, '#807060', 'center', 8);
   text(ctx, artNote(), VIEW_W / 2, VIEW_H - 28, '#807060', 'center', 8);
 }
 /** エンディング: 白い閃光 → 左右から布が閉じ、縫い目に結び目 8 つが灯る → 記録（プレイ時間・収集率・死亡回数） */
@@ -97,7 +115,7 @@ function drawEnding() {
   const t = g.endingT, W = VIEW_W, H = VIEW_H;
   if (artCfg.enabled) { // 絵巻のエンディング（§8）: 布が閉じ、絵巻が巻き取られ、奥書と朱の方印
     const st = g.endingStats;
-    drawEndingArt(ctx, { t, prompt: 'Z でタイトルへ（つづきからは最後の糸車から、残りの収集へ）',
+    drawEndingArt(ctx, { t, prompt: endPrompt(),
       stats: [`プレイ時間\t${fmtTime(st.time)}`, `収集率\t${st.collected} / ${ITEMS.length}（${Math.round(st.collected / ITEMS.length * 100)}%）`, `死亡回数\t${st.deaths}`] });
     return;
   }
@@ -134,21 +152,23 @@ function drawEnding() {
     text(ctx, `プレイ時間　${fmtTime(st.time)}`, W / 2, 132, '#f0e0c0', 'center', 11);
     text(ctx, `収集率　${st.collected} / ${ITEMS.length}（${Math.round(st.collected / ITEMS.length * 100)}%）`, W / 2, 152, '#f0e0c0', 'center', 11);
     text(ctx, `死亡回数　${st.deaths}`, W / 2, 172, '#f0e0c0', 'center', 11);
-    if (t > 7) text(ctx, 'Z でタイトルへ（つづきからは最後の糸車から、残りの収集へ）', W / 2, 202, '#b0a080', 'center', 8);
+    if (t > 7) text(ctx, endPrompt(), W / 2, 202, '#b0a080', 'center', 8);
     ctx.globalAlpha = 1;
   }
 }
 function drawPause() {
-  const opts = ['再開', `音: ${soundOn ? 'ON' : 'OFF'}`, `絵: ${artCfg.enabled ? '絵巻' : '旧描画'}`, 'タイトルへ戻る'];
+  if (ui.settings) { if (!ui.edit) mobile.menus.settings.draw(ctx); return; }
+  const opts = pauseOptions(), sp = opts.length > 4 ? 15 : 18, pauseSel = ui.pauseSel;
   if (artCfg.enabled) { drawPauseArt(ctx, { options: opts, sel: pauseSel, stats: `収集率 ${g.st.collected}/${ITEMS.length}　プレイ時間 ${fmtTime(g.st.playTimeSec)}　死亡 ${g.st.deaths}` }); return; }
   ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   text(ctx, '― 中断 ―', VIEW_W / 2, 90, '#f0e0c0', 'center', 14);
-  opts.forEach((o, i) => text(ctx, (i === pauseSel ? '▶ ' : '　') + o, VIEW_W / 2 - 40, 124 + i * 18, i === pauseSel ? '#ffe8a0' : '#c0b090', 'left', 11));
+  opts.forEach((o, i) => text(ctx, (i === pauseSel ? '▶ ' : '　') + o, VIEW_W / 2 - 40, 124 + i * sp, i === pauseSel ? '#ffe8a0' : '#c0b090', 'left', 11));
   text(ctx, `収集率 ${g.st.collected}/${ITEMS.length}   プレイ時間 ${fmtTime(g.st.playTimeSec)}   死亡 ${g.st.deaths}`, VIEW_W / 2, 210, '#a09080', 'center', 9);
 }
 
 // ---------------------------------------------------------------- ループ
 function stepOnce() {
+  mobile.beforeStep(); // ゲームパッド（MOBILE §4）
   input.beginStep();
   switch (g.mode) {
     case 'title': titleStep(); break;
@@ -159,21 +179,25 @@ function stepOnce() {
 }
 let last = performance.now(); let acc = 0; let time = 0;
 function frame(now: number) {
-  const el = Math.min(0.25, (now - last) / 1000); last = now;
+  let el = Math.min(0.25, (now - last) / 1000); last = now;
+  if (resetClock) { resetClock = false; el = 0; acc = 0; }
   acc += el * g.speed; time += el;
   let n = 0;
   while (acc >= DT && n < 2000) { stepOnce(); acc -= DT; n++; }
   render();
+  mobile.frame(time);
   requestAnimationFrame(frame);
 }
 function render() {
   const t0 = performance.now();
   renderInner();
-  if (g.mode !== 'title') recordFrame(performance.now() - t0);
+  const ms = performance.now() - t0;
+  if (g.mode !== 'title') { recordFrame(ms); mobile.recordRender(ms); }
 }
 function renderInner() {
-  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.setTransform(view.rs, 0, 0, view.rs, 0, 0);
   ctx.imageSmoothingEnabled = false;
+  if (mobile.menus.gate) { mobile.menus.drawGate(ctx, time); return; } // 画面に触れて開く（MOBILE §6.3）
   if (g.mode === 'title') { drawTitle(time); return; }
   drawWorld(ctx, g, time);
   if (g.mode === 'ending') { drawEnding(); return; }
@@ -198,6 +222,8 @@ const mv = {
       tx: Math.floor(p.cx / 16), ty: Math.floor((p.feet - 1) / 16), vx: p.b.vx, vy: p.b.vy, onGround: p.b.onGround,
       area: g.room ? g.room.def.area : null, saveRoom: st.saveRoom, checkRoom: st.checkRoom, visited: st.visited.size, collected: st.collected,
       shortcuts: [...st.shortcuts], boss: g.boss && g.bossActive ? { id: g.boss.bossId, hp: g.boss.hp, phase: g.boss.phase } : null,
+      // MOBILE §5・§9: 最後に使った入力源と、コヨーテの実効値
+      inputSource: input.source, coyote: coyoteFor(input.source),
     };
   },
   events: g.tele.events,
@@ -219,5 +245,9 @@ const mv = {
   room(id?: string) { const r = ROOMS[id ?? (g.room ? g.room.def.id : '')]; return r ? { id: r.id, name: r.name, area: r.area, gx: r.gx, gy: r.gy, w: r.w, h: r.h, exits: r.exits, entities: r.entities } : null; },
   items: ITEMS.map((i) => ({ id: i.id, name: i.name, kind: i.kind, area: i.area, req: i.req })),
   game: g,
+  /** MOBILE §9 タッチのテレメトリ（misses / slides / downFlicker / stickDownMs / buttons.*.presses） */
+  touch: mobile.controls.stats,
+  /** スマホ版の画面の状態（テスト用: 倍率・セーフエリア・内部解像度） */
+  view,
 };
 (window as any).__mv = mv;

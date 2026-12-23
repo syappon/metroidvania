@@ -6,6 +6,7 @@ import type { Game } from '../game';
 import { artCfg, Baked, P, bake, fontM, hashStr, put, rgba, rng, scaleOf, styleOf, sunago, textM, wrapM } from './core';
 import { kotobaBand, kotobaToast, paperBand } from './ui';
 import { drawItemArt, knot } from './props';
+import { hudTouch, bossBarTouch } from '../mobile/layout';
 
 const cache = new Map<string, Baked>();
 function cached(key: string, w: number, h: number, s: number, draw: (x: CanvasRenderingContext2D) => void): Baked {
@@ -56,7 +57,7 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
   const area = AREAS[g.room.def.area];
   const label = `${area.name}　${g.room.def.name ?? ''}`;
   ctx.font = fontM(10);
-  const lw = Math.ceil(ctx.measureText(label).width) + 16, lh = 17, lx = VIEW_W - lw - 5, ly = 5;
+  const lw = Math.ceil(ctx.measureText(label).width) + 16, lh = 17, lx = VIEW_W - lw - 5 - hudTouch.roomShift, ly = 5; // タッチ時は 止・図 を避けて左へ（MOBILE §2.3）
   const darkA = styleOf(g.room.def.area).dark;
   put(ctx, cached('shikishi:' + (darkA ? 'kon:' : '') + label, lw, lh, s, (x) => {
     if (darkA) { // 暗いエリアは紺紙に金泥の字（§8）
@@ -90,15 +91,18 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
   // ---- ボス HP: 画面下の巻物の帯（両端に軸、朱の中身が左から減る）。名札は帯の左に同じ高さで並べ、床と予兆（床の上 ~32px）に掛けない
   //      帯は画面の最下段（論理 y 259〜269）に置き、全体を α0.88 で（床の土坡が透けて、床の上の予兆の線とは離れる）
   if (g.boss && g.bossActive && !g.boss.dead) {
-    const b = g.boss, bw = 176, by = VIEW_H - 11;
+    const b = g.boss;
     ctx.font = fontM(9); const nw = Math.ceil(ctx.measureText(b.name).width + 14);
-    const total = nw + 4 + bw + 16, bx = Math.round(VIEW_W / 2 - total / 2 + nw + 4 + 8);
+    // タッチ時は画面上端中央へ（下中央は左右の操作部にかかる: MOBILE §3.2）。名札は帯の下に
+    const T = hudTouch.on ? bossBarTouch(4 + pw, lx - (g.canDye() || g.windFieldActive() ? 19 : 0), nw) : null;
+    const bw = T ? T.bw : 176, by = T ? T.by : VIEW_H - 11;
+    const total = nw + 4 + bw + 16, bx = T ? T.bx : Math.round(VIEW_W / 2 - total / 2 + nw + 4 + 8);
     // ツムギかボスの足元が帯の高さまで下りたら（B8 の下段の穴など）帯を薄くして、足元と予兆を隠さない。床（論理 y≈240）に立つ時は濃いまま
     const x0 = bx - 12 - nw - 10, x1 = bx + bw + 18;
     const under = (bx0: number, by1: number, bw0: number) => by1 - g.cam.y > by - 8 && bx0 + bw0 - g.cam.x > x0 && bx0 - g.cam.x < x1;
-    const near = under(g.player.b.x, g.player.b.y + g.player.b.h, g.player.b.w) || under(b.b.x, b.b.y + b.b.h, b.b.w);
+    const near = !T && (under(g.player.b.x, g.player.b.y + g.player.b.h, g.player.b.w) || under(b.b.x, b.b.y + b.b.h, b.b.w));
     ctx.save(); ctx.globalAlpha = near ? 0.4 : 0.88;
-    put(ctx, cached('bname2:' + b.name, nw, 12, s, (x) => { kotobaBand(x, nw, 12, 41, 0.95, false); textM(x, b.name, nw / 2, 9, P.sumi, 'center', 9); }), bx - 8 - 4 - nw, by - 3);
+    put(ctx, cached('bname2:' + b.name, nw, 12, s, (x) => { kotobaBand(x, nw, 12, 41, 0.95, false); textM(x, b.name, nw / 2, 9, P.sumi, 'center', 9); }), T ? T.nx : bx - 8 - 4 - nw, T ? T.ny : by - 3);
     put(ctx, cached('scroll2', bw + 16, 12, s, (x) => {
       paperBand(x, bw + 16, 12, 0.95, 31, false);
       x.fillStyle = P.sumi; x.fillRect(8, 2.5, bw, 7);

@@ -9,6 +9,8 @@ import { drawMapArt } from './art/ui';
 
 // 1画面あたりのセル寸法（px）は表示する部屋の範囲から決める（30:17 の比を保つ。全体が収まるまで縮める: PT R3 バグ4）
 let CW = 12, CH = 7;
+/** 直近に描いた地図の配置（タッチで渡し機のアイコンを直接選ぶため: MOBILE §7） */
+export const mapView = { ox: 0, oy: 0, CW: 12, CH: 7 };
 
 export function mapStep(g: Game) {
   const inp = g.input;
@@ -45,6 +47,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   const fits = (gx1 - gx0) * CW <= availW && (gy1 - gy0) * CH <= availH;
   const ccx = fits ? (gx0 + gx1) / 2 : cur.gx + cur.w / 2, ccy = fits ? (gy0 + gy1) / 2 : cur.gy + cur.h / 2;
   const ox = Math.round(VIEW_W / 2 - ccx * CW), oy = Math.round(top + availH / 2 - ccy * CH);
+  mapView.ox = ox; mapView.oy = oy; mapView.CW = CW; mapView.CH = CH;
   // 絵巻の地図（§8 絵図）。配置の計算は上と同じ値を渡すだけ
   if (artCfg.enabled) { drawMapArt(ctx, g, time, { ox, oy, CW, CH, top, availH }, TOTAL_ITEMS, fmtTime(st.playTimeSec)); return; }
   const warpSel = g.mapWarp ? g.warpList()[g.mapSel] : undefined;
