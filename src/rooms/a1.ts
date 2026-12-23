@@ -179,7 +179,8 @@ export const ROOMS_A1: RoomDef[] = [
       // 導入（OPENING S4・S11）: 群衆は大鼠を追う間だけ。渡し機の前の住人。B1 の後はヨリが移ってくる
       {kind: "npc", x: 9, y: 14, props: {id: "crowd", who: "crowd", n: 5, act: "huddle", cond: {flags: ["op.tear"], notBosses: ["B1"]}}},
       {kind: "npc", x: 28, y: 14, props: {id: "hoshite", who: "hoshite", lines: ["s4"], auto: "s4", act: {chase: "talk", after: "wave"}, cond: {flags: ["op.tear"]}}},
-      {kind: "npc", x: 20, y: 14, props: {id: "yori", who: "yori", lines: ["s11a", "s11b"], once: "op.yori.talked", cond: {bosses: ["B1"]}}},
+      // ヨリは E1（x50 から巡回、実測 x10.1〜59.9）から 4 タイル以上離す: 穴（x6〜9）の左の x2（OPENING §14-4）
+      {kind: "npc", x: 2, y: 14, props: {id: "yori", who: "yori", lines: ["s11a", "s11b"], once: "op.yori.talked", cond: {bosses: ["B1"]}}},
     ],
     deco: [
       {k: "tree", x: 8, y: 14, h: 8},

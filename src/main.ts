@@ -15,6 +15,8 @@ import { drawTitleArt, drawPauseArt, drawEndingArt, drawEndingVillage } from './
 import { coyoteFor } from './input';
 import { initMobile, KEYS_HELP_TOUCH, MenuUi, view, touchDevice } from './mobile';
 import { hudTouch } from './mobile/layout';
+import { stickHome } from './mobile/controls';
+import { toLogical } from './mobile/screen';
 import { initMouse } from './mouse';
 import { hintText, KEY_TABLE, KEY_TABLE_HEAD, NOTATION_COL, PAD_LAYOUT } from './hints';
 
@@ -29,6 +31,8 @@ const g = new Game(input);
 const mouse = initMouse(input, canvas, () => g.mode === 'play');
 // 導入演出の開始時に、その場面の裂け目・帯を焼いておく（ART_BIBLE §11.13 性能。絵巻のときだけ）
 g.story.prewarm = (v, stages) => { if (artCfg.enabled) opPrewarm(v, stages); };
+// S2 のヨリの止まる位置（OPENING §14-5）: タッチの左スティックの輪（既定の位置・半径）を論理 px で渡す
+g.story.stickRing = () => { const h = stickHome(), [x, y] = toLogical(h.x, h.y); return { x, y, R: h.R / view.css }; };
 
 // ---------------------------------------------------------------- タイトル / ポーズ
 // メニューの選択状態（タッチのタップからも同じ値を触る: MOBILE §7）

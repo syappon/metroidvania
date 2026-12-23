@@ -19,7 +19,7 @@ export const LINES: Record<string, string[]> = {
   s0: ['大織布の端、端切れの里。', '糸巻き人形ツムギは、ここで紡がれた。'],
   s1: ['外の風が妙じゃ。見ておいで'],
   s2a: ['芯にて、ほどく者 糸を引く。'],
-  s2b: ['要の結び目を、大鼠が！'],
+  s2b: ['要の結び目を、大鼠が！', '盗まれると、里がほどける'],
   s2c: ['おまえの糸も、あれから紡いだ。', '取り返しておいで'],
   s2d: ['東じゃ。林の先の巣へ'],
   s3a: ['櫓の上から、芯が見える'],
@@ -27,7 +27,7 @@ export const LINES: Record<string, string[]> = {
   s4: ['渡し機は無事だ。糸で結んでおけ'],
   s6: ['巣は林の先。ここで巻き直していけ'],
   s8: ['巣はこの先。結び目の匂いがする'],
-  s10: ['要の結び目、縫い留む。', 'されど大織布の結び目、なお七つ。'],
+  s10: ['要の結び目、縫い留む。', 'されど結び目は、あと六つ。'],
   s11a: ['よう戻した。', 'じゃが、空はまだ裂けとる'],
   s11b: ['西の水路か、東の崖か。', '結び目は七つじゃ'],
 };
@@ -36,6 +36,13 @@ export const VOICE: Record<string, string> = {
   B1: '……ひとつ、締まったか', B2: '水の結び目まで、縫うか', B3: '針の子よ。なぜ縫う', B4: '繭はほどけて、糸に還るもの',
   B5: '朱も藍も、もとは一本の糸', B6: '風は、止められぬ', B7: '来るがいい。芯ですべてを糸に還す',
 };
+/** ロック中の台詞の表示時間（OPENING §4.1）: T = max(1.5, 字数÷8) 秒、0.1 秒単位で切り上げ。字数は改行・空白を除く全字 */
+export function sayDur(lines: string[]): number {
+  const n = lines.join('').replace(/\s/g, '').length;
+  return Math.max(1.5, Math.ceil((n * 10) / 8 - 1e-9) / 10);
+}
+/** 送り ②（次の台詞へ）を受け付けるまでの時間（1 字目から） */
+export const SAY_MIN = 0.6;
 const SPEAKER: Record<string, string> = { yori: 'ヨリ', hoshite: '干し手', mihari: '見張り', itoguruma: '糸車番', monban: '門番' };
 /** 足元から頭頂までの高さ（art/npc の headTop と同じ値。art を読み込まないよう写す） */
 const headTop = (who: string) => (who === 'yori' ? 31 : 17);
@@ -58,11 +65,11 @@ export type Step =
   | { t: 'cam'; x: number; y: number; s: number }          // 画面の中心（ワールド px）へ ease-in-out。部屋の範囲にクランプ
   | { t: 'camBack'; s: number }                             // 追従の位置へ戻して追従に返す
   | { t: 'shake'; s: number }
-  | { t: 'say'; who: string; id: string; s: number }        // 話者（NPC id）の頭上の短冊。ロック中は送りを待つ（s 秒で自動）
+  | { t: 'say'; who: string; id: string; s: number; lead?: number } // 話者（NPC id）の頭上の短冊。ロック中は §4.1 の T で自動（s は使わない）。lead: 消える何秒前に次のステップへ進むか（短冊は残す）
   | { t: 'caption'; kind: 'narr' | 'voice'; id: string; lines?: string[]; s: number } // 上端の帯（止めない）
   | { t: 'actor'; id: string; who: 'hami' | 'knot'; pose?: HamiPose; x?: number; y?: number; toX?: number; toY?: number; arc?: number; s?: number; u?: Num2; facing?: 1 | -1; knot?: boolean; layer?: 'fg' | 'bg'; size?: 18 | 24; state?: 'whole' | 'gnawed' | 'unravel'; to?: { x: number; y: number } }
   | { t: 'actorOff'; id: string }
-  | { t: 'npc'; id: string; x?: number; toX?: number; s?: number; pose?: string; facing?: 1 | -1 }
+  | { t: 'npc'; id: string; x?: number; toX?: number; s?: number; pose?: string; facing?: 1 | -1; stay?: boolean } // stay: 演出の後もその位置に立つ（飛ばしても同じ）
   | { t: 'tween'; key: string; from?: number; to: number; s: number }
   | { t: 'set'; key: string; v: unknown }
   | { t: 'spawn' } | { t: 'flag'; name: string } | { t: 'objective' } | { t: 'sfx'; name: Sfx }
@@ -80,22 +87,22 @@ interface SV {
 interface Tween { set: (v: number) => void; from: number; to: number; t: number; dur: number; ease?: boolean }
 interface ActorRT { id: string; who: 'hami' | 'knot'; pose: HamiPose; x: number; y: number; facing: 1 | -1; knot?: boolean; layer: 'fg' | 'bg'; u: number; size: 18 | 24; state: 'whole' | 'gnawed' | 'unravel'; to?: { x: number; y: number };
   mv?: { x0: number; y0: number; x1: number; y1: number; arc: number; t: number; dur: number }; uw?: { a: number; b: number; t: number; dur: number } }
-interface Cap { id: string; scene?: string; kind: 'narr' | 'say' | 'voice'; lines: string[]; who?: string; t: number; dur: number; full: boolean; locked: boolean; done: boolean }
+interface Cap { id: string; scene?: string; kind: 'narr' | 'say' | 'voice'; lines: string[]; who?: string; t: number; dur: number; full: boolean; locked: boolean; done: boolean; lead?: number }
 
 class Runner {
   pc = 0; left = 0; cap: Cap | null = null; kids: Runner[] | null = null;
   constructor(readonly steps: Step[], readonly sc: Scene) {}
   /** 進める。終わったら true。instant は「最後まで一気に」（待たない・帯を出さない・補間は終わりの値） */
-  update(dt: number, instant: boolean): boolean {
+  update(dt: number, instant: boolean, leave = false): boolean {
     const S = this.sc.story;
     for (;;) {
-      if (this.kids) { const all = this.kids.map((k) => k.update(dt, instant)).every(Boolean); if (!all) return false; this.kids = null; }
-      if (this.cap) { if (!instant && !this.cap.done) return false; if (instant) S.dropCap(this.cap); this.cap = null; }
+      if (this.kids) { const all = this.kids.map((k) => k.update(dt, instant, leave)).every(Boolean); if (!all) return false; this.kids = null; }
+      if (this.cap) { if (!instant && !this.cap.done && this.cap.t < this.cap.dur - (this.cap.lead ?? 0)) return false; if (instant) S.dropCap(this.cap); this.cap = null; }
       if (this.left > 0 && !instant) { this.left -= dt; if (this.left > 0) return false; dt = -this.left; this.left = 0; }
       this.left = 0;
       if (this.pc >= this.steps.length) return true;
       const st = this.steps[this.pc++];
-      const r = S.exec(st, this.sc, instant);
+      const r = S.exec(st, this.sc, instant, leave);
       if (st.t === 'wait') this.left = st.s;
       else if (r === 'say') this.cap = S.lastCap;
       else if (st.t === 'parallel') this.kids = st.steps.map((x) => new Runner([x], this.sc));
@@ -151,6 +158,8 @@ export class Story {
   readonly nullInput = new Input();
   /** 演出の開始時に絵を焼いておく口（main が art の opPrewarm をつなぐ） */
   prewarm: ((v: OpView, stages: RiftStage[]) => void) | null = null;
+  /** タッチの左スティックの輪（既定の位置・半径。論理 px の画面座標）。main が mobile の stickHome をつなぐ（OPENING §14-5） */
+  stickRing: (() => { x: number; y: number; R: number } | null) | null = null;
 
   constructor(readonly g: Game) {}
 
@@ -272,37 +281,47 @@ export class Story {
   private s0(): Step[] {
     return [{ t: 'caption', kind: 'narr', id: 's0', s: 4 }, { t: 'wait', s: 2.5 }, { t: 'sfx', name: 'rumble' }, { t: 'tween', key: 'omen', from: 0, to: 1, s: 1.5 }, { t: 'wait', s: 1.5 }, { t: 'set', key: 'omen', v: 0 }];
   }
-  /** S2 空、裂ける（初回 7.0 秒） */
+  /** S2 空、裂ける（初回 9.4 秒。OPENING §4 S2 の OP-2 の時刻表）: 絵の部分 3.6 秒 → ヨリの s2b・s2c（各 §4.1 の T）→ うなずき 0.4 秒 */
   private s2(): Step[] {
     const kx = KANAME_X, fl = FLOOR_02;
     return [
       { t: 'lock' }, { t: 'shake', s: 0.4 }, { t: 'sfx', name: 'rumble' }, { t: 'set', key: 'folkPull', v: 'pulled' }, { t: 'set', key: 'crowd', v: 'cower' },
       { t: 'set', key: 'rift.open', v: 0 }, { t: 'set', key: 'rift.shadow', v: 0 }, { t: 'set', key: 'rift.pull', v: 0 }, { t: 'set', key: 'guide.on', v: 0 },
-      { t: 'wait', s: 0.6 },
-      { t: 'cam', x: 720, y: 136, s: 0.8 }, { t: 'sfx', name: 'rip' }, { t: 'tween', key: 'rift.open', from: 0, to: 1, s: 0.8 },
-      { t: 'wait', s: 0.8 }, // 1.4
-      { t: 'caption', kind: 'narr', id: 's2a', s: 2.6 }, { t: 'sfx', name: 'string' },
+      { t: 'wait', s: 0.5 },
+      { t: 'cam', x: 720, y: 136, s: 0.7 }, { t: 'sfx', name: 'rip' }, { t: 'tween', key: 'rift.open', from: 0, to: 1, s: 0.7 },
+      { t: 'wait', s: 0.7 }, // 1.2
+      { t: 'caption', kind: 'narr', id: 's2a', s: 2.4 }, { t: 'sfx', name: 'string' },
       { t: 'tween', key: 'rift.shadow', from: 0, to: 1, s: 0.2 }, { t: 'tween', key: 'rift.pull', from: 0, to: 1, s: 1.6 }, { t: 'tween', key: 'rift.village', from: 0, to: 1, s: 0.4 },
-      { t: 'wait', s: 1.2 }, // 2.6
+      { t: 'wait', s: 1.1 }, // 2.3
       { t: 'tween', key: 'rift.shadow', from: 1, to: 0, s: 0.2 },
       { t: 'actor', id: 'hami', who: 'hami', pose: 'run', x: kx + 110, y: fl, toX: kx + 14, s: 0.4, facing: -1, layer: 'fg' },
-      { t: 'wait', s: 0.4 }, // 3.0
-      { t: 'actor', id: 'hami', who: 'hami', pose: 'bite', u: [0, 1], s: 0.4 }, { t: 'sfx', name: 'hit' },
-      { t: 'wait', s: 0.25 }, { t: 'set', key: 'kaname', v: 'cut' }, { t: 'tween', key: 'rift.village', from: 1, to: 0, s: 0.4 },
-      { t: 'wait', s: 0.15 }, // 3.4
+      { t: 'wait', s: 0.4 }, // 2.7
+      { t: 'actor', id: 'hami', who: 'hami', pose: 'bite', u: [0, 1], s: 0.3 }, { t: 'sfx', name: 'hit' },
+      { t: 'wait', s: 0.15 }, { t: 'set', key: 'kaname', v: 'cut' }, { t: 'tween', key: 'rift.village', from: 1, to: 0, s: 0.4 },
+      { t: 'wait', s: 0.15 }, // 3.0
       { t: 'actor', id: 'hami', who: 'hami', pose: 'run', knot: true, facing: 1, toX: 1010, s: 0.6 }, { t: 'spawn' },
-      { t: 'wait', s: 0.4 }, // 3.8
+      { t: 'wait', s: 0.3 }, // 3.3
       { t: 'set', key: 'guide.on', v: 1 }, { t: 'set', key: 'guide.tension', v: 1 }, { t: 'tween', key: 'tsumugi.tug', from: 0, to: 1, s: 0.3 }, { t: 'sfx', name: 'string' },
-      { t: 'wait', s: 0.2 }, { t: 'tween', key: 'guide.tension', from: 1, to: 0, s: 0.2 }, { t: 'actorOff', id: 'hami' },
-      { t: 'wait', s: 0.2 }, // 4.2
-      { t: 'set', key: 'tsumugi.tug', v: 0 }, { t: 'camBack', s: 0.6 },
-      { t: 'npc', id: 'yori', x: -12, toX: 13 * TILE + 8, s: 1.2, facing: 1 },
-      { t: 'say', who: 'yori', id: 's2b', s: 1.4 }, // → 5.6
-      { t: 'say', who: 'yori', id: 's2c', s: 1.0 }, // → 6.6
+      { t: 'wait', s: 0.2 }, { t: 'tween', key: 'guide.tension', from: 1, to: 0, s: 0.2 },
+      { t: 'wait', s: 0.1 }, // 3.6
+      { t: 'actorOff', id: 'hami' }, { t: 'set', key: 'tsumugi.tug', v: 0 }, { t: 'camBack', s: 0.6 },
+      { t: 'npc', id: 'yori', x: -12, toX: this.yoriStopS2(), s: 1.2, facing: 1, stay: true },
+      { t: 'say', who: 'yori', id: 's2b', s: 0 },           // 23 字 → 2.9 秒（→ 6.5）
+      { t: 'say', who: 'yori', id: 's2c', s: 0, lead: 0.4 }, // 23 字 → 2.9 秒（→ 9.4）。消える 0.4 秒前（9.0）にうなずきへ
       { t: 'set', key: 'tsumugi.raise', v: 1 }, { t: 'tween', key: 'tsumugi.nod', from: 0, to: 1, s: 0.4 }, { t: 'sfx', name: 'knot' },
-      { t: 'wait', s: 0.4 }, // 7.0
+      { t: 'wait', s: 0.4 }, // 9.4
       { t: 'flag', name: 'op.tear' }, { t: 'objective' }, { t: 'unlock' },
     ];
+  }
+  /** S2 でヨリが止まる位置（ワールド px。OPENING §14-5）: 既定は 13.5 タイル。タッチでは、カメラが戻った後の画面で
+   *  ヨリの体と頭上の短冊（幅 200 まで、ヨリの中心に揃う）が左スティックの輪（既定の位置・半径）にかからない所まで右へ。
+   *  ツムギとは 22px 空ける。演出の始めに 1 度だけ決め、見ても飛ばしても終わりの位置は同じ（stay） */
+  private yoriStopS2(): number {
+    const base = 13 * TILE + 8, g = this.g;
+    if (g.input.source !== 'touch' || !this.stickRing) return base;
+    const ring = this.stickRing(); if (!ring || ring.x > VIEW_W / 2) return base; // 左右反転の配置ではスティックは右
+    const camX = this.followCam().x, minScreen = ring.x + ring.R + 4 + 100;
+    return Math.max(base, Math.min(g.player.cx - 22, Math.ceil(camX + minScreen)));
   }
   /** S2 の 2 回目以降（2.5 秒）: カメラを動かさず、裂け目 → 大鼠が走り抜ける → 目的。台詞なし */
   private s2short(): Step[] {
@@ -457,15 +476,17 @@ export class Story {
   /** 演出を終える。instant なら残りのステップを待たずに実行（フラグ・敵・目的は最後まで見た場合と同じになる） */
   finish(instant: boolean, why: 'skip' | 'leave' = 'skip') {
     const sc = this.scene; if (!sc) return;
+    const leave = instant && why === 'leave' && !sc.auto;
     if (instant) {
       sc.skipped = why === 'skip' && !sc.auto && sc.runner.pc < sc.runner.steps.length;
-      sc.runner.update(0, true);
+      sc.runner.update(0, true, leave); // 部屋を出た: 語り・声（W4 の a・c）はキューに積んで次の部屋で出す（§14-1）
       for (const tw of sc.tweens) tw.set(tw.to);
     }
     this.scene = null;
-    // 飛ばしたらその場面の帯も消す。部屋を出て終えた・最後まで見たときは、出ている語り・声の帯は自分の時間で消える
+    // 飛ばしたらその場面の帯も消す。部屋を出て終えた・最後まで見たときは、出ている語り・声の帯は自分の時間で消える。
+    // 部屋を出たときは、まだ出ていない語り・声もキューに残して次の部屋で続ける（OPENING §14-1）
     this.caps = this.caps.filter((c) => c.scene !== sc.id || ((!instant || why === 'leave') && c.kind !== 'say'));
-    this.qTop = this.qTop.filter((c) => c.scene !== sc.id); this.qSay = this.qSay.filter((c) => c.scene !== sc.id);
+    this.qTop = this.qTop.filter((c) => c.scene !== sc.id || (why === 'leave' && instant)); this.qSay = this.qSay.filter((c) => c.scene !== sc.id);
     const wasLocked = sc.locked;
     sc.locked = false;
     this.hideBoss(false);
@@ -478,7 +499,7 @@ export class Story {
     this.syncObjective();
   }
   /** ステップ 1 つを実行。'say' を返したら送り待ち */
-  exec(st: Step, sc: Scene, instant: boolean): 'say' | void {
+  exec(st: Step, sc: Scene, instant: boolean, leave = false): 'say' | void {
     const g = this.g;
     switch (st.t) {
       case 'lock': if (!instant) sc.locked = true; break;
@@ -488,8 +509,8 @@ export class Story {
       case 'camBack': if (!instant && this.camOv) this.camTw = { x0: this.camOv.x, y0: this.camOv.y, x1: 0, y1: 0, t: 0, dur: st.s, back: true }; break;
       case 'shake': if (!instant) g.shake(st.s); break;
       case 'sfx': if (!instant) sfx(st.name); break;
-      case 'say': if (instant) break; this.say(st.who, st.id, st.s, sc.locked, sc.id); return 'say';
-      case 'caption': if (instant) break; this.caption(st.kind, st.id, st.lines ?? LINES[st.id] ?? [], st.s, sc.id); break;
+      case 'say': if (instant) break; this.say(st.who, st.id, sc.locked ? sayDur(LINES[st.id] ?? []) : st.s, sc.locked, sc.id, st.lead); return 'say';
+      case 'caption': if (instant && !leave) break; this.caption(st.kind, st.id, st.lines ?? LINES[st.id] ?? [], st.s, sc.id); break;
       case 'actor': {
         let a = this.actors.get(st.id);
         if (!a) { a = { id: st.id, who: st.who, pose: st.pose ?? 'run', x: st.x ?? 0, y: st.y ?? 0, facing: st.facing ?? 1, layer: st.layer ?? 'fg', u: 0, size: st.size ?? 18, state: st.state ?? 'whole' }; this.actors.set(st.id, a); }
@@ -504,7 +525,9 @@ export class Story {
       }
       case 'actorOff': this.actors.delete(st.id); break;
       case 'npc': {
-        const n = this.npcs.find((q) => q.id === st.id); if (!n || instant) break;
+        const n = this.npcs.find((q) => q.id === st.id); if (!n) break;
+        if (st.stay && st.toX !== undefined) n.x = st.toX; // 演出の後に立つ位置（見ても飛ばしても同じ）
+        if (instant) break;
         n.ov = { ...(n.ov ?? {}), pose: st.pose ?? n.ov?.pose, facing: st.facing ?? n.ov?.facing };
         const x0 = st.x ?? n.ov.x ?? n.x;
         n.ov.x = x0;
@@ -545,8 +568,8 @@ export class Story {
   private clampCam(x: number, y: number) { const r = this.g.room; return { x: Math.max(0, Math.min(r.pw - VIEW_W, x)), y: Math.max(0, Math.min(r.ph - VIEW_H, y)) }; }
 
   // ---------------------------------------------------------------- 詞書（W4）
-  say(who: string, id: string, dur: number, locked: boolean, scene?: string) {
-    const c: Cap = { id, scene, kind: 'say', lines: LINES[id] ?? [], who, t: 0, dur, full: false, locked, done: false };
+  say(who: string, id: string, dur: number, locked: boolean, scene?: string, lead?: number) {
+    const c: Cap = { id, scene, kind: 'say', lines: LINES[id] ?? [], who, t: 0, dur, full: false, locked, done: false, lead };
     this.lastCap = c;
     if (locked) { this.caps = this.caps.filter((x) => x.kind !== 'say'); this.caps.push(c); this.g.tele.emit('captionShown', { id }); }
     else this.qSay.push(c);
@@ -570,12 +593,13 @@ export class Story {
     if (this.qTop.length && !this.caps.some((c) => c.kind !== 'say')) { const c = this.qTop.shift()!; this.caps.push(c); this.g.tele.emit('captionShown', { id: c.id }); }
     if (this.qSay.length && !this.caps.some((c) => c.kind === 'say')) { const c = this.qSay.shift()!; this.caps.push(c); this.g.tele.emit('captionShown', { id: c.id }); }
   }
-  /** ロック中の送り（新しく押した入力だけ）: 字が出きっていなければ全部出す、出きっていて最低 0.4 秒たっていれば次へ */
+  /** ロック中の送り（新しく押した入力だけ。OPENING §4.1）: ① 字が出きっていなければ全部出す。② 出きっていて 1 字目から 0.6 秒たっていれば次へ
+   *  （最後の台詞は lead の分だけ短冊を残し、その間にうなずき → 解除） */
   private doAdvance() {
     const c = this.scene?.runner.cap ?? null;
     if (!c) return;
     if (!c.full) { c.full = true; return; }
-    if (c.t >= 0.4) c.done = true;
+    if (c.t >= SAY_MIN) c.dur = Math.min(c.dur, c.t + (c.lead ?? 0));
   }
 
   // ---------------------------------------------------------------- 毎ステップ（Game.step から）
@@ -713,6 +737,8 @@ export class Story {
     if (caps.length) v.captions = caps;
     if (this.locked && g.input.source === 'touch') v.skipTag = true;
     if (this.skipArm > 0 && this.locked) { v.skipHint = 1 - this.skipArm / 2; v.skipText = hintText('skipAgain', g.input); }
+    // キーボード・パッドの飛ばし方の札（§14-3）: ロックの間ずっと右下に α0.6（「もう一度で飛ばす」と同じ位置・描き方。skipHint 0.4 = α0.6）
+    else if (this.locked && g.input.source !== 'touch') { v.skipHint = 0.4; v.skipText = hintText('skipCard', g.input); }
     return Object.keys(v).length ? v : null;
   }
   private actOf(n: NpcRT, ph: Phase): string { return typeof n.act === 'string' ? n.act : n.act[ph] ?? n.act.chase ?? 'idle'; }
