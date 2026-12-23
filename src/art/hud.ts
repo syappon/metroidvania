@@ -7,6 +7,8 @@ import { artCfg, Baked, P, bake, fontM, hashStr, put, rgba, rng, scaleOf, styleO
 import { kotobaBand, kotobaToast, paperBand } from './ui';
 import { drawItemArt, knot } from './props';
 import { hudTouch, bossBarTouch } from '../mobile/layout';
+import { BTNS, CORNERS, btnPos, cornerPos, stickHome } from '../mobile/controls';
+import { toLogical, view } from '../mobile/screen';
 import { getOpView } from './opening';
 import { captionRect, drawCaption, drawSkipHint, drawSkipTag, skipTagRect } from './caption';
 
@@ -215,15 +217,34 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
   }
   // ---- 導入演出（§11.7）: 詞書の帯・飛ばすの札・案内は HUD の後（演出が無ければ何も描かない）
   if (op && (op.captions?.length || op.skipTag || op.skipHint)) {
-    const avoid = hudAvoid(pw, ph, lx, lw, lh, ly, op.objective?.text);
+    const avoid = [...hudAvoid(pw, ph, lx, lw, lh, ly, op.objective?.text), ...touchRects(g)];
     if (op.skipTag) { const r = skipTagRect(0, 0); const sx = VIEW_W - r.w - 6 - hudTouch.roomShift, sy = ly + lh + 4; drawSkipTag(ctx, sx, sy); avoid.push({ x: sx, y: sy, w: r.w, h: r.h }); }
-    for (const c of op.captions ?? []) { // 2 本目以降の帯は前の帯の下へ（語り＋声が同時に出るとき）
-      const r = captionRect(c, avoid); drawCaption(ctx, c, time, avoid);
-      if (c.kind !== 'say') avoid.push({ x: 0, y: r.y, w: VIEW_W, h: r.h });
-    }
+    for (const c of op.captions ?? []) { drawCaption(ctx, c, time, avoid); stackCaption(c, avoid); }
     if (op.skipHint && op.skipHint > 0) drawSkipHint(ctx, op.skipHint);
   }
   ctx.restore();
+}
+/** 2 本目以降の帯は前の帯の下へ（語り＋声が同時に出るとき）: 語り・声の帯の段を全幅で避ける */
+function stackCaption(c: { kind: string; lines: string[] }, avoid: { x: number; y: number; w: number; h: number }[]) {
+  if (c.kind === 'say' || !c.lines.length) return;
+  const r = captionRect(c as Parameters<typeof captionRect>[0], avoid); avoid.push({ x: 0, y: r.y, w: VIEW_W, h: r.h });
+}
+/** 実際に描く帯の矩形（実装者・AD のテスト用。drawHudArt と同じ順に避ける） */
+export function captionRects(g: Game): { kind: string; x: number; y: number; w: number; h: number }[] {
+  const op = getOpView(); if (!op?.captions?.length) return [];
+  const avoid: { x: number; y: number; w: number; h: number; btn?: true }[] = [...hudRects(g), ...touchRects(g)];
+  if (op.skipTag) { const r = skipTagRect(0, 0), lh = 17, ly = 5; avoid.push({ x: VIEW_W - r.w - 6 - hudTouch.roomShift, y: ly + lh + 4, w: r.w, h: r.h }); }
+  return op.captions.map((c) => { const r = { kind: c.kind, ...captionRect(c, avoid) }; stackCaption(c, avoid); return r; });
+}
+/** タッチの操作部（見えているボタン・止・図・スティックの定位置）の論理 px の矩形。帯はこれを避ける（btn: 台詞の帯は横へ逃げる） */
+export function touchRects(g: Game): { x: number; y: number; w: number; h: number; btn: true }[] {
+  if (!hudTouch.on) return [];
+  const o: { x: number; y: number; w: number; h: number; btn: true }[] = [];
+  const add = (cx: number, cy: number, r: number) => { const [x, y] = toLogical(cx, cy), rr = r / view.css; o.push({ x: x - rr, y: y - rr, w: rr * 2, h: rr * 2, btn: true }); };
+  for (const b of BTNS) if (b.show(g)) { const p = btnPos(b); add(p.x, p.y, p.hit); }
+  for (const c of CORNERS) { const p = cornerPos(c, g); add(p.x, p.y, p.hit); }
+  const st = stickHome(); add(st.x, st.y, st.R);
+  return o;
 }
 /** 詞書が避ける HUD の矩形（左上の短冊・目的の短冊・右上の色紙形） */
 function hudAvoid(pw: number, ph: number, lx: number, lw: number, lh: number, ly: number, obj?: string) {

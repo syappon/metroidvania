@@ -11,7 +11,7 @@ import { BgArt, bakeBg, drawBgLayers, drawFrontKasumi, hasSky, isInterior, kasum
 import { drawFigure, drawGuideThread, drawSlash, poseFromPlayer, basePose, Pose } from './tsumugi';
 import { HAMI_POSES, drawFoe, drawHamiActor, setHamiKnot, withRim } from './foes';
 import { drawCrusherArt, drawDecoArt, drawDoorArt, drawFenceCell, drawGrainArt, drawItemArt, drawLoreArt, drawProjArt, drawWarpArt, drawWheelArt, setDecoArea } from './props';
-import { drawHudArt, drawObjectiveArt, hudRects, objectiveRect } from './hud';
+import { captionRects, drawHudArt, drawObjectiveArt, hudRects, objectiveRect } from './hud';
 import { ActorView, NpcView, OP_DEMO, OpView, RiftStage, bakeNear, bakeRift, drawKaname, drawKanameKnot, drawOmenThreads, drawRift, drawUnmaker, getOpView, omenLanternAngle, omenWindowAlpha, opDev, riftGeom, setOpView } from './opening';
 import { FOLK_ACTS, FOLK_KINDS, YORI_POSES, drawCrowd, drawFolk, drawYori, headTop, type FolkAct, type FolkKind, type YoriPose } from './npc';
 import { captionRect, drawCaption, drawSkipHint, drawSkipTag, drawTalkMark, prebakeCaption, type CaptionView } from './caption';
@@ -531,6 +531,6 @@ function demo(name: string, p: { t?: number } = {}): OpView | null {
   setOpView(v); return v;
 }
 (window as any).__mvArt = { perf, poseSheet, setArt, cfg: artCfg, bakeParts, bench, veilStats, benchVeil,
-  op: { set: setOpView, get: getOpView, prewarm: opPrewarm, sheet: opSheet, ending: endingShot, demo, dev: opDev, captionRect, objectiveRect, hudRects: () => hudRects((window as any).__mv.game), riftGeom,
+  op: { set: setOpView, get: getOpView, prewarm: opPrewarm, sheet: opSheet, ending: endingShot, demo, dev: opDev, captionRect, objectiveRect, hudRects: () => hudRects((window as any).__mv.game), captionRects: () => captionRects((window as any).__mv.game), riftGeom,
     // AD の計測用（§11.13）: 描画関数をそのまま呼べるように（状態は書かない）
     fn: { drawYori, drawFolk, drawCrowd, drawHamiActor, drawKaname, drawKanameKnot, drawGuideThread, drawFigure, basePose, drawCaption, drawObjectiveArt, drawRift, bakeRift, omenWindowAlpha, omenLanternAngle, P } } };

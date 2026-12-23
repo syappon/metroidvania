@@ -13,7 +13,7 @@ export interface CaptionView {
   anchor?: { x: number; y: number };         // say: 話者の頭頂の画面座標（画面外でもそのまま渡す。描画側で端に寄せる）
   wait?: boolean;                            // 送り待ちの印を出す（ロック中）
 }
-type Rect = { x: number; y: number; w: number; h: number };
+type Rect = { x: number; y: number; w: number; h: number; btn?: boolean };
 const KURO = '#0c070c';
 const SIZE: Record<CaptionKind, number> = { narr: 11, say: 10.5, voice: 11 };
 
@@ -42,18 +42,23 @@ export function captionRect(v: CaptionView, avoid: Rect[]): Rect {
     let x = Math.round(ax - w / 2), y = Math.round(ay - 6 - h);
     x = Math.max(8, Math.min(VIEW_W - 8 - w, x)); y = Math.max(8 + 7, Math.min(VIEW_H - 8 - h, y)); // 画面外の話者は画面端 8px に寄せる（小札の 7px を含めて）
     let r = { x, y, w, h };
-    for (let i = 0; i < 4; i++) { const o = avoid.find((a) => hit({ x: r.x, y: r.y - 7, w: r.w, h: r.h + 7 }, a)); if (!o) break; r = { ...r, y: o.y + o.h + 3 + 7 }; }
+    for (let i = 0; i < 6; i++) { // HUD の矩形は下へ、タッチのボタンは横（画面の中央の側）へ逃げる
+      const o = avoid.find((a) => hit({ x: r.x, y: r.y - 7, w: r.w, h: r.h + 7 }, a)); if (!o) break;
+      r = o.btn ? { ...r, x: Math.max(8, o.x + o.w / 2 > VIEW_W / 2 ? Math.floor(o.x - 4 - r.w) : Math.ceil(o.x + o.w + 4)) } : { ...r, y: o.y + o.h + 3 + 7 };
+    }
     return r;
   }
   const w = Math.min(230, Math.ceil(tw + 26)), h = n === 2 ? 34 : 22;
   // 上端 y=6、左右の空きの中央。重なるなら色紙形の下 y=30 へ（左の短冊も避ける）
-  for (const y of [6, 30]) {
+  //（それでも重なるなら、画面の上半分にある矩形の下端の段を順に試す。タッチのボタンの段より下へは行かない）
+  const ys = [6, 30, ...avoid.filter((a) => a.y + a.h < VIEW_H / 2).map((a) => Math.ceil(a.y + a.h + 3))].filter((y, i, A) => A.indexOf(y) === i && (i < 2 || y > 30)).sort((p, q) => p - q);
+  for (const y of ys) {
     const row = avoid.filter((a) => a.y < y + h && y < a.y + a.h);
     let L = 4, Rr = VIEW_W - 4;
     for (const a of row) { if (a.x + a.w / 2 < VIEW_W / 2) L = Math.max(L, a.x + a.w + 4); else Rr = Math.min(Rr, a.x - 4); }
     if (Rr - L >= w) return { x: Math.round(L + (Rr - L - w) / 2), y, w, h };
   }
-  const y = Math.max(...avoid.map((a) => a.y + a.h), 30) + 3;
+  const y = Math.max(30, ...avoid.filter((a) => a.y + a.h < VIEW_H / 2).map((a) => a.y + a.h)) + 3;
   return { x: Math.round(VIEW_W / 2 - w / 2), y, w, h };
 }
 
