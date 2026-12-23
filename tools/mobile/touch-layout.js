@@ -32,11 +32,11 @@ const CONFIGS = [
     v = await page.evaluate(() => ({ ...__mv.view }));
     // 幾何の検査（T1）: 操作部品がセーフエリア内＋8pt、下端から 16pt 以上。HUD と重ならない
     const s = Math.max(0.9, Math.min(1.25, v.H / 375));
-    const btn = [[64, 60, 38], [150, 44, 32], [84, 140, 30], [166, 120, 28], [236, 40, 24], [60, 214, 24]].map(([dx, dy, r]) => ({ x: v.W - v.safeR - dx * s, y: v.H - v.safeB - dy * s, r: r * s }));
+    const btn = [[64, 60, 38], [150, 48, 32], [84, 140, 30], [166, 120, 28], [236, 40, 24], [60, 214, 24]].map(([dx, dy, r]) => ({ x: v.W - v.safeR - dx * s, y: v.H - v.safeB - dy * s, r: r * s }));
     const cor = [[28, 26, 18], [78, 26, 18]].map(([dx, dy, r]) => ({ x: v.W - v.safeR - dx * s, y: v.safeT + dy * s, r: r * s }));
     const stick = { x: v.safeL + 100 * s, y: v.H - v.safeB - 100 * s, r: 56 * s };
     const all = [...btn, ...cor, stick];
-    const bad = all.map((c, i) => [i, +(c.x - c.r - v.safeL).toFixed(1), +(v.W - v.safeR - c.x - c.r).toFixed(1), +(c.y - c.r - v.safeT).toFixed(1), +(v.H - v.safeB - c.y - c.r).toFixed(1)]).filter(([i, l, r, t, bm]) => l < 8 * Math.min(1, s) - 0.01 || r < 8 * Math.min(1, s) - 0.01 || t < 8 * Math.min(1, s) - 0.01 || bm < 16 * Math.min(1, s) - 0.01);
+    const bad = all.map((c, i) => [i, +(c.x - c.r - v.safeL).toFixed(1), +(v.W - v.safeR - c.x - c.r).toFixed(1), +(c.y - c.r - v.safeT).toFixed(1), +(v.H - v.safeB - c.y - c.r).toFixed(1)]).filter(([i, l, r, t, bm]) => l < 8 * s - 0.05 || r < 8 * s - 0.05 || t < 8 * s - 0.05 || bm < 16 * s - 0.05); // 余白 8pt・16pt は s 倍で読む（Mobile-2 §1.4）
     ok(`${C.name} T1 controls inside safe+8s / bottom>=16s`, bad.length === 0, JSON.stringify(bad) + ' s=' + s.toFixed(2));
     const hud = await page.evaluate(() => ({ ...__mv.hud, pw: Math.ceil(Math.max(__mv.game.st.maxHp * 12 + 6, __mv.game.st.maxEnergy * 1.3 + 22) + 10) }));
     const hudRect = { x0: v.x + 4 * v.css, y0: v.y + 4 * v.css, x1: v.x + (4 + hud.pw) * v.css, y1: v.y + 36 * v.css };

@@ -13,7 +13,7 @@ export interface BtnDef { id: BtnId; ch: string; act: Action; dx: number; dy: nu
 /** §2.3 の表（セーフエリア右下の角から、ボタン中心の dx, dy。s=1 の値） */
 export const BTNS: BtnDef[] = [
   { id: 'jump', ch: '跳', act: 'jump', dx: 64, dy: 60, r: 38, hit: 50, show: () => true },
-  { id: 'attack', ch: '針', act: 'attack', dx: 150, dy: 44, r: 32, hit: 42, show: () => true },
+  { id: 'attack', ch: '針', act: 'attack', dx: 150, dy: 48, r: 32, hit: 42, show: () => true },
   { id: 'dash', ch: '疾', act: 'dash', dx: 84, dy: 140, r: 30, hit: 40, show: (g) => g.st.has('A02') },
   { id: 'hook', ch: '鉤', act: 'hook', dx: 166, dy: 120, r: 28, hit: 38, show: (g) => g.st.has('A06') },
   // 染: A07 取得後。加えて仕立て場の染め台（A07 未所持でも戦闘中だけ染め替えられる）でも出す（IMPL_NOTES 参照）
@@ -242,7 +242,10 @@ export class Controls {
         next.down = o.down ? ny > 0.30 : ny >= 0.40;
       } else {
         next.up = o.up ? ny <= -0.65 : (ny <= -0.80 && L >= 0.60);
-        next.down = o.down ? ny >= 0.65 : (ny >= 0.80 && L >= 0.60);
+        // ↓ は角度だけで方向を絞る（Mobile-2 §2.2.2）: ON = 真下から 37° 以内（ny/長さ ≥ 0.80）かつ長さ ≥ 0.50、
+        // OFF = 46° を超えた（ny/長さ < 0.70）か長さ < 0.40。天上糸の溜め（held('down')）は OFF になるまで切れない
+        const c = d > 0 ? dy / d : 0; // 変位の向きの余弦（倒す深さに依らない）
+        next.down = o.down ? (c >= 0.70 && L >= 0.40) : (c >= 0.80 && L >= 0.50);
       }
     }
     this.applyDirs(next);

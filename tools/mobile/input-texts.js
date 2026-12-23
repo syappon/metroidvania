@@ -19,7 +19,7 @@ async function inputTexts(p) {
   const toast = async (id) => { await p.evaluate((id) => { __mv.warp(id); const r = __mv.game.room; __mv.warp(id, Math.floor(r.tw / 2), r.th - 4); __mv.game.player.inv = 1e9; }, id); await sleep(1500); return p.evaluate(() => __mv.game.toast && __mv.game.toast.text); };
   const dye = await toast('A5_15'), wind = await toast('A6_19');
   await p.evaluate(() => __mv.warp('A1_04')); await sleep(200);
-  const tut = await p.evaluate(() => { const g = __mv.game; g.st.items.delete('A01'); g.collectItem('A01', false); const t = g.banner && g.banner.tutorial; g.banner = null; return t; });
+  const tut = await p.evaluate(() => { const g = __mv.game; g.st.items.delete('A01'); g.collectItem('A01', false); const t = g.banner && g.banner.tutorial; g.banner = null; g.freezeT = 0; return t; });
   const srcAfter = await p.evaluate(() => __mv.game.input.source);
   return { src, srcAfter, map, warp, dye, wind, tut };
 }

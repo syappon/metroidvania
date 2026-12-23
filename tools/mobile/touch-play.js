@@ -31,7 +31,7 @@ async function setup(b, dev, opts = {}) {
   const geo = async () => {
     const v = await V(); const s = Math.max(0.9, Math.min(1.25, v.H / 375));
     const br = (dx, dy) => ({ x: v.W - v.safeR - dx * s, y: v.H - v.safeB - dy * s });
-    return { v, s, jump: br(64, 60), attack: br(150, 44), dash: br(84, 140), hook: br(166, 120), dye: br(236, 40), heal: br(60, 214),
+    return { v, s, jump: br(64, 60), attack: br(150, 48), dash: br(84, 140), hook: br(166, 120), dye: br(236, 40), heal: br(60, 214),
       pause: { x: v.W - v.safeR - 28 * s, y: v.safeT + 26 * s }, map: { x: v.W - v.safeR - 78 * s, y: v.safeT + 26 * s },
       stick: { x: v.safeL + 100 * s, y: v.H - v.safeB - 100 * s } };
   };
@@ -61,7 +61,7 @@ async function setupCfg(b, raw, dev = devices['Pixel 7 landscape']) {
   const v = await page.evaluate(() => ({ ...__mv.view }));
   const s = Math.max(0.9, Math.min(1.25, v.H / 375));
   const br = (dx, dy) => ({ x: v.W - v.safeR - dx * s, y: v.H - v.safeB - dy * s });
-  const G = { v, s, jump: br(64, 60), attack: br(150, 44), stick: { x: v.safeL + 100 * s, y: v.H - v.safeB - 100 * s }, tl: (lx, ly) => ({ x: v.x + lx * v.css, y: v.y + ly * v.css }) };
+  const G = { v, s, jump: br(64, 60), attack: br(150, 48), stick: { x: v.safeL + 100 * s, y: v.H - v.safeB - 100 * s }, tl: (lx, ly) => ({ x: v.x + lx * v.css, y: v.y + ly * v.css }) };
   await T.tap(v.W / 2, v.H / 2); await sleep(1900); // 画面に触れて開く
   return { ctx, page, T, G, errs, st: () => page.evaluate(() => __mv.getState()), presses: (id) => page.evaluate((id) => __mv.touch.buttons[id].presses, id) };
 }
@@ -189,6 +189,17 @@ async function regressionM1(b) {
   ok('stick straight down is down', await held('down'));
   await T.up(1); await sleep(80);
   ok('stick release clears dirs', !(await held('down')) && !(await held('right')));
+  // Mobile-2 §2.2.2 の ↓ 判定: ON = 真下から 37° 以内（ny/長さ ≥ 0.80）かつ長さ ≥ 0.50、OFF = 46° 超え（< 0.70）または長さ < 0.40
+  {
+    const R = 56 * G.s, c = { x: G.stick.x, y: G.stick.y };
+    const at = (deg, k) => [c.x + R * k * Math.sin(deg * Math.PI / 180), c.y + R * k * Math.cos(deg * Math.PI / 180)];
+    const seq = async (steps) => { const out = []; await T.down(1, c.x, c.y); await sleep(30); for (const [d, k] of steps) { await T.move(1, ...at(d, k)); await sleep(40); out.push(await held('down')); } await T.up(1); await sleep(40); return out; };
+    let r = await seq([[0, 0.55]]); ok('M2 ↓ shallow straight down (0.55R) is ON', r[0] === true, JSON.stringify(r));
+    r = await seq([[0, 0.45]]); ok('M2 ↓ 0.45R (< 0.50) stays OFF', r[0] === false, JSON.stringify(r));
+    r = await seq([[40, 0.9]]); ok('M2 ↓ 40° deep is OFF (angle)', r[0] === false, JSON.stringify(r));
+    r = await seq([[30, 0.6], [42, 0.6], [50, 0.6]]); ok('M2 ↓ hysteresis: 30° ON → 42° stays ON → 50° OFF', JSON.stringify(r) === '[true,true,false]', JSON.stringify(r));
+    r = await seq([[0, 0.7], [0, 0.45], [0, 0.35]]); ok('M2 ↓ hysteresis: 0.70 ON → 0.45 stays ON → 0.35 OFF', JSON.stringify(r) === '[true,true,false]', JSON.stringify(r));
+  }
   // jump button
   await sleep(300); s = await st(); const y0 = s.y;
   await T.down(2, G.jump.x, G.jump.y); await sleep(200);
