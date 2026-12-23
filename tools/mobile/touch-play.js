@@ -39,6 +39,70 @@ async function setup(b, dev, opts = {}) {
   return { ctx, page, cdp, T, geo, st, held, errs, V };
 }
 
+// ---------------------------------------------------------------- レビュー mobile-1 の回帰テスト
+/** 起動前に localStorage へ設定を入れたページ（Pixel 7 横。iOS の札は出ない）。画面に触れて開いた状態で返す */
+async function setupCfg(b, raw, dev = devices['Pixel 7 landscape']) {
+  const ctx = await b.newContext({ ...dev });
+  if (raw !== undefined) await ctx.addInitScript((raw) => { if (!sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); localStorage.clear(); if (raw !== null) localStorage.setItem('tsumugi_touch_v1', raw); } }, raw);
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
+  await page.goto(URL); await sleep(400);
+  const cdp = await ctx.newCDPSession(page);
+  const pts = new Map();
+  const send = async (type) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...pts.entries()].map(([id, p]) => ({ x: p.x, y: p.y, id })) });
+  const T = {
+    async down(id, x, y) { pts.set(id, { x, y }); await send('touchStart'); },
+    async move(id, x, y) { pts.set(id, { x, y }); await send('touchMove'); },
+    async up(id) { pts.delete(id); if (pts.size) await send('touchMove'); else await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); },
+    async tap(x, y, hold = 60) { await T.down(99, x, y); await sleep(hold); await T.up(99); },
+  };
+  const v = await page.evaluate(() => ({ ...__mv.view }));
+  const s = Math.max(0.9, Math.min(1.25, v.H / 375));
+  const br = (dx, dy) => ({ x: v.W - v.safeR - dx * s, y: v.H - v.safeB - dy * s });
+  const G = { v, s, jump: br(64, 60), attack: br(150, 44), stick: { x: v.safeL + 100 * s, y: v.H - v.safeB - 100 * s }, tl: (lx, ly) => ({ x: v.x + lx * v.css, y: v.y + ly * v.css }) };
+  await T.tap(v.W / 2, v.H / 2); await sleep(1900); // 画面に触れて開く
+  return { ctx, page, T, G, errs, st: () => page.evaluate(() => __mv.getState()), presses: (id) => page.evaluate((id) => __mv.touch.buttons[id].presses, id) };
+}
+
+async function regressionM1(b) {
+  // 中-1・軽-1: 壊れた設定でも起動して遊べる（壊れた項目は既定値）
+  const cases = [
+    ['layout jump=5', '{"layout":{"jump":5}}'],
+    ['layout jump={}', '{"layout":{"jump":{}}}'],
+    ['layout attack="ab"', '{"layout":{"attack":"ab"}}'],
+    ['layout attack=[null,null]', '{"layout":{"attack":[null,null]}}'],
+    ['layout attack=[1]', '{"layout":{"attack":[1]}}'],
+    ['layout = array', '{"layout":[1,2]}'],
+    ['mirror="false"', '{"mirror":"false"}'],
+    ['types all wrong', '{"size":"1.3","opacity":"x","quality":5,"stick":7,"vibrate":"yes","tutorialDone":1,"iosHint":"true"}'],
+    ['not JSON', '{oops'],
+    ['JSON null', 'null'],
+    ['JSON array', '[1,2,3]'],
+  ];
+  for (const [name, raw] of cases) {
+    const E = await setupCfg(b, raw);
+    const { page, T, G } = E;
+    await page.evaluate(() => { __mv.newGame(); __mv.warp('A1_04'); __mv.game.enemies = []; }); await sleep(600);
+    const t0 = (await E.st()).playTimeSec; await sleep(400); const s1 = await E.st();
+    const j0 = await E.presses('jump'), a0 = await E.presses('attack');
+    await T.tap(G.jump.x, G.jump.y); await sleep(80); await T.tap(G.attack.x, G.attack.y); await sleep(80);
+    const j1 = await E.presses('jump'), a1 = await E.presses('attack');
+    ok(`M1 中-1/軽-1 broken settings (${name}) → playable, default buttons`, s1.playTimeSec > t0 + 0.2 && j1 === j0 + 1 && a1 === a0 + 1 && E.errs.length === 0,
+      `time ${t0}->${s1.playTimeSec} jump ${j0}->${j1} attack ${a0}->${a1} errs ${E.errs.slice(0, 1).join('|')}`);
+    await E.ctx.close();
+  }
+  // 正しい layout は使われる（検証で捨てられない）
+  {
+    const E = await setupCfg(b, '{"layout":{"jump":[120,100]},"mirror":false}');
+    const { page, T, G } = E;
+    await page.evaluate(() => { __mv.newGame(); __mv.warp('A1_04'); __mv.game.enemies = []; }); await sleep(600);
+    const p = { x: G.v.W - G.v.safeR - 120 * G.s, y: G.v.H - G.v.safeB - 100 * G.s };
+    const j0 = await E.presses('jump'); await T.tap(p.x, p.y); await sleep(80);
+    ok('M1 valid layout is kept', (await E.presses('jump')) === j0 + 1);
+    await E.ctx.close();
+  }
+}
+
 (async () => {
   const b = await chromium.launch();
   const dev = devices['iPhone 13 landscape'];
@@ -203,6 +267,7 @@ async function setup(b, dev, opts = {}) {
   ok('no page errors', E.errs.length === 0, E.errs.join(' | '));
   console.log('touch stats', await page.evaluate(() => JSON.stringify(__mv.touch)));
   await E.ctx.close();
+  await regressionM1(b);
   await b.close();
   fs.writeFileSync(require('os').tmpdir() + '/results.json', JSON.stringify(results, null, 1));
   console.log(results.filter((r) => r[0] === 'FAIL').length, 'failures of', results.length);
