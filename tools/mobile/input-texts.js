@@ -25,14 +25,14 @@ async function inputTexts(p) {
 }
 const EXPECT = {
   keyboard: { map: 'M / Esc で閉じる', warp: 'Z 移動', dye: ': F で', wind: 'Z 長押し', tut: '空中でもう一度 Z' },
-  touch: { map: '右上の × で閉じる', warp: '渡る で移動', dye: ': 染 で', wind: '跳 を長押し', tut: '空中でもう一度 跳' },
+  touch: { map: '右上の × で閉じる', warp: null, dye: ': 染 で', wind: '跳 を長押し', tut: '空中でもう一度 跳' },
   gamepad: { map: 'Back / Start で閉じる', warp: 'A 移動', dye: ': RB で', wind: 'A 長押し', tut: '空中でもう一度 A' },
 };
 /** 期待どおりか（他の入力源の文が混じらない）を [合否, 説明] で返す */
 function judge(r, src) {
   const e = EXPECT[src], others = Object.keys(EXPECT).filter((k) => k !== src).map((k) => EXPECT[k]);
   const has = (arr, s) => (Array.isArray(arr) ? arr : [arr || '']).some((t) => t.includes(s));
-  const good = r.src === src && r.srcAfter === src && has(r.map, e.map) && has(r.warp, e.warp) && has(r.dye, e.dye) && has(r.wind, e.wind) && has(r.tut, e.tut)
+  const good = r.src === src && r.srcAfter === src && has(r.map, e.map) && (e.warp === null ? r.warp.length === 0 : has(r.warp, e.warp)) && has(r.dye, e.dye) && has(r.wind, e.wind) && has(r.tut, e.tut)
     && !others.some((o) => has(r.map, o.map) || has(r.dye, o.dye) || has(r.tut, o.tut));
   return [good, JSON.stringify(r)];
 }
