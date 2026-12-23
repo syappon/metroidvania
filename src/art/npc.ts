@@ -252,10 +252,10 @@ function folkBody(ctx: CanvasRenderingContext2D, kind: FolkKind, act: FolkAct, t
   for (const pa of patches) { ctx.beginPath(); pa.pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.fillStyle = f(pa.c); ctx.fill(); }
   // 当て布（暗い色）: 糸車番は前掛け（藍を L35 へ）、ほかは当て布
   if (kind === 'itoguruma' && o.mark) {
-    ctx.beginPath(); ctx.moveTo(0.4, ty + H * 0.3); ctx.lineTo(4.8, ty + H * 0.3); ctx.lineTo(5.2, hemY + 1); ctx.lineTo(0.0, hemY + 1); ctx.closePath();
+    ctx.beginPath(); ctx.moveTo(0.6, ty + H * 0.36); ctx.lineTo(4.8, ty + H * 0.36); ctx.lineTo(5.2, hemY + 1); ctx.lineTo(0.2, hemY + 1); ctx.closePath();
   } else {
-    const px = (R() < 0.5 ? -4.2 : 0.2), py = ty + H * (0.18 + R() * 0.3);
-    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 4.0, py + 0.4); ctx.lineTo(px + 3.6, py + 4.2); ctx.lineTo(px - 0.2, py + 3.8); ctx.closePath();
+    const px = (R() < 0.5 ? -3.0 : -1.2), py = ty + H * (0.18 + R() * 0.3);
+    ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 4.6, py + 0.4); ctx.lineTo(px + 4.2, py + 4.6); ctx.lineTo(px - 0.2, py + 4.2); ctx.closePath();
   }
   ctx.fillStyle = dark; ctx.fill();
   ctx.strokeStyle = rgba(P.usuzumi, 0.9); ctx.lineWidth = 0.5; ctx.setLineDash([1, 1]); ctx.stroke();

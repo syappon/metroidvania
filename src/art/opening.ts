@@ -320,7 +320,7 @@ export function drawKanameKnot(ctx: CanvasRenderingContext2D, x: number, y: numb
     const i = order[j];
     if (j >= loops) continue;
     const gnawCut = state === 'gnawed' && (i === 1 || i === 2);
-    const a = i / 8 * TAU - Math.PI / 2 + (i % 2 ? 0 : 0.0), L = (i % 2 ? 9.2 : 10.6) * k, W = (i % 2 ? 3.3 : 3.8) * k;
+    const a = i / 8 * TAU - Math.PI / 2 + (i % 2 ? 0 : 0.0), L = (i % 2 ? 9.8 : 11.3) * k, W = (i % 2 ? 3.4 : 3.9) * k;
     ctx.save(); ctx.rotate(a);
     const loop = new Path2D(); loop.moveTo(1.6 * k, -1.4 * k); loop.bezierCurveTo(L * 0.55, -W * 1.3, L * 1.05, -W, L, 0); loop.bezierCurveTo(L * 1.05, W, L * 0.55, W * 1.3, 1.6 * k, 1.4 * k); loop.closePath();
     if (gnawCut) { // 切れた輪: 糸が垂れる（巣の奥）

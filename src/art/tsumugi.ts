@@ -367,6 +367,16 @@ export function drawGuideThread(ctx: CanvasRenderingContext2D, sx: number, sy: n
   if (len < 1) return;
   const ten = Math.max(0, Math.min(1, tension));
   const sag = (1 + 3 * Math.min(1, len / 240)) * (1 - ten), sway = Math.sin(time * Math.PI * 2 / 1.8) * 1.5 * (1 - ten);
+  // 上向きの糸は、弛みを入れた後の糸巻きの側の傾き（はじめの 32px の弦）も 12° 以上に（弛みのぶん向きを起こす）
+  if (dy < 0) {
+    const sgx = dx < 0 ? -1 : 1;
+    for (let k = 0; k < 40; k++) {
+      const t = Math.min(len, 32) / len; // はじめの 32px あたりの点（弦の比で近似）
+      const py = 2 * (1 - t) * t * (dy * len / 2 + sag * 2) + t * t * dy * len, px = 2 * (1 - t) * t * (dx * len / 2) + t * t * dx * len;
+      if (-py / Math.abs(px) >= Math.tan(MIN) * 1.08) break;
+      const a = Math.atan2(-dy, Math.abs(dx)) + Math.PI / 180; dx = sgx * Math.cos(a); dy = -Math.sin(a);
+    }
+  }
   const ex = sx + dx * len, ey = sy + dy * len;
   // 弛みは重力の向き（下）へ。揺れは糸に垂直
   const mx = (sx + ex) / 2 - dy * sway, my = (sy + ey) / 2 + sag * 2 + dx * sway;
