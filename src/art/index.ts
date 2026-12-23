@@ -5,16 +5,16 @@ import { AREAS, ROOMS } from '../rooms';
 import { RoomRT } from '../world';
 import type { DecoDef } from '../rooms/types';
 import { drawDecos } from '../deco';
-import { AREA_ART, P, artCfg, artOn, brush, harai, hashStr, rgba, rimOf, rng, scaleOf, setArt, styleOf, sunago } from './core';
+import { AREA_ART, P, artCfg, artOn, brush, harai, hashStr, opBake, rgba, rimOf, rng, scaleOf, setArt, styleOf, sunago } from './core';
 import { RoomArt, bakeParts, bakeRoom, drawDynFloor, drawWater, dynFloorOf, paperPattern, roomKey } from './terrain';
 import { BgArt, bakeBg, drawBgLayers, drawFrontKasumi, hasSky, isInterior, kasumi } from './bg';
 import { drawFigure, drawGuideThread, drawSlash, poseFromPlayer, basePose, Pose } from './tsumugi';
 import { HAMI_POSES, drawFoe, drawHamiActor, setHamiKnot, withRim } from './foes';
 import { drawCrusherArt, drawDecoArt, drawDoorArt, drawFenceCell, drawGrainArt, drawItemArt, drawLoreArt, drawProjArt, drawWarpArt, drawWheelArt, setDecoArea } from './props';
 import { drawHudArt, drawObjectiveArt, hudRects, objectiveRect } from './hud';
-import { ActorView, NpcView, OP_DEMO, OpView, RiftStage, bakeNear, drawKaname, drawKanameKnot, drawOmenThreads, drawRift, drawUnmaker, getOpView, opDev, riftGeom, setOpView } from './opening';
+import { ActorView, NpcView, OP_DEMO, OpView, RiftStage, bakeNear, bakeRift, drawKaname, drawKanameKnot, drawOmenThreads, drawRift, drawUnmaker, getOpView, omenLanternAngle, omenWindowAlpha, opDev, riftGeom, setOpView } from './opening';
 import { FOLK_ACTS, FOLK_KINDS, YORI_POSES, drawCrowd, drawFolk, drawYori, headTop, type FolkAct, type FolkKind, type YoriPose } from './npc';
-import { captionRect, drawCaption, drawSkipHint, drawSkipTag, drawTalkMark, type CaptionView } from './caption';
+import { captionRect, drawCaption, drawSkipHint, drawSkipTag, drawTalkMark, prebakeCaption, type CaptionView } from './caption';
 import { drawEndingVillage, setVillageScene } from './ui';
 import { drawDyeBlocks, drawGoldDust, drawIce, drawKnotGate, drawUpdrafts, prepDye, prepDyeAll } from './gimmick';
 import { VeilArt, bakeVeil, drawFootingOverlay, drawVeil, veilBands } from './footing';
@@ -23,7 +23,7 @@ export { artOn, drawHudArt, artCfg, setArt };
 
 // ---------------------------------------------------------------- 計測（描画専用）
 export const perf = { frames: 0, sum: 0, max: 0, maxNoBake: 0, baked: false, bakeMs: [] as { room: string; terrain: number; bg: number }[], reset() { this.frames = 0; this.sum = 0; this.max = 0; this.maxNoBake = 0; } };
-export function recordFrame(ms: number) { perf.frames++; perf.sum += ms; if (ms > perf.max) perf.max = ms; if (!perf.baked && ms > perf.maxNoBake) perf.maxNoBake = ms; perf.baked = false; }
+export function recordFrame(ms: number) { const bk = perf.baked || opBake.hit; opBake.hit = false; perf.frames++; perf.sum += ms; if (ms > perf.max) perf.max = ms; if (!bk && ms > perf.maxNoBake) perf.maxNoBake = ms; perf.baked = false; }
 
 let roomArt: RoomArt | null = null;
 let bgArt: BgArt | null = null;
@@ -365,10 +365,22 @@ setVillageScene((x, s) => {
   drawFrontKasumi(x, bg, cx);
   // 朝: 金砂子を多めに撒いた胡粉のすやり霞を上端に 2 枚（空のグラデーションにしない）
   const R = rng(hashStr('village-morning'));
-  kasumi(x, R, 150, 14, 260, 14, P.gofun, 0.8, true); kasumi(x, R, 360, 30, 220, 12, P.gofun, 0.75, true);
-  sunago(x, R, 40, 6, 230, 16, 22, 0.95); sunago(x, R, 270, 22, 180, 14, 22, 0.95);
+  kasumi(x, R, 150, 40, 260, 12, P.gofun, 0.7, true); kasumi(x, R, 370, 56, 200, 10, P.gofun, 0.65, true);
+  sunago(x, R, 40, 34, 230, 14, 22, 0.95); sunago(x, R, 280, 50, 180, 12, 22, 0.95);
   roomArt = null; bgArt = null; bakeParts.length = 0;
 });
+
+/** 演出の開始時（暗転中など）に呼ぶ: 今の部屋の裂け目（段階 0〜5 のうち渡したもの）・近い芯・帯を焼いておく。
+ *  再生中の render() で焼き込みが起きないようにする（§11.13 性能）。描画もゲームの状態も変えない */
+export function opPrewarm(v: OpView, stages: RiftStage[] = []) {
+  const g = (window as any).__mv?.game as Game | undefined, c = document.getElementById('game') as HTMLCanvasElement | null;
+  if (!g?.room || !c) return;
+  const s = Math.max(1, Math.round(c.width / VIEW_W)), r = g.room;
+  for (const st of new Set([...(v.rift && v.rift.stage > 0 ? [v.rift.stage] : []), ...stages])) if (st > 0) bakeRift(r.def.id, r.pw, r.ph, st, s);
+  if (v.rift && v.rift.near > 0) bakeNear(r.def.id, r.pw, r.ph, s);
+  for (const cv of v.captions ?? []) prebakeCaption(cv, s);
+  opBake.hit = false;
+}
 
 // ---------------------------------------------------------------- 導入演出の一覧（AD 確認用 §11.13 ⑨。演出スクリプトが無くても全部の絵を出す）
 export function opSheet(scale = 2, time = 0.3): string {
@@ -503,15 +515,22 @@ function demo(name: string, p: { t?: number } = {}): OpView | null {
     case 's2b': v = { rift: { stage: 1, open: 1, near: 0, shadow: 0, pull: 0.9 }, kaname: { x: K.kanameX, yFloor: fl, state: 'tied', u: 0 }, folkPull: 'pulled', actors: [{ who: 'hami', x: K.kanameX + 14, yFeet: fl, pose: 'bite', u: 0.62, facing: -1, knot: true, layer: 'fg' }] }; opDev.deco = laundry('pulled'); break;
     case 's2c': v = { rift: { stage: 1, open: 1, near: 0, shadow: 0, pull: 0 }, kaname: { x: K.kanameX, yFloor: fl, state: 'bare', u: 0 }, folkPull: 'pulled', npcs: [{ who: 'yori', x: px - 34, yFeet: fl, pose: 'talk', u: 0, facing: 1 }], guide: { tx: px + 400, ty: fl - 140, tension: 0, rewind: 0 },
       captions: [{ kind: 'narr', lines: ['芯にて、ほどく者 糸を引く。'], chars: Infinity, inT: 2, outK: 0 }, { kind: 'say', lines: ['おまえの糸も、あれから紡いだ。', '取り返しておいで'], chars: Infinity, inT: 1, outK: 0, speaker: 'ヨリ', anchor: { x: px - 34 - (g?.cam.x ?? 0), y: fl - 31 - (g?.cam.y ?? 0) }, wait: true }], skipTag: false }; opDev.deco = laundry('pulled'); break;
-    case 's2after': v = { rift: { stage: 1, open: 1, near: 0, shadow: 0, pull: 0 }, kaname: { x: K.kanameX, yFloor: fl, state: 'bare', u: 0 }, folkPull: 'pulled', npcs: [{ who: 'yori', x: 330, yFeet: fl, pose: 'idle', u: 0, facing: 1, mark: '↑' }], guide: { tx: px + 400, ty: fl - 140, tension: 0, rewind: 0 }, objective: { text: '大鼠ハミカジリを追え ― 東へ', icon: 'chase', hi: 0 } }; opDev.deco = laundry('pulled'); break;
-    case 's4': v = { rift: { stage: 1, open: 1, near: 0, shadow: 0, pull: 0 }, folkPull: 'limp', npcs: [{ who: 'yori', x: 20 * 16, yFeet: fl, pose: 'idle', u: 0, facing: 1, mark: '↑' }, { who: 'crowd', x: 6 * 16, yFeet: fl, pose: 'huddle', u: 0, facing: 1, n: 5, seed: 3 }, { who: 'monban', x: 12 * 16, yFeet: fl, pose: 'talk', u: 0, facing: 1, seed: 9 }],
+    case 's2after': v = { rift: { stage: 1, open: 1, near: 0, shadow: 0, pull: 0 }, kaname: { x: K.kanameX, yFloor: fl, state: 'bare', u: 0 }, folkPull: 'pulled', npcs: [{ who: 'yori', x: px - 44, yFeet: fl, pose: 'idle', u: 0, facing: 1, mark: '↑' }], guide: { tx: px + 400, ty: fl - 140, tension: 0, rewind: 0 }, objective: { text: '大鼠ハミカジリを追え ― 東へ', icon: 'chase', hi: 0 } }; opDev.deco = laundry('pulled'); break;
+    case 's4': v = { rift: { stage: 1, open: 1, near: 0, shadow: 0, pull: 0 }, folkPull: 'limp', npcs: [{ who: 'yori', x: 20 * 16, yFeet: fl, pose: 'idle', u: 0, facing: 1, mark: '↑' }, { who: 'crowd', x: 10.5 * 16, yFeet: fl, pose: 'huddle', u: 0, facing: 1, n: 5, seed: 3 }, { who: 'mihari', x: 27 * 16, yFeet: fl, pose: 'talk', u: 0, facing: 1, seed: 9 }],
       actors: [{ who: 'hami', x: 160 + t * 300, yFeet: 200, pose: 'shadow', u: 0, facing: 1, layer: 'bg' }], fallen: true, objective: { text: '芯へ ― 結び目 1/7', icon: 'knot', hi: 0 } }; opDev.deco = []; break;
+    case 's3': v = { rift: { stage: 1, open: 1, near: t || 1, shadow: 0, pull: 0 }, captions: [{ kind: 'narr', lines: ['あれが綻びの芯。', '糸の行き着く、大織布の真ん中。'], chars: Infinity, inT: 1, outK: 0 }] }; opDev.deco = []; break;
+    case 's7a': v = { rift: { stage: 1, open: 1, near: 0, shadow: 0, pull: 0 }, guide: { tx: px + 400, ty: fl - 140, tension: 0, rewind: 0 }, objective: { text: '大鼠ハミカジリを追え ― 東へ', icon: 'chase', hi: 0 } };
+      opDev.deco = [{ k: 'threads', x: 33, y: 5, w: 5, h: 3, dir: 'e' }, { k: 'threads', x: 47, y: 6, w: 5, h: 3, dir: 'e' }, { k: 'tear', x: 20, y: 2.5, w: 2, h: 2 }, { k: 'tear', x: 40, y: 1.6, w: 2, h: 2 }, { k: 'tear', x: 52, y: 3, w: 2, h: 2 }] as unknown as DecoDef[]; break;
+    case 's7b': v = { rift: { stage: 1, open: 1, near: 0, shadow: 0, pull: 0 }, guide: { tx: px + 400, ty: fl - 140, tension: 0, rewind: 0 }, objective: { text: '大鼠ハミカジリを追え ― 東へ', icon: 'chase', hi: 0 } };
+      opDev.deco = [{ k: 'tear', x: 3, y: 1.8, w: 4, h: 4, size: 'L' }, { k: 'tear', x: 21, y: 3, w: 2, h: 2 }, { k: 'scrap', x: 3, y: 14 }, { k: 'scrap', x: 25, y: 14 }] as unknown as DecoDef[]; break;
     case 's9': v = { actors: [{ who: 'hami', x: 20 * 16, yFeet: 14 * 16 + 16, pose: t < 0.5 ? 'gnaw' : 'turn', u: t < 0.5 ? 0 : 0.35, facing: 1, layer: 'fg' }] }; opDev.deco = []; break;
-    case 's10': v = { actors: [{ who: 'knot', x: 27.5 * 16, y: 6.5 * 16, size: 18, state: 'unravel', u: 0.5, to: { x: 14 * 16, y: 13 * 16 } }], captions: [{ kind: 'narr', lines: ['要の結び目、縫い留む。', 'されど大織布の結び目、なお七つ。'], chars: Infinity, inT: 1, outK: 0 }, { kind: 'voice', lines: ['……ひとつ、締まったか'], chars: Infinity, inT: 1, outK: t }], guide: { tx: px + 300, ty: 100, tension: 0, rewind: 0.5 } }; opDev.deco = []; break;
+    case 's10': v = { actors: [{ who: 'knot', x: 27.5 * 16, y: 6.3 * 16, size: 18, state: 'unravel', u: 0.5, to: { x: 14 * 16, y: 13 * 16 } }], captions: [{ kind: 'narr', lines: ['要の結び目、縫い留む。', 'されど大織布の結び目、なお七つ。'], chars: Infinity, inT: 1, outK: 0 }, { kind: 'voice', lines: ['……ひとつ、締まったか'], chars: Infinity, inT: 1, outK: t }], guide: { tx: px + 300, ty: 100, tension: 0, rewind: 0.5 } }; opDev.deco = []; break;
     case 's0': v = { omen: t || 0.1, captions: [{ kind: 'narr', lines: ['大織布の端、端切れの里。', '糸巻き人形ツムギは、ここで紡がれた。'], chars: Infinity, inT: 1, outK: 0 }] }; opDev.deco = []; break;
     default: v = null; opDev.deco = [];
   }
   setOpView(v); return v;
 }
 (window as any).__mvArt = { perf, poseSheet, setArt, cfg: artCfg, bakeParts, bench, veilStats, benchVeil,
-  op: { set: setOpView, get: getOpView, sheet: opSheet, ending: endingShot, demo, dev: opDev, captionRect, objectiveRect, hudRects: () => hudRects((window as any).__mv.game), riftGeom } };
+  op: { set: setOpView, get: getOpView, prewarm: opPrewarm, sheet: opSheet, ending: endingShot, demo, dev: opDev, captionRect, objectiveRect, hudRects: () => hudRects((window as any).__mv.game), riftGeom,
+    // AD の計測用（§11.13）: 描画関数をそのまま呼べるように（状態は書かない）
+    fn: { drawYori, drawFolk, drawCrowd, drawHamiActor, drawKaname, drawKanameKnot, drawGuideThread, drawFigure, basePose, drawCaption, drawObjectiveArt, drawRift, bakeRift, omenWindowAlpha, omenLanternAngle, P } } };

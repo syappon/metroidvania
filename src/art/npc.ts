@@ -94,7 +94,7 @@ export function drawYori(ctx: CanvasRenderingContext2D, x: number, yFeet: number
   };
   if (p.arm === 'point') drawStaff();
   // ---- 白髪の垂れ（糸巻きの端から背中へ 4〜5 本、銀泥 0.6px）
-  const head: V = B(1.6, -24.6);
+  const head: V = B(1.6, -22.0);
   const hA = p.st * 0.6 + p.headA;
   const toW = (lx: number, ly: number): V => { const c = Math.cos(hA), s = Math.sin(hA); return [head[0] + lx * c - ly * s, head[1] + p.headDy + lx * s + ly * c]; };
   {
@@ -154,13 +154,13 @@ export function drawYori(ctx: CanvasRenderingContext2D, x: number, yFeet: number
     ctx.stroke();
   }
   // 糸巻き: 軸と鍔は檜皮（金泥にしない）、巻かれた糸は銀泥＝白髪、巻き目に薄墨 0.5 の横線
-  ctx.save(); ctx.translate(-0.4, -6.4);
-  ctx.fillStyle = P.hiwada; ctx.fillRect(-0.8, -4.2, 1.6, 8.4);
-  ctx.beginPath(); ctx.moveTo(-4.0, -2.4); ctx.quadraticCurveTo(0, -3.1, 4.0, -2.4); ctx.lineTo(4.0, 2.4); ctx.quadraticCurveTo(0, 3.1, -4.0, 2.4); ctx.closePath();
+  ctx.save(); ctx.translate(-0.4, -5.7);
+  ctx.fillStyle = P.hiwada; ctx.fillRect(-0.8, -3.8, 1.6, 7.4);
+  ctx.beginPath(); ctx.moveTo(-4.0, -2.0); ctx.quadraticCurveTo(0, -2.6, 4.0, -2.0); ctx.lineTo(4.0, 2.0); ctx.quadraticCurveTo(0, 2.6, -4.0, 2.0); ctx.closePath();
   ctx.fillStyle = P.gindei; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.8; ctx.stroke();
   ctx.strokeStyle = P.usuzumi; ctx.lineWidth = 0.5;
-  for (let k = -1.3; k <= 1.4; k += 0.9) { ctx.beginPath(); ctx.moveTo(-3.6, k); ctx.quadraticCurveTo(0, k + 0.5, 3.6, k - 0.2); ctx.stroke(); }
-  for (const yy of [-3.6, 2.4]) { ctx.beginPath(); ctx.rect(-5, yy, 10, 1.2); ctx.fillStyle = P.hiwada; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.5; ctx.stroke(); }
+  for (let k = -1.0; k <= 1.1; k += 1.0) { ctx.beginPath(); ctx.moveTo(-3.6, k); ctx.quadraticCurveTo(0, k + 0.5, 3.6, k - 0.2); ctx.stroke(); }
+  for (const yy of [-3.2, 2.0]) { ctx.beginPath(); ctx.rect(-5, yy, 10, 1.2); ctx.fillStyle = P.hiwada; ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.5; ctx.stroke(); }
   ctx.restore();
   ctx.restore();
   // ---- 前の袖と手

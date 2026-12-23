@@ -251,3 +251,5 @@ export function wrapM(ctx: CanvasRenderingContext2D, s: string, maxW: number, si
   if (line) out.push(line);
   return out;
 }
+/** 導入演出の焼き込みがあったフレーム（perf の「焼き込みを除く最大」から外す）。演出が無ければ立たない */
+export const opBake = { hit: false };

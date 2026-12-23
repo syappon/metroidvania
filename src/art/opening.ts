@@ -2,7 +2,7 @@
 // 演出の状態の受け口（OpView）。描画関数は渡された値だけで絵を決める（状態を書かない・Math.random を使わない）
 import { VIEW_H, VIEW_W } from '../constants';
 import type { DecoDef } from '../rooms/types';
-import { AREA_ART, Baked, P, bake, brush, hashStr, hiso, inBand, mix, put, rgba, rng } from './core';
+import { AREA_ART, Baked, P, atL, bake, brush, hashStr, hiso, inBand, mix, opBake, put, rgba, rng } from './core';
 import type { FolkAct, FolkKind } from './npc';
 import type { HamiPose } from './foes';
 import type { CaptionView } from './caption';
@@ -12,7 +12,8 @@ const BG = AREA_ART.A1.bg;
 const TAU = Math.PI * 2;
 const M = (c: string, k: number) => inBand(mix(BG, c, k), 'A1');
 /** 裏の絹（紫を地へ寄せた L66 前後） */
-export const SILK = M(P.murasaki, 0.5);
+// 裏の絹: 紫を混ぜた色を L*73 に（紅の経緯 α0.35 を重ねても背景の帯 L64〜92 に残る）
+export const SILK = atL(mix(BG, P.murasaki, 0.55), 73);
 const KURO = '#0c070c';
 
 // ================================================================ 演出の状態（実装者が毎フレーム埋める。無ければ何も描かない）
@@ -64,9 +65,11 @@ const SEAM_OF: Record<number, number> = { 1: 0, 2: 0.25, 3: 0.5, 4: 0.75, 5: 1 }
 export interface RiftGeom { lw: number; x0: number; y0: number; x1: number; y1: number; coreX: number; coreY: number; ang: number }
 export function riftGeom(pw: number, ph: number): RiftGeom {
   const lw = Math.ceil(VIEW_W + Math.max(0, pw - VIEW_W) * 0.2) + 2;
-  const ref = Math.max(0, ph - VIEW_H) * 0.75 * 0.2, rng0 = Math.max(0, ph - VIEW_H) * 0.05;
-  const x1 = lw - 112, x0 = x1 - 190, y1 = 18 + ref - rng0 * 0.5, y0 = y1 + 190 * Math.tan(10 * Math.PI / 180);
-  return { lw, x0, y0, x1, y1, coreX: lw - 52, coreY: 78 - rng0 + ref, ang: Math.atan2(y1 - y0, x1 - x0) };
+  // 縦に長い部屋でも、いちばん上のカメラ（cy=0）で y 34〜88 に置く。下のカメラでは視差 0.2 で上へ逃げる（足場から離れる向き）
+  const ref = 0, rng0 = 0; void ph;
+  // 屋外の A1 の部屋の多くは上 2 段（y 0〜32）が地形なので、空の見える y 34〜88 に収める（西南西→東北東へ 8°）
+  const x1 = lw - 112, x0 = x1 - 180, y1 = 45 + ref - rng0 * 0.5, y0 = y1 + 180 * Math.tan(8 * Math.PI / 180);
+  return { lw, x0, y0, x1, y1, coreX: lw - 52, coreY: 80 - rng0 + ref, ang: Math.atan2(y1 - y0, x1 - x0) };
 }
 interface RiftArt { key: string; b: Baked; ox: number; oy: number; g: RiftGeom; spindle: (k: number) => Path2D; mid: (t: number) => [number, number]; hw: number }
 const riftCache = new Map<string, RiftArt>();
@@ -74,6 +77,7 @@ const riftCache = new Map<string, RiftArt>();
 export function bakeRift(roomId: string, pw: number, ph: number, stage: RiftStage, s: number): RiftArt {
   const key = roomId + ':' + stage + ':' + s + ':' + pw + 'x' + ph;
   const hit = riftCache.get(key); if (hit) return hit;
+  opBake.hit = true;
   const g = riftGeom(pw, ph), R = rng(hashStr(roomId + 'rift'));
   const ox = g.x0 - 16, oy = Math.min(g.y1, g.coreY) - 24, w = g.coreX + 18 - ox, h = Math.max(g.y0, g.coreY) + 26 - oy;
   const b = bake(w, h, s), x = b.x;
@@ -156,6 +160,7 @@ function drawCore(x: CanvasRenderingContext2D, cx: number, cy: number, r: number
 const nearCache = new Map<string, { b: Baked; core: [number, number] }>();
 export function bakeNear(roomId: string, pw: number, ph: number, s: number) {
   const key = roomId + ':' + s; const hit = nearCache.get(key); if (hit) return hit;
+  opBake.hit = true;
   const f = 0.2, w = Math.ceil(VIEW_W + Math.max(0, pw - VIEW_W) * f) + 2, h = Math.ceil(VIEW_H + Math.max(0, ph - VIEW_H) * f) + 2;
   const b = bake(w, h, s), x = b.x, R = rng(hashStr(roomId + 'near'));
   const horizon = h * 0.62 - 10, g = riftGeom(pw, ph);

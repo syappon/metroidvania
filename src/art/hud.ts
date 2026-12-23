@@ -8,7 +8,7 @@ import { kotobaBand, kotobaToast, paperBand } from './ui';
 import { drawItemArt, knot } from './props';
 import { hudTouch, bossBarTouch } from '../mobile/layout';
 import { getOpView } from './opening';
-import { drawCaption, drawSkipHint, drawSkipTag, skipTagRect } from './caption';
+import { captionRect, drawCaption, drawSkipHint, drawSkipTag, skipTagRect } from './caption';
 
 const cache = new Map<string, Baked>();
 function cached(key: string, w: number, h: number, s: number, draw: (x: CanvasRenderingContext2D) => void): Baked {
@@ -217,7 +217,10 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
   if (op && (op.captions?.length || op.skipTag || op.skipHint)) {
     const avoid = hudAvoid(pw, ph, lx, lw, lh, ly, op.objective?.text);
     if (op.skipTag) { const r = skipTagRect(0, 0); const sx = VIEW_W - r.w - 6 - hudTouch.roomShift, sy = ly + lh + 4; drawSkipTag(ctx, sx, sy); avoid.push({ x: sx, y: sy, w: r.w, h: r.h }); }
-    for (const c of op.captions ?? []) drawCaption(ctx, c, time, avoid);
+    for (const c of op.captions ?? []) { // 2 本目以降の帯は前の帯の下へ（語り＋声が同時に出るとき）
+      const r = captionRect(c, avoid); drawCaption(ctx, c, time, avoid);
+      if (c.kind !== 'say') avoid.push({ x: 0, y: r.y, w: VIEW_W, h: r.h });
+    }
     if (op.skipHint && op.skipHint > 0) drawSkipHint(ctx, op.skipHint);
   }
   ctx.restore();

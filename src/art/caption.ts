@@ -1,7 +1,7 @@
 // 導入演出の詞書（ART_BIBLE §11.7）: a 語り・b 台詞の短冊・c ほどく者の声、送り待ちの印、「↑」の印、飛ばすの札・案内
 // 画面座標。帯と文字は文言ごとに 1 回だけ焼き、字を出す表示（25 字/秒）は焼いた文字を行ごとのクリップ幅で見せる
 import { VIEW_H, VIEW_W } from '../constants';
-import { Baked, P, bake, fontM, hashStr, put, putPart, rgba, rng, scaleOf, textM } from './core';
+import { Baked, P, bake, fontM, hashStr, opBake, put, putPart, rgba, rng, scaleOf, textM } from './core';
 import { kotobaBand, paperBand } from './ui';
 
 export type CaptionKind = 'narr' | 'say' | 'voice';
@@ -63,6 +63,7 @@ function baked(v: CaptionView, r: Rect, s: number) {
   const key = v.kind + '|' + v.lines.join('\n') + '|' + (v.speaker ?? '') + '|' + r.w + 'x' + r.h + '@' + s;
   let b = bakeCache.get(key);
   if (b) return b;
+  opBake.hit = true;
   const seed = hashStr(key), size = SIZE[v.kind], n = Math.min(2, v.lines.length);
   const band = bake(r.w, r.h, s), text = bake(r.w, r.h, s);
   const lineY = (i: number) => (n === 2 ? (v.kind === 'say' ? 13.5 : 14.5) + i * (size + 3.5) : r.h / 2 + size * 0.36);
@@ -99,6 +100,9 @@ function baked(v: CaptionView, r: Rect, s: number) {
   bakeCache.set(key, b); if (bakeCache.size > 40) bakeCache.delete(bakeCache.keys().next().value as string);
   return b;
 }
+
+/** 帯を先に焼いておく（演出の開始時に呼ぶと、再生中のフレームで焼かない。焼き込みは文言と大きさで決まり、位置によらない） */
+export function prebakeCaption(v: CaptionView, s: number) { if (v.lines.length) baked(v, captionRect(v, []), s); }
 
 /** 詞書を描く（画面座標） */
 export function drawCaption(ctx: CanvasRenderingContext2D, v: CaptionView, time: number, avoid: Rect[]) {
