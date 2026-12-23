@@ -652,7 +652,7 @@ export const ROOMS_A1: RoomDef[] = [
     ],
     entities: [
       {kind: "save", x: 15, y: 14},
-      {kind: "lore", x: 6, y: 14, props: {text: "この先に結び目がある。糸喰いの大鼠が巣くっている。"}},
+      {kind: "lore", x: 6, y: 14, props: {text: "大鼠の巣。要の結び目を齧る音がする。"}},
       {kind: "npc", x: 23, y: 14, props: {id: "monban", who: "monban", lines: ["s8"], auto: "s8"}},
     ],
     deco: [
