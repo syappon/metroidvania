@@ -492,3 +492,13 @@ A1〜A4 に A09 天上糸の `I` シャフトを 6 か所（A1: 2 / A2: 1 / A3: 
 - **§8.2 のスティックだけの部分描き直し**はしていない（スティックが動くと操作レイヤー全体を描き直す。ボタン 8 個＋スティックで軽い）。
 - **T3〜T9・T14・T16（統計・性能・主観）**はプレイテスターの担当として未測定。ヘッドレス Chromium（ソフトウェア描画）では描画が 13ms を超えて自動の画質下げが働き、標準→低に下がることを確認した（実機の値ではない）。
 - Lighthouse のインストール可能判定（T15）は未実行（manifest・SW・アイコン・オフライン起動は Playwright で確認）。
+
+## PC-1（キーボード＋マウス, DESIGN §3.1）の実装
+- **構成**: `src/input.ts` に表記 `notation`（`A`/`BM`/`BK`、既定 `BM`）と `notationAfterKey`。`src/mouse.ts` がマウス（左=攻撃 `mouse:0`・右=ダッシュ `mouse:2`・サイド=鉤糸 `mouse:3`/`mouse:4`）。`src/hints.ts` がキー名を `{jump}` などの差し込みで埋める（`items.ts` の tutorial・W03 の説明文も雛形）。
+- **2 つ目のボタン**: Pointer Events では、別のボタンを押したままの押下・離しは `pointerdown`/`pointerup` ではなく `pointermove` で届く。そのため `e.buttons` のビットと押下中の tag の差分で押し・離しを決める（押しはキャンバス上のみ、離しは window のどこでも）。取りこぼした離しは次の `pointermove` でも離す。
+- **中ボタン**: `pointerdown` の `preventDefault` で互換の `mousedown` が出なくなり、自動スクロールも始まらない（`mousedown` にも念のため付けた）。
+- **表記の描き直し**: 取得の帯の `desc`・`tutorial`、案内トースト（`showHint`）の `text` は getter で、読むたびに今の入力源・表記で作る。
+- **操作一覧**: 中断メニューで入力源が `touch` 以外のとき（タッチ端末＋キーボードでは「操作の設定」と両方）。項目が 6 つになるときは行間 13。表は旧描画・絵巻とも同じ簡素な描き方。
+- **離脱確認**: `mode === 'play'` かつ入力源が `touch` 以外のときだけ（スマホでは出さない）。
+- **タイトルの操作一行**: ゲームパッド中はパッドの標準配置の文にした（従来はキーボードの文）。
+- 回帰テスト: `tools/pc-input.js`（実際の `page.mouse`/`page.keyboard`。サイドボタンだけは Playwright に無いので PointerEvent を合成）。

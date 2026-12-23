@@ -229,7 +229,7 @@ export function drawPauseArt(ctx: CanvasRenderingContext2D, v: PauseView) {
     x.strokeStyle = P.kindei; x.lineWidth = 0.8; x.beginPath(); x.moveTo(30, 34); x.lineTo(pw - 30, 34); x.moveTo(30, ph - 26); x.lineTo(pw - 30, ph - 26); x.stroke();
   }), px, py);
   v.options.forEach((o, i) => {
-    const y = py + 56 + i * (v.options.length > 4 ? 15 : 18), on = i === v.sel, tx = px + 66; // 5 項目（タッチ端末の「操作の設定」）は詰める
+    const y = py + 56 + i * (v.options.length > 5 ? 13 : v.options.length > 4 ? 15 : 18), on = i === v.sel, tx = px + 66; // 5 項目（タッチ端末の「操作の設定」）は詰める
     textM(ctx, o, tx, y, on ? P.sumi : P.usuzumi, 'left', 11, on);
     if (on) sel(ctx, tx - 10, y - 5);
   });
@@ -363,9 +363,9 @@ export function drawMapArt(ctx: CanvasRenderingContext2D, g: Game, time: number,
       textM(ctx, '渡し機', 16, VIEW_H - 16, P.usuzumi, 'left', 9);
       textM(ctx, nm, 48, VIEW_H - 16, P.gunjo, 'left', 11, true);
       ctx.font = fontM(11, true); const nx = 48 + ctx.measureText(nm).width + 8;
-      textM(ctx, hintText('warpOps', g.input.source), nx, VIEW_H - 16, P.usuzumi, 'left', 9);
+      textM(ctx, hintText('warpOps', g.input), nx, VIEW_H - 16, P.usuzumi, 'left', 9);
     } else textM(ctx, '渡し機がまだない', 16, VIEW_H - 16, P.usuzumi, 'left', 9);
-  } else textM(ctx, hintText('mapClose', g.input.source), 16, VIEW_H - 16, P.usuzumi, 'left', 9);
+  } else textM(ctx, hintText('mapClose', g.input), 16, VIEW_H - 16, P.usuzumi, 'left', 9);
 }
 
 // ---------------------------------------------------------------- エンディング: 布が閉じる → 縫い目に結び目 → 絵巻が巻き取られ、奥書と朱の方印

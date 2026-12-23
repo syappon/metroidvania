@@ -1,6 +1,6 @@
 import { PHYS, SCREEN_TH, SCREEN_TW, TILE, VIEW_H, VIEW_W } from './constants';
 import { Input } from './input';
-import { hintText, tutorialText } from './hints';
+import { hintText, tutorialText, itemDesc, HintKey } from './hints';
 import { GameState } from './state';
 import { RoomRT } from './world';
 import { Player } from './player';
@@ -551,7 +551,9 @@ export class Game {
     this.freezeT = 0.8;
     // 帯はツムギと重ならない側に出す（取得時の画面上の位置で決めて固定。PT R3 バグ5）
     const low = this.player.cy - this.cam.y < VIEW_H / 2;
-    this.banner = { title: it.name, desc: it.desc, t: 0, tutorial: tutorialText(it.id, this.input.source, it.tutorial), tutT: 0, low };
+    // 説明文・案内文は表記が変わったら次のフレームから描き直す（DESIGN §3.1.4）ので、読むたびに今の表記で作る
+    const inp = this.input, hasTut = !!tutorialText(it.id, inp);
+    this.banner = { title: it.name, get desc() { return itemDesc(it.id, inp); }, t: 0, get tutorial() { return hasTut ? tutorialText(it.id, inp) : undefined; }, tutT: 0, low };
     this.burst(this.player.cx, this.player.cy, '#ffe080', 16);
   }
 
@@ -563,8 +565,8 @@ export class Game {
         this.bossActive = true; b.introT = 0.8; this.bossBannerT = 1.6;
         for (const k of this.arenaSeal()) r.override.add(k);
         this.tele.emit('bossStart', { boss: b.bossId, room: r.def.id }); sfx('boss');
-        if (this.dyeFieldActive() && !this.st.has('A07')) this.showToast(hintText('dyeField', this.input.source), 4);
-        if (this.windFieldActive() && !this.st.has('A08')) this.showToast(hintText('windField', this.input.source), 4);
+        if (this.dyeFieldActive() && !this.st.has('A07')) this.showHint('dyeField', 4);
+        if (this.windFieldActive() && !this.st.has('A08')) this.showHint('windField', 4);
       }
     }
   }
@@ -898,6 +900,8 @@ export class Game {
 
   // ---------------------------------------------------------------- 演出
   showToast(text: string, t: number) { this.toast = { text, t }; }
+  /** 操作の案内を含むトースト。文は読むたびに今の入力源・表記で作る（§3.1.4） */
+  showHint(key: HintKey, t: number) { const inp = this.input; this.toast = { get text() { return hintText(key, inp); }, t }; }
   shake(t: number) { this.shakeT = Math.max(this.shakeT, t); }
   clank(x: number, y: number) { sfx('deny'); this.burst(x, y, '#ffffa0', 4); }
   burst(x: number, y: number, color: string, n: number) {

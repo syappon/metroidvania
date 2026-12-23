@@ -5,6 +5,8 @@ export type Action = 'left' | 'right' | 'up' | 'down' | 'jump' | 'attack' | 'das
 export type InputSource = 'keyboard' | 'touch' | 'gamepad';
 /** 接地を離れたときに入れるコヨーテ時間（MOBILE §5: タッチ入力中だけ 0.15 秒。PHYS.coyote は変えない） */
 export const TOUCH_COYOTE = 0.15;
+/** キーボード（マウス含む）の案内文の表記（DESIGN §3.1.4）: A=矢印＋ZXC、BM=WASD＋マウス、BK=WASD＋J/K/L */
+export type KeyNotation = 'A' | 'BM' | 'BK';
 export function coyoteFor(source: InputSource): number { return source === 'touch' ? TOUCH_COYOTE : PHYS.coyote; }
 
 const KEYMAP: Record<string, Action> = {
@@ -13,8 +15,19 @@ const KEYMAP: Record<string, Action> = {
   KeyZ: 'jump', Space: 'jump', KeyX: 'attack', KeyJ: 'attack',
   KeyC: 'dash', KeyK: 'dash', KeyV: 'hook', KeyL: 'hook',
   KeyF: 'dye', KeyU: 'dye', KeyR: 'heal', KeyI: 'heal',
-  KeyM: 'map', Tab: 'map', Escape: 'pause', Enter: 'pause',
+  KeyM: 'map', Tab: 'map', Escape: 'pause', KeyP: 'pause',
+  Enter: 'attack', KeyE: 'hook', // PC-1: Enter は攻撃（ポーズから外した）、E は鉤糸
 };
+/** 押したキーで表記を決める（§3.1.4）。共有キー F・R・Esc は表記を変えない */
+const NOTE_A = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyM']);
+const NOTE_BK = new Set(['KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'Enter']);
+const NOTE_B = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyE', 'KeyP', 'Tab']);
+export function notationAfterKey(cur: KeyNotation, code: string): KeyNotation {
+  if (NOTE_A.has(code)) return 'A';
+  if (NOTE_BK.has(code)) return 'BK';
+  if (NOTE_B.has(code)) return cur === 'A' ? 'BM' : cur;
+  return cur;
+}
 
 export class Input {
   private down = new Set<Action>();
@@ -28,6 +41,9 @@ export class Input {
   source: InputSource = 'keyboard';
   onSource: ((s: InputSource) => void) | null = null;
   setSource(s: InputSource) { if (this.source === s) return; this.source = s; if (this.onSource) this.onSource(s); }
+  /** キーボード中の案内文の表記（§3.1.4）。既定は B-マウス */
+  notation: KeyNotation = 'BM';
+  setNotation(n: KeyNotation) { this.notation = n; }
 
   attach(target: Window) {
     target.addEventListener('keydown', (e) => {
@@ -37,6 +53,7 @@ export class Input {
       e.preventDefault();
       if (e.repeat) return;
       this.setSource('keyboard');
+      this.setNotation(notationAfterKey(this.notation, e.code));
       this.vPress(a, e.code);
     });
     target.addEventListener('keyup', (e) => {
@@ -63,6 +80,8 @@ export class Input {
     this.down.delete(a);
     this.releasedQ.add(a);
   }
+  /** その tag で押下中か */
+  tagHeld(a: Action, tag: string) { return !!this.codes.get(a)?.has(tag); }
   /** tag の接頭辞が一致する押下をすべて離す（例: 't' ですべてのタッチ） */
   releaseTagged(prefix: string) {
     for (const [a, cs] of this.codes) for (const t of [...cs]) if (t.startsWith(prefix)) this.vRelease(a, t);

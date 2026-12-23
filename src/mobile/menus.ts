@@ -63,7 +63,7 @@ export class Menus {
     return [{ x: 196, y: 186, w: 34, size: 11 }, { x: 250, y: 186, w: 44, size: 11 }];
   }
   private pauseItems(): { x: number; y: number; w: number; size: number }[] {
-    const o = this.api.pauseOptions(), sp = o.length > 4 ? 15 : 18;
+    const o = this.api.pauseOptions(), sp = o.length > 5 ? 13 : o.length > 4 ? 15 : 18;
     return artCfg.enabled ? o.map((s, i) => ({ x: 204, y: 114 + i * sp, w: Math.max(80, textW(s, 11)), size: 11 }))
       : o.map((s, i) => ({ x: 200, y: 124 + i * sp, w: Math.max(80, textW('▶ ' + s, 11)), size: 11 }));
   }
