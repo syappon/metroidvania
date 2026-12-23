@@ -377,9 +377,18 @@ export function drawOmenThreads(ctx: CanvasRenderingContext2D, x0: number, x1: n
   }
   ctx.restore();
 }
-/** 予兆の窓の紅（0.3 秒の三角）と灯籠の振れ（1.2 秒の減衰振動 2 往復）。omen は 1.5 秒の進み 0..1 */
-export function omenWindowAlpha(omen: number): number { const t = omen * 1.5; return t <= 0 || t >= 0.3 ? 0 : 0.55 * (1 - Math.abs(t / 0.15 - 1)); }
-export function omenLanternAngle(omen: number): number { const t = omen * 1.5; return t <= 0 || t >= 1.2 ? 0 : 0.12 * Math.exp(-t * 1.6) * Math.sin(t / 1.2 * 2 * TAU); }
+/** 予兆の窓の紅と灯籠の振れ。omen は 1.5 秒の進み 0..1
+ *  opening-2（opening-1 §3 S0「窓が光る絵として分かりにくい」）: 0.3 秒の三角だけでは見落とされるので、
+ *  0.3 秒の閃き（α0.55）→ 0.45〜0.65 秒にもう一度（α0.4）→ 1.5 秒まで α0.2 から消えていく残り火、の 3 段に。
+ *  灯籠は ±0.12 → ±0.2rad（2 往復は同じ） */
+export function omenWindowAlpha(omen: number): number {
+  const t = omen * 1.5;
+  if (t <= 0 || t >= 1.5) return 0;
+  if (t < 0.3) return 0.55 * (1 - Math.abs(t / 0.15 - 1));
+  if (t >= 0.45 && t < 0.65) return Math.max(0.2, 0.4 * (1 - Math.abs((t - 0.45) / 0.1 - 1)));
+  return t < 0.45 ? 0.2 * Math.min(1, (t - 0.3) / 0.1) : 0.2 * (1.5 - t) / 0.85;
+}
+export function omenLanternAngle(omen: number): number { const t = omen * 1.5; return t <= 0 || t >= 1.2 ? 0 : 0.2 * Math.exp(-t * 1.6) * Math.sin(t / 1.2 * 2 * TAU); }
 
 // ================================================================ AD 確認・エンディングの一段で使う A1_02 の構図（S2 の②と同じ）
 /** 推奨の置き場所（§11.5・§11.6。部屋データには足さない）: 要の柱 x≈46.5 タイル、干し布 x48〜58、カメラは右画面（cx=480） */
