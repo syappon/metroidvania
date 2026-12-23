@@ -557,14 +557,18 @@ export function drawHamiActor(ctx: CanvasRenderingContext2D, x: number, yFeet: n
       silhouette(ctx, x, yFeet - 10, (c) => { c.translate(x, yFeet); c.scale(0.6, 0.6); c.translate(-x, -yFeet); hamiBody(c, { ...base, st: 'charge' }); }, P.usuzumi, 0.28);
       break;
     }
-    case 'tail': { // 反物の尾だけが右へ滑って消える（1 秒）。shadow と同じ薄墨 α0.28
-      const off = U * 46, fade = U < 0.8 ? 1 : (1 - U) / 0.2;
-      silhouette(ctx, x, yFeet - 10, (c) => {
-        c.translate(x + off * facing, yFeet); c.scale(facing * 0.6, 0.6);
-        const sw = Math.sin(time * 2.2) * 1.5, T = [[-17, -8], [-24, -5 + sw * 0.3], [-31, -2.5 + sw * 0.6], [-38, -1.5 + sw]];
-        c.beginPath(); c.moveTo(T[0][0], T[0][1] - 2.5); for (let i = 1; i < 4; i++) c.lineTo(T[i][0], T[i][1] - 2.5);
-        c.lineTo(T[3][0] - 1.5, T[3][1] + 1); c.lineTo(T[3][0], T[3][1] + 2.2); for (let i = 3; i >= 0; i--) c.lineTo(T[i][0], T[i][1] + 2.5); c.closePath(); c.fillStyle = '#000'; c.fill();
-      }, P.usuzumi, 0.28 * Math.max(0, fade));
+    case 'tail': { // 大鼠の後ろ半分（尻・蹴り出す後ろ足）と反物の尾が右へ滑って消える（1 秒）。shadow と同じ薄墨・輪郭なし
+      // opening-2: 尾だけ 0.6 倍・α0.28 では見落とされた（opening-1 §3 S5）。0.95 倍に、尻と後ろ足を足し、α0.36（地 L79 の上で L64＝背景の帯の下端）
+      const off = U * 46, fade = U < 0.8 ? 1 : (1 - U) / 0.2, px = x + off * facing; // 演出は u を進めず x を動かす（u は AD 一覧用）
+      silhouette(ctx, px, yFeet - 10, (c) => {
+        c.translate(px, yFeet); c.scale(facing * 0.95, 0.95); c.fillStyle = '#000';
+        const run = Math.sin(time * TAU * 4);
+        c.beginPath(); c.ellipse(-6, -9, 10, 7, -0.12, 0, TAU); c.fill(); // 尻（前は画面外＝上段の向こうへ抜けた所）
+        c.beginPath(); c.moveTo(-12, -6); c.lineTo(-6, -5); c.lineTo(-14 - run * 2, -0.6); c.lineTo(-19 - run * 2, 0); c.lineTo(-18 - run * 2, -1.6); c.closePath(); c.fill(); // 蹴り出す後ろ足
+        const sw = Math.sin(time * 2.2) * 1.5, T = [[-15, -9], [-24, -6 + sw * 0.3], [-33, -3 + sw * 0.6], [-42, -2 + sw]];
+        c.beginPath(); c.moveTo(T[0][0], T[0][1] - 3); for (let i = 1; i < 4; i++) c.lineTo(T[i][0], T[i][1] - 3);
+        c.lineTo(T[3][0] - 1.5, T[3][1] + 1); c.lineTo(T[3][0], T[3][1] + 2.6); for (let i = 3; i >= 0; i--) c.lineTo(T[i][0], T[i][1] + 3); c.closePath(); c.fill();
+      }, P.usuzumi, 0.36 * Math.max(0, fade));
       break;
     }
   }
