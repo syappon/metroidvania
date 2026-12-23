@@ -145,7 +145,14 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       }
       ctx.beginPath(); ctx.rect(x, y, w, h); ctx.fillStyle = rgba(band(P.gofun), interior ? 0.35 : 0.55); ctx.fill(); inkStroke(ctx, 0.7);
       const om = getOpView()?.omen, oa = om ? omenWindowAlpha(om) : 0;
-      if (oa > 0) { ctx.fillStyle = rgba(P.beni, oa); for (let k = 0; k < w - 1; k += 3) ctx.fillRect(x + k + 0.35, y + 0.4, Math.min(3, w - k) - 0.7, h - 0.8); } // S0 の予兆: 格子の隙間だけ紅（ぼかし・放射なし）
+      if (oa > 0) { // S0 の予兆: 格子の隙間だけ紅（ぼかし・放射なし）
+        ctx.fillStyle = rgba(P.beni, oa); for (let k = 0; k < w - 1; k += 3) ctx.fillRect(x + k + 0.35, y + 0.4, Math.min(3, w - k) - 0.7, h - 0.8);
+        // opening-2: 隙間の向こうに空の裂け目が覗く（右上がりの不規則な紅の筋。隙間の中だけに描く＝格子の墨は上に残る）
+        ctx.save(); ctx.beginPath(); for (let k = 0; k < w - 1; k += 3) ctx.rect(x + k + 0.35, y + 0.4, Math.min(3, w - k) - 0.7, h - 0.8); ctx.clip();
+        ctx.beginPath(); ctx.moveTo(x - 1, y + h * 0.62); ctx.lineTo(x + w * 0.3, y + h * 0.44); ctx.lineTo(x + w * 0.55, y + h * 0.4); ctx.lineTo(x + w * 0.8, y + h * 0.22); ctx.lineTo(x + w + 1, y + h * 0.16);
+        ctx.lineTo(x + w + 1, y + h * 0.26); ctx.lineTo(x + w * 0.78, y + h * 0.33); ctx.lineTo(x + w * 0.52, y + h * 0.47); ctx.lineTo(x + w * 0.28, y + h * 0.53); ctx.lineTo(x - 1, y + h * 0.7); ctx.closePath();
+        ctx.fillStyle = rgba(P.beni, Math.min(0.9, oa * 1.6)); ctx.fill(); ctx.restore();
+      }
       ctx.strokeStyle = rgba(LINE, 0.7); ctx.lineWidth = 0.6; ctx.beginPath();
       for (let k = 3; k < w - 1; k += 3) { ctx.moveTo(x + k, y); ctx.lineTo(x + k, y + h); }
       ctx.stroke();
