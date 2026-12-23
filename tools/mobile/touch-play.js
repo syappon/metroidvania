@@ -123,6 +123,25 @@ async function regressionM1(b) {
     await E.page.screenshot({ path: `${OUT}/m1-touch-texts.png` });
     await E.ctx.close();
   }
+  // プレイテスト mobile-1 §5-3: タイトルに 2 秒以上いても、プレイ最初の重いフレームで画質が落ちない。部屋の切替直後も窓を初期化
+  {
+    const E = await setupCfg(b, null);
+    const { page, T, G } = E;
+    const qd = () => page.evaluate(() => __mv.events.filter((e) => e.type === 'qualityDown' || e.name === 'qualityDown' || JSON.stringify(e).includes('qualityDown')).length);
+    const q = () => page.evaluate(() => JSON.parse(localStorage.getItem('tsumugi_touch_v1') || '{}').quality || 'std');
+    await sleep(2500); // タイトルで 2.5 秒
+    let p = G.tl(170, 131); await T.tap(p.x, p.y); await sleep(1200);
+    const a = [await E.st().then((s) => s.mode), await qd(), await q()];
+    await page.evaluate(() => __mv.warp('A1_08')); await sleep(1200);
+    const c = [await qd(), await q()];
+    ok('M1 PT§5-3 no quality drop right after title / room change', a[0] === 'play' && a[1] === 0 && a[2] === 'std' && c[0] === 0 && c[1] === 'std', `start ${a} afterWarp ${c}`);
+    // 本当に重い（毎フレーム 20ms）ときは 2 秒＋で 1 段下がる（仕組みが止まっていない）
+    await page.evaluate(() => { const c = document.querySelector('canvas:not(#touch)'); const x = c.getContext('2d'); const f = x.setTransform; x.setTransform = function (...a) { const t = performance.now(); while (performance.now() - t < 20); return f.apply(this, a); }; });
+    await sleep(3500);
+    const d = [await qd(), await q()];
+    ok('M1 PT§5-3 sustained heavy frames still lower quality one step', d[0] === 1 && d[1] === 'low', `${d}`);
+    await E.ctx.close();
+  }
   // 正しい layout は使われる（検証で捨てられない）
   {
     const E = await setupCfg(b, '{"layout":{"jump":[120,100]},"mirror":false}');
