@@ -51,8 +51,8 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
     const bk = r.def.id + ':' + s;
     let bgMs = 0;
     if (!bgArt || bgArt.key !== bk) { bgArt = bakeBg(r, s, bk); bgMs = bgArt.ms; }
-    // 足元霞: B8 の床は崩れる前の形で決める（床が変わっても焼き直さない）
-    if (!veil || veil.key !== bk) { const t1 = performance.now(); veil = { key: bk, b: bakeVeil(r, s, veilTiles(r)) }; bgMs += performance.now() - t1; }
+    // 足元霞の鍵は地形と同じ（壊した壁の数を含む: review/art-1 軽-2）。B8 の床は崩れる前の形で決める（床が変わっても焼き直さない）
+    if (!veil || veil.key !== key) { const t1 = performance.now(); veil = { key, b: bakeVeil(r, s, veilTiles(r)) }; bgMs += performance.now() - t1; }
     perf.bakeMs.push({ room: r.def.id, terrain: Math.round(roomArt.bakeMs * 10) / 10, bg: Math.round(bgMs * 10) / 10 });
     if (perf.bakeMs.length > 60) perf.bakeMs.shift();
   }

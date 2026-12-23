@@ -176,8 +176,9 @@ export function drawTitleArt(ctx: CanvasRenderingContext2D, time: number, v: Tit
   const rw = COVER + (SW - COVER) * e, lx = X0 + SW - rw;
   ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(lx + 2, Y0 + 3, rw, SH); // 影（ぼかさない）
   putPart(ctx, scroll, SW - rw, 0, rw, SH, lx, Y0);
-  const RW = 10 + 4 * (1 - e); // 巻いた紙の太さ（開くほど細る）
-  put(ctx, cachedUI('roll:' + Math.round(RW * 2), RW, SH + 10, s, (x) => bakeRoll(x, RW, SH + 10)), lx - RW + 1, Y0 - 5);
+  // 巻いた紙の太さ（開くほど細る）。0.5px 刻みに丸めて焼く（キャッシュの鍵と焼く幅を同じ値に: review/art-1 軽-1。開く間に焼くのは最大 9 枚）
+  const RW = Math.round((10 + 4 * (1 - e)) * 2) / 2;
+  put(ctx, cachedUI('roll', RW, SH + 10, s, (x) => bakeRoll(x, RW, SH + 10)), lx - RW + 1, Y0 - 5);
 
   // 本紙の上の文字（開き終わる頃に現れる）
   const a = Math.max(0, Math.min(1, (k - 0.7) / 0.3));
