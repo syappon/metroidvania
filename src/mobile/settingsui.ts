@@ -2,7 +2,7 @@
 import type { Input } from '../input';
 import type { Game } from '../game';
 import { VIEW_H, VIEW_W } from '../constants';
-import { P, MINCHO, cachedUI, put, scaleOf, rgba, textM } from './artkit';
+import { P, MINCHO, cachedUI, put, scaleOf, rgba, textM, hashStr } from './artkit';
 import { paperBand } from '../art/ui';
 import { knot } from '../art/props';
 import { touchCfg, saveTouchCfg, SIZES, QUALITIES } from './settings';
@@ -151,7 +151,7 @@ export class SettingsScreen {
       const dragging = this.drag?.btn === b.id;
       if (dragging) p = { ...p, x: this.drag!.x, y: this.drag!.y };
       x.globalAlpha = dragging ? 0.9 : 0.75;
-      drawButton(x, { cx: p.x, cy: p.y, r: p.r, ch: b.ch, pressed: false, dim: false, main: b.id === 'jump', dotted: !b.show(this.g), seed: b.id.length * 97 });
+      drawButton(x, { cx: p.x, cy: p.y, r: p.r, ch: b.ch, pressed: false, dim: false, main: b.id === 'jump', dotted: !b.show(this.g), seed: hashStr(b.id) });
       if (dragging && !this.drag!.ok) { x.globalAlpha = 1; x.strokeStyle = P.shu; x.lineWidth = 3; x.beginPath(); x.arc(p.x, p.y, p.r + 4, 0, Math.PI * 2); x.stroke(); }
       if (this.flash?.btn === b.id && performance.now() - this.flash.t < 400) { x.globalAlpha = 1; x.strokeStyle = P.shu; x.lineWidth = 2; x.beginPath(); x.arc(p.x, p.y, p.r + 4, 0, Math.PI * 2); x.stroke(); }
     }

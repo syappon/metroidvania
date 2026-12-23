@@ -2,7 +2,7 @@ import { DT, VIEW_H, VIEW_W } from './constants';
 import { Input } from './input';
 import { Game } from './game';
 import { drawHud, drawWorld, text } from './render';
-import { drawMap, mapStep, fmtTime } from './map';
+import { drawMap, mapStep, fmtTime, mapView } from './map';
 import { hasSave, clearSave, saveClearInfo } from './save';
 import { initAudio, setSound, sfx, soundOn } from './audio';
 import { ITEMS, ITEM_BY_ID } from './items';
@@ -11,6 +11,7 @@ import { artCfg, setArt, recordFrame } from './art';
 import { drawTitleArt, drawPauseArt, drawEndingArt } from './art/ui';
 import { coyoteFor } from './input';
 import { initMobile, KEYS_HELP_TOUCH, MenuUi, view, touchDevice } from './mobile';
+import { hudTouch } from './mobile/layout';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -247,7 +248,7 @@ const mv = {
   game: g,
   /** MOBILE §9 タッチのテレメトリ（misses / slides / downFlicker / stickDownMs / buttons.*.presses） */
   touch: mobile.controls.stats,
-  /** スマホ版の画面の状態（テスト用: 倍率・セーフエリア・内部解像度） */
-  view,
+  /** スマホ版の画面の状態（テスト用: 倍率・セーフエリア・内部解像度、タッチ時の HUD のずらし量） */
+  view, hud: hudTouch, mapView,
 };
 (window as any).__mv = mv;
