@@ -243,7 +243,7 @@ export interface RoomArt {
   dynFloor?: { b: Baked; y: number; floorY: number; cols: number[] };
 }
 /** 実行時に地形が書き換わる部屋（B8 の芯）: 床の行と柱。焼いた地形の鍵（部屋・壊した壁・scale）が変わらないので、床は焼き込みから外す */
-function dynFloorOf(r: RoomRT): { floorY: number; cols: number[] } | null {
+export function dynFloorOf(r: RoomRT): { floorY: number; cols: number[] } | null {
   const e = r.def.entities.find((q) => q.kind === 'boss' && q.props?.id === 'B8');
   if (!e) return null;
   const floorY = (e.props!.floorY as number) ?? 26, pillars = ((e.props!.pillars as [number, number][]) ?? []);

@@ -25,7 +25,7 @@ function loreLines(t: string): string[] {
 }
 
 export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number) {
-  if (artCfg.bgOnly) return; // AD 確認用の「背景だけ」
+  if (artCfg.bgOnly || artCfg.veilOnly) return; // AD 確認用の「背景だけ」「霞だけ」
   const st = g.st, s = scaleOf(ctx);
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   // ---- 左上の短冊: 体力（朱の結び）と糸量（糸巻きから伸びる金泥の糸）

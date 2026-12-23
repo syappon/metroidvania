@@ -47,7 +47,8 @@ export function rimOf(area: string): string | null { return styleOf(area).dark ?
 const ART_AREAS = new Set<AreaId>(['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8']);
 // AD 確認用（描画専用。ゲームの状態は変えない）: hitbox＝当たり判定の重ね描き / overlay＝足場オーバーレイ（立てる面の上辺をシアン、危険物の範囲をマゼンタ）/
 // bgOnly＝背景だけ（L0〜L4・足元霞・deco。地形・アクター・HUD・前霞を描かない）/ noVeil＝足元霞を切る（比較用）
-export const artCfg = { enabled: true, hitbox: false, overlay: false, bgOnly: false, noVeil: false };
+// veilOnly＝地＋足元霞だけ（§9.3 足元霞の形の判定用）
+export const artCfg = { enabled: true, hitbox: false, overlay: false, bgOnly: false, noVeil: false, veilOnly: false, veilMatte: '' };
 function readHash() { artCfg.enabled = !/classic/i.test(location.hash); }
 if (typeof location !== 'undefined') { readHash(); window.addEventListener('hashchange', readHash); }
 export function artOn(area: AreaId | undefined | null): boolean { return artCfg.enabled && !!area && ART_AREAS.has(area); }

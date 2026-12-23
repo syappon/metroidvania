@@ -2,7 +2,7 @@
 // ブロックは「隣接の形 × 色 × 実体/非実体」の 16×16 を実解像度で焼いてキャッシュし、毎フレームは drawImage だけ
 import { TILE, VIEW_H, VIEW_W } from '../constants';
 import type { RoomRT } from '../world';
-import { Baked, P, bake, rgba } from './core';
+import { Baked, P, bake, mix, rgba } from './core';
 
 const cache = new Map<string, Baked>();
 const RAD = 1; // 角丸 1px
@@ -164,14 +164,18 @@ export function drawGoldDust(ctx: CanvasRenderingContext2D, cx: number, cy: numb
 }
 
 // ---------------------------------------------------------------- 凍結床（B7）: 白群の氷の膜（厚さ 3px）＋墨の下縁＋斜めの光。溶ける 0.5 秒は膜が薄くなって点滅
+/** 凍結床の膜の色（白群を群青へ寄せた中間明度） */
+const ICE = mix(P.byakugun, P.gunjo, 0.4);
 export function drawIce(ctx: CanvasRenderingContext2D, ice: { x0: number; x1: number; y: number; t: number }[], time: number) {
   ctx.save();
   for (const ic of ice) {
     const X = ic.x0 * TILE, W = (ic.x1 - ic.x0 + 1) * TILE, Y = ic.y * TILE;
     const melt = ic.t < 0.5 && Math.floor(ic.t * 12) % 2 === 1;
     ctx.globalAlpha = melt ? 0.45 : 0.95;
-    ctx.fillStyle = P.byakugun; ctx.fillRect(X, Y - 1, W, 4);
-    ctx.fillStyle = P.sumi; ctx.fillRect(X, Y + 3, W, 0.8); ctx.fillRect(X, Y - 1.6, W, 0.6); // 膜の上下に墨（胡粉の雪の上縁と分ける）
+    // 最終修正（review-4 §2 B7 の条件）: 膜を群青寄りの白群（L*≈58、胡粉の雪 L*95 から 35 以上）にし、厚さ 5px・上下に墨 1px。グレースケールでも範囲が読める
+    ctx.fillStyle = ICE; ctx.fillRect(X, Y - 2, W, 5);
+    ctx.fillStyle = P.sumi; ctx.fillRect(X, Y + 3, W, 1); ctx.fillRect(X, Y - 3, W, 1); // 膜の上下に墨（胡粉の雪の上縁と分ける）
+    ctx.fillRect(X - 0.5, Y - 3, 1, 7); ctx.fillRect(X + W - 0.5, Y - 3, 1, 7); // 範囲の両端
     ctx.fillStyle = rgba('#ffffff', 0.85); // 斜めの光（止まった筋。またたかない）
     for (let k = X + 5; k < X + W - 3; k += 11) { ctx.beginPath(); ctx.moveTo(k, Y + 2.6); ctx.lineTo(k + 2.4, Y - 0.6); ctx.lineTo(k + 3.4, Y - 0.6); ctx.lineTo(k + 1, Y + 2.6); ctx.closePath(); ctx.fill(); }
   }

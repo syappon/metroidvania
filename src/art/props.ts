@@ -195,7 +195,10 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
       break;
     }
     case 'crate': { // 唐櫃風の木箱
-      ctx.beginPath(); ctx.rect(x + 0.5, y + 0.5, w - 1, h - 1); ctx.fillStyle = soft(P.taisha, 0.3); ctx.fill(); inkStroke(ctx);
+      ctx.beginPath(); ctx.rect(x + 0.5, y + 0.5, w - 1, h - 1); ctx.fillStyle = soft(P.taisha, 0.3); ctx.fill();
+      // 輪郭は左・上・右の 3 辺だけ（底は床の線と重なるので引かない＝立てる面のすぐ上に背景の水平な墨線を置かない: §2.4-2）
+      ctx.beginPath(); ctx.moveTo(x + 0.5, y + h); ctx.lineTo(x + 0.5, y + 0.5); ctx.lineTo(x + w - 0.5, y + 0.5); ctx.lineTo(x + w - 0.5, y + h);
+      if (DARK) inkStroke(ctx); else { ctx.strokeStyle = rgba(LINE, 0.55); ctx.lineWidth = LN; ctx.stroke(); } // 明るい地は淡く（天板の線が足場の高さの横線に見えないように）
       ctx.beginPath(); ctx.moveTo(x + 1.5, y + 3.5); ctx.lineTo(x + w - 1.5, y + 3.5); ctx.strokeStyle = rgba(ULN(), 0.5); ctx.lineWidth = 0.4; ctx.stroke(); // 蓋の合わせ目（天板の帯は描かない）
       ctx.strokeStyle = rgba(LINE, 0.5); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(x + w / 2, y + 3.5); ctx.lineTo(x + w / 2, y + h - 0.5); ctx.stroke();
       ctx.fillStyle = band(P.kindei); ctx.fillRect(x + w / 2 - 1.5, y + h * 0.45, 3, 2.5); ctx.strokeStyle = LINE; ctx.lineWidth = 0.4; ctx.strokeRect(x + w / 2 - 1.5, y + h * 0.45, 3, 2.5);

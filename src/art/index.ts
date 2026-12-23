@@ -6,15 +6,14 @@ import { RoomRT } from '../world';
 import type { DecoDef } from '../rooms/types';
 import { drawDecos } from '../deco';
 import { AREA_ART, P, artCfg, artOn, brush, harai, rgba, rimOf, scaleOf, setArt, styleOf } from './core';
-import { RoomArt, bakeParts, bakeRoom, drawDynFloor, drawWater, paperPattern, roomKey } from './terrain';
+import { RoomArt, bakeParts, bakeRoom, drawDynFloor, drawWater, dynFloorOf, paperPattern, roomKey } from './terrain';
 import { BgArt, bakeBg, drawBgLayers, drawFrontKasumi, isInterior } from './bg';
 import { drawFigure, drawSlash, poseFromPlayer, basePose, Pose } from './tsumugi';
 import { drawFoe, withRim } from './foes';
 import { drawCrusherArt, drawDecoArt, drawDoorArt, drawFenceCell, drawGrainArt, drawItemArt, drawLoreArt, drawProjArt, drawWarpArt, drawWheelArt, setDecoArea } from './props';
 import { drawHudArt } from './hud';
 import { drawDyeBlocks, drawGoldDust, drawIce, drawKnotGate, drawUpdrafts, prepDye, prepDyeAll } from './gimmick';
-import { bakeVeil, drawFootingOverlay } from './footing';
-import type { Baked } from './core';
+import { VeilArt, bakeVeil, drawFootingOverlay, drawVeil, veilBands } from './footing';
 
 export { artOn, drawHudArt, artCfg, setArt };
 
@@ -24,12 +23,19 @@ export function recordFrame(ms: number) { perf.frames++; perf.sum += ms; if (ms 
 
 let roomArt: RoomArt | null = null;
 let bgArt: BgArt | null = null;
-let veil: { key: string; b: Baked } | null = null;
+let veil: { key: string; b: VeilArt } | null = null;
 let decoSplit: { room: unknown; art: DecoDef[]; old: DecoDef[] } | null = null;
 const ART_DECO = new Set(['beam', 'post', 'flag', 'tree', 'lantern', 'roof', 'window', 'barrel', 'cart', 'keys', 'roots', 'banner', 'crate', 'arch', 'cloth', 'chain', 'rope', 'pipe', 'waterfall', 'furnace', 'gear', 'shelf', 'abacus', 'globe', 'plumb', 'bell', 'icicle', 'tent', 'snow', 'threads']);
 
 /** 足元霞の濃さ（霞の中で背景の辺の明度差が 8 を大きく割る濃さ） */
 const VEIL_A = 0.8;
+/** 足元霞を決めるタイル: B8 の芯は床が崩れる前（床の列を全部 '#'）の形。ほかの部屋は今のタイル */
+function veilTiles(r: RoomRT): string[][] | undefined {
+  const d = dynFloorOf(r); if (!d) return undefined;
+  const t = r.tiles.map((row) => row.slice());
+  for (const tx of d.cols) for (let k = 0; k < 2; k++) if (t[d.floorY + k]) t[d.floorY + k][tx] = '#';
+  return t;
+}
 
 export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   const r = g.room, area = AREAS[r.def.area], s = scaleOf(ctx);
@@ -45,7 +51,8 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
     const bk = r.def.id + ':' + s;
     let bgMs = 0;
     if (!bgArt || bgArt.key !== bk) { bgArt = bakeBg(r, s, bk); bgMs = bgArt.ms; }
-    if (!veil || veil.key !== bk) { const t1 = performance.now(); veil = { key: bk, b: bakeVeil(r, s, (x) => paperPattern(x, AREA_ART[r.def.area] ? r.def.area : 'A1', s, styleOf(r.def.area).silk), VEIL_A) }; bgMs += performance.now() - t1; }
+    // 足元霞: B8 の床は崩れる前の形で決める（床が変わっても焼き直さない）
+    if (!veil || veil.key !== bk) { const t1 = performance.now(); veil = { key: bk, b: bakeVeil(r, s, veilTiles(r)) }; bgMs += performance.now() - t1; }
     perf.bakeMs.push({ room: r.def.id, terrain: Math.round(roomArt.bakeMs * 10) / 10, bg: Math.round(bgMs * 10) / 10 });
     if (perf.bakeMs.length > 60) perf.bakeMs.shift();
   }
@@ -60,6 +67,11 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   ctx.save(); ctx.translate(-cx, -cy);
   ctx.fillStyle = paperPattern(ctx, AREA_ART[r.def.area] ? r.def.area : 'A1', s, styleOf(r.def.area).silk); ctx.fillRect(cx, cy, VIEW_W, VIEW_H);
   ctx.restore();
+  if (artCfg.veilOnly) { // AD 確認用: 地＋足元霞だけ（veilMatte: 地の代わりに黒/白の無地に置く＝霞の不透明度を画素ごとに測るため）
+    if (artCfg.veilMatte) { ctx.fillStyle = artCfg.veilMatte; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
+    if (veil && !artCfg.noVeil) { ctx.save(); ctx.translate(-cx, -cy); drawVeil(ctx, veil.b, cx, cy, VEIL_A); ctx.restore(); }
+    return;
+  }
   // L1〜L4
   drawBgLayers(ctx, bga, cx, cy);
   // A8: 金砂子が上へゆっくり流れる（またたかない。§2.4-7）
@@ -71,8 +83,8 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   setDecoArea(r.def.area);
   for (const d of decoSplit.art) if (!d.fg) drawDecoArt(ctx, d, time, interior);
   if (decoSplit.old.length) drawDecos(ctx, decoSplit.old, false, area, time);
-  // 足元霞（§2.4-2）: 立てる面の高さと危険物の真上の背景・装飾を、料紙の地の霞で切る（部屋に固定）
-  if (veil && !artCfg.noVeil) ctx.drawImage(veil.b.c, cx * s, cy * s, VIEW_W * s, VIEW_H * s, cx, cy, VIEW_W, VIEW_H);
+  // 足元霞（§2.4-2・§4.4）: 立てる面の高さと危険物の真上の背景・装飾を、L4 近霞の色のすやり霞で切る（部屋に固定）
+  if (veil && !artCfg.noVeil) drawVeil(ctx, veil.b, cx, cy, VEIL_A);
   if (artCfg.bgOnly) { // AD 確認用: 背景だけ（L0〜L4・足元霞・deco）
     for (const d of decoSplit.art) if (d.fg) drawDecoArt(ctx, d, time, interior);
     if (decoSplit.old.length) drawDecos(ctx, decoSplit.old, true, area, time);
@@ -281,4 +293,14 @@ function bench(n = 10) {
   roomArt = null;
   return out;
 }
-(window as any).__mvArt = { perf, poseSheet, setArt, cfg: artCfg, bakeParts, bench };
+/** 計測用: 全部屋の足元霞の帯（芯の矩形）の統計（描画専用） */
+function veilStats() {
+  return Object.values(ROOMS).map((def) => { const rt = new RoomRT(def, new Set()); return { id: def.id, pw: rt.pw, ph: rt.ph, bands: veilBands(rt, veilTiles(rt)).map((b) => [Math.round(b.x0), Math.round(b.x1), b.y0, b.y1]) }; });
+}
+/** 計測用: 今の部屋の足元霞を n 回焼き直した平均 ms（描画専用） */
+function benchVeil(n = 10) {
+  const g = (window as any).__mv.game as Game, t0 = performance.now();
+  for (let i = 0; i < n; i++) bakeVeil(g.room, 2, veilTiles(g.room));
+  return (performance.now() - t0) / n;
+}
+(window as any).__mvArt = { perf, poseSheet, setArt, cfg: artCfg, bakeParts, bench, veilStats, benchVeil };
