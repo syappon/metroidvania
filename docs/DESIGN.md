@@ -485,7 +485,7 @@ type RoomDef = {
 - `warp(roomId, x?, y?)`, `give(itemId)`, `setSpeed(multiplier)`（デバッグ用。ゲーム内からは使えない）。
 - ゲートのタイル・扉は部屋データ上で必要能力が判定できるため、`gateSeen` は「ゲートが画面に映った時」に記録する（H1 の指標 a に使用）。
 - **（OP-1）導入演出のイベント**（H6 の指標に使う）: `cutsceneStart { id, first, room }` / `cutsceneEnd { id, skipped, dur }`（部屋を出て打ち切ったときは `left: true`）/ `captionShown { id }` / `npcTalk { id, room }` / `objective { id: 'chase'|'knots'|'gate', text }` / `guideShown { room }`（導きの糸がその周回で初めて出た部屋）。`newGame` に `{ opening }`。
-- **（OP-1）`window.__mv` の追加**: `flags()`・`seen()`・`resetSeen()`、`op.state()`（場面・ロック・フラグ・目的・帯・NPC・裂け目の段階）・`op.skip()`・`op.setFlag(name, on?)`・`op.auto(on?)`・`op.view()`・`op.tagRect()`。**`newGame(opts?)` / `continueGame(opts?)` は既定で導入演出を即座に終わりの状態へ進める**（ボットが演出で止まらない。ロックせず、一度見たを記録しない）。人間と同じ導入は `newGame({ opening: true })`（タイトルの「はじめから」と同じ）。`warp`・`give` から始めた場合も既定どおり飛ばす。
+- **（OP-1）`window.__mv` の追加**: `flags()`・`seen()`・`resetSeen()`、`op.state()`（場面・ロック・フラグ・目的・帯・NPC・裂け目の段階）・`op.skip()`・`op.setFlag(name, on?)`・`op.auto(on?)`・`op.view()`・`op.tagRect()`。**`newGame(opts?)` / `continueGame(opts?)` は既定で導入演出を即座に終わりの状態へ進める**（ボットが演出で止まらない。ロックせず、一度見たを記録しない）。人間と同じ導入は `newGame({ opening: true })`（タイトルの「はじめから」と同じ）。`warp`・`give` を呼んだ時点でも演出は飛ばす側に切り替わる（ボット・テストの手順が導入で止まらない。`op.auto(false)` で戻せる）。
 
 ---
 

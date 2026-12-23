@@ -263,7 +263,7 @@ requestAnimationFrame(frame);
 
 // ---------------------------------------------------------------- テレメトリ / デバッグAPI（DESIGN §11）
 /** デバッグ API から始めるときは導入演出を即座に終わりの状態へ進める（ボットが導入で止まらない: OPENING §12-4） */
-function ensureStarted() { if (g.mode === 'title') g.newGame({ opening: false }); }
+function ensureStarted() { if (g.mode === 'title') g.newGame({ opening: false }); else g.story.auto = true; } // warp・give を使った時点でボット扱い（演出で止めない。__mv.op.auto(false) で戻せる）
 const mv = {
   getState() {
     const p = g.player, st = g.st;

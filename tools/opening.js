@@ -42,7 +42,8 @@ const endState = (p) => p.evaluate(() => new Promise((res) => {
   };
   take();
 }));
-const sameEnd = (a, b) => { const strip = (x) => JSON.stringify({ ...x, enemies: x.enemies.map((e) => e[0]) }); return strip(a) === strip(b) && a.enemies.every((e, i) => Math.abs(e[1] - b.enemies[i][1]) <= 8 && Math.abs(e[2] - b.enemies[i][2]) <= 8); };
+// 敵は同じ出現位置から。ロック解除の最初の描画までに数フレーム進むことがあるので 1 タイルまでのずれは許す
+const sameEnd = (a, b) => { const strip = (x) => JSON.stringify({ ...x, enemies: x.enemies.map((e) => e[0]) }); return strip(a) === strip(b) && a.enemies.every((e, i) => Math.abs(e[1] - b.enemies[i][1]) <= 16 && Math.abs(e[2] - b.enemies[i][2]) <= 16); };
 
 async function pcKeyboard(b) {
   console.log('--- PC キーボード: 新規開始 → S0 → S2 → 目的の短冊');
@@ -221,7 +222,7 @@ async function bossAndAfter(b) {
   console.log('--- S9 巣の主 → B1 撃破 → S10 縫い留め → S11 ヨリ / ほどく者の声 / 空の裂け目の段階 / エンディングの一段');
   const { ctx, p, errs } = await page(b, { seed: {} });
   await p.keyboard.press('Space'); await sleep(300);
-  await p.evaluate(() => { __mv.resetSeen(); __mv.game.newGame({ opening: true }); __mv.op.setFlag('op.tear'); __mv.give(['A02']); __mv.game.debugWarp('A1_17', 14, 14); });
+  await p.evaluate(() => { __mv.resetSeen(); __mv.game.newGame({ opening: true }); __mv.op.setFlag('op.tear'); __mv.game.st.items.add('A02'); __mv.game.debugWarp('A1_17', 14, 14); });
   const s9 = await until(p, () => __mv.op.state().scene === 's9', 3000);
   ok('A1_17 で S9（ロック）', !!s9 && (await op(p)).locked);
   await sleep(1300); await shot(p, '11-s9-gnaw');
