@@ -12,6 +12,8 @@ import { drawTitleArt, drawPauseArt, drawEndingArt } from './art/ui';
 import { coyoteFor } from './input';
 import { initMobile, KEYS_HELP_TOUCH, MenuUi, view, touchDevice } from './mobile';
 import { hudTouch } from './mobile/layout';
+import { initMouse } from './mouse';
+import { hintText, KEY_TABLE, KEY_TABLE_HEAD, NOTATION_COL, PAD_LAYOUT } from './hints';
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const ctx = canvas.getContext('2d')!;
@@ -20,6 +22,8 @@ const input = new Input();
 input.attach(window);
 input.onAny = () => initAudio();
 const g = new Game(input);
+// PC のマウス（DESIGN §3.1.3）
+const mouse = initMouse(input, canvas, () => g.mode === 'play');
 
 // ---------------------------------------------------------------- タイトル / ポーズ
 // メニューの選択状態（タッチのタップからも同じ値を触る: MOBILE §7）
@@ -55,15 +59,22 @@ function titleStep() {
   }
   Object.assign(ui, { titleSel, confirm, confirmSel });
 }
-/** 中断メニューの項目（タッチ端末では「操作の設定」を足す: MOBILE §7） */
+/** 中断メニューの項目（タッチ端末では「操作の設定」、PC（入力源がキーボードかゲームパッド）では「操作一覧」を足す: MOBILE §7・DESIGN §3.1.4） */
 function pauseOptions(): string[] {
   const o = ['再開', `音: ${soundOn ? 'ON' : 'OFF'}`, `絵: ${artCfg.enabled ? '絵巻' : '旧描画'}`];
   if (touchDevice) o.push('操作の設定');
+  if (input.source !== 'touch') o.push('操作一覧');
   o.push('タイトルへ戻る');
   return o;
 }
+/** 中断メニューの「操作一覧」を開いているか */
+let keysOpen = false;
 function pauseStep() {
   if (ui.settings || ui.edit) { mobile.menus.settings.step(); return; }
+  if (keysOpen) { // 決定 or 中断キーで閉じる
+    if (input.source === 'touch' || input.pressed('jump') || input.pressed('attack') || input.pressed('pause')) { keysOpen = false; input.clearAll(); }
+    return;
+  }
   const opts = pauseOptions(), n = opts.length;
   ui.pauseSel = Math.min(ui.pauseSel, n - 1);
   if (input.pressed('pause')) { g.mode = 'play'; input.clearAll(); return; }
@@ -75,17 +86,17 @@ function pauseStep() {
     else if (ui.pauseSel === 1) setSound(!soundOn);
     else if (ui.pauseSel === 2) setArt(!artCfg.enabled); // 描画の切替（絵巻 ⇔ 旧描画）。ゲームの状態は変えない
     else if (o === '操作の設定') { ui.settings = true; mobile.menus.settings.sel = 0; }
+    else if (o === '操作一覧') keysOpen = true;
     else { g.mode = 'title'; ui.titleSel = 0; }
     input.clearAll();
   }
 }
 
-const KEYS_HELP_PC = '←→移動 Z跳 X攻撃 C疾走 V鉤糸 F染め替え R縫い直し ↑調べる M地図 Esc中断';
-/** タイトルの操作説明（タッチ中はタッチ用の文: MOBILE §4） */
-const keysHelp = () => mobile.touchActive() ? KEYS_HELP_TOUCH : KEYS_HELP_PC;
+/** タイトルの操作説明（タッチ中はタッチ用の文: MOBILE §4。キーボードは最後に使った表記: DESIGN §3.1.4） */
+const keysHelp = () => mobile.touchActive() ? KEYS_HELP_TOUCH : hintText('titleKeys', input);
 const artNote = () => mobile.touchActive() ? `絵: ${artCfg.enabled ? '絵巻（止 → 中断メニューで旧描画に切替）' : '旧描画（中断メニューで絵巻に戻す）'}`
   : `絵: ${artCfg.enabled ? '絵巻（Esc 中断メニュー / URL #classic で旧描画）' : '旧描画（中断メニューで絵巻に戻す）'}`;
-const endPrompt = () => mobile.touchActive() ? 'タップでタイトルへ（つづきからは最後の糸車から、残りの収集へ）' : 'Z でタイトルへ（つづきからは最後の糸車から、残りの収集へ）';
+const endPrompt = () => hintText('endPrompt', input);
 function drawTitle(time: number) {
   if (artCfg.enabled) { // 絵巻のタイトル（§8）。項目・順序・選択は同じ値を渡すだけ
     const ci = saveClearInfo();
@@ -157,9 +168,29 @@ function drawEnding() {
     ctx.globalAlpha = 1;
   }
 }
+/** 「操作一覧」: 3.1.1 の表を A・B-マウス・B-キーの 3 列で 1 画面に出し、今の表記の列を強調する。ゲームパッド中は標準配置 */
+function drawKeys() {
+  ctx.fillStyle = 'rgba(12,10,8,0.94)'; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  text(ctx, '― 操作一覧 ―', VIEW_W / 2, 20, '#f0e0c0', 'center', 12);
+  if (input.source === 'gamepad') {
+    PAD_LAYOUT.forEach(([k, v], i) => {
+      text(ctx, k, VIEW_W / 2 - 12, 52 + i * 17, '#c0b090', 'right', 10);
+      text(ctx, v, VIEW_W / 2 + 12, 52 + i * 17, '#ffe8a0', 'left', 10);
+    });
+  } else {
+    const cur = NOTATION_COL[input.notation], xs = [14, 118, 218, 340], top = 40, lh = 15;
+    ctx.fillStyle = 'rgba(255,232,160,0.12)';
+    ctx.fillRect(xs[cur] - 5, top - 11, (cur < 3 ? xs[cur + 1] : VIEW_W - 8) - xs[cur], lh * (KEY_TABLE.length + 1) + 4);
+    KEY_TABLE_HEAD.forEach((h, c) => text(ctx, h + (c === cur ? '（いま）' : ''), xs[c], top, c === cur ? '#ffe8a0' : '#a09080', 'left', 9));
+    KEY_TABLE.forEach((row, i) => row.forEach((cell, c) =>
+      text(ctx, cell, xs[c], top + (i + 1) * lh, c === 0 ? '#c0b090' : c === cur ? '#fff4d0' : '#8a7c6c', 'left', 9)));
+  }
+  text(ctx, hintText('keysClose', input), VIEW_W / 2, VIEW_H - 8, '#a09080', 'center', 8);
+}
 function drawPause() {
   if (ui.settings) { if (!ui.edit) mobile.menus.settings.draw(ctx); return; }
-  const opts = pauseOptions(), sp = opts.length > 4 ? 15 : 18, pauseSel = ui.pauseSel;
+  if (keysOpen) { drawKeys(); return; }
+  const opts = pauseOptions(), sp = opts.length > 5 ? 13 : opts.length > 4 ? 15 : 18, pauseSel = ui.pauseSel;
   if (artCfg.enabled) { drawPauseArt(ctx, { options: opts, sel: pauseSel, stats: `収集率 ${g.st.collected}/${ITEMS.length}　プレイ時間 ${fmtTime(g.st.playTimeSec)}　死亡 ${g.st.deaths}` }); return; }
   ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   text(ctx, '― 中断 ―', VIEW_W / 2, 90, '#f0e0c0', 'center', 14);
@@ -171,6 +202,7 @@ function drawPause() {
 function stepOnce() {
   mobile.beforeStep(); // ゲームパッド（MOBILE §4）
   input.beginStep();
+  if (g.mode !== 'pause') keysOpen = false;
   switch (g.mode) {
     case 'title': titleStep(); break;
     case 'pause': pauseStep(); break;
@@ -187,6 +219,7 @@ function frame(now: number) {
   while (acc >= DT && n < 2000) { stepOnce(); acc -= DT; n++; }
   render();
   mobile.frame(time);
+  mouse.frame();
   requestAnimationFrame(frame);
 }
 function render() {

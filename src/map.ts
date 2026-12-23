@@ -95,9 +95,9 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   if (g.mapWarp) {
     const list = g.warpList();
     const w = list[g.mapSel];
-    const ops = hintText('warpOpsClassic', g.input.source);
+    const ops = hintText('warpOpsClassic', g.input);
     text(ctx, w ? `渡し機: ${AREAS[w.area as keyof typeof AREAS].name}${ops ? `  （${ops}）` : ''}` : '渡し機がまだない', 12, VIEW_H - 10, '#a0f0ff', 'left', 9);
-  } else text(ctx, hintText('mapClose', g.input.source), 12, VIEW_H - 10, '#a09080', 'left', 9);
+  } else text(ctx, hintText('mapClose', g.input), 12, VIEW_H - 10, '#a09080', 'left', 9);
 }
 
 export function fmtTime(s: number) {
