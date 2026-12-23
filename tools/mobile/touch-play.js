@@ -91,6 +91,28 @@ async function regressionM1(b) {
       `time ${t0}->${s1.playTimeSec} jump ${j0}->${j1} attack ${a0}->${a1} errs ${E.errs.slice(0, 1).join('|')}`);
     await E.ctx.close();
   }
+  // 中-2: iOS の「ホーム画面に追加」の札を閉じずにプレイへ進んでも、札の外のタッチはスティック・ボタンに届く
+  {
+    const E = await setupCfg(b, null, devices['iPhone 13 landscape']);
+    const { page, T, G } = E;
+    const hint0 = await page.evaluate(() => __mv.menus.iosHint);
+    let p = G.tl(170, 131); await T.tap(p.x, p.y); await sleep(400); // はじめから（札は閉じない）
+    await page.evaluate(() => { __mv.warp('A1_04'); __mv.game.enemies = []; }); await sleep(500);
+    const s0 = await E.st();
+    await T.down(1, G.stick.x, G.stick.y); await sleep(50); await T.move(1, G.stick.x + 45, G.stick.y + 4); await sleep(600);
+    const s1 = await E.st(); await T.up(1); await sleep(300);
+    const j0 = await E.presses('jump'); await T.tap(G.jump.x, G.jump.y); await sleep(80); const j1 = await E.presses('jump');
+    const hint1 = await page.evaluate(() => __mv.menus.iosHint);
+    await page.screenshot({ path: `${OUT}/m1-ios-hint-play.png` });
+    ok('M1 中-2 iOS hint open during play: stick and jump still work', hint0 && hint1 && s0.mode === 'play' && s1.x > s0.x + 30 && j1 === j0 + 1, `hint ${hint0}/${hint1} mode ${s0.mode} x ${s0.x}->${s1.x} jump ${j0}->${j1}`);
+    // 札の中のタッチは札を閉じるだけ（跳にならない）
+    await sleep(300);
+    const y0 = (await E.st()).y;
+    await T.tap(G.v.W / 2, G.v.H - G.v.safeB - 60); await sleep(150);
+    const hint2 = await page.evaluate(() => __mv.menus.iosHint);
+    ok('M1 中-2 tap inside hint closes it without jumping', !hint2 && (await E.presses('jump')) === j1 && Math.abs((await E.st()).y - y0) < 2 && E.errs.length === 0, `hint ${hint2}`);
+    await E.ctx.close();
+  }
   // 正しい layout は使われる（検証で捨てられない）
   {
     const E = await setupCfg(b, '{"layout":{"jump":[120,100]},"mirror":false}');

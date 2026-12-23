@@ -250,5 +250,7 @@ const mv = {
   touch: mobile.controls.stats,
   /** スマホ版の画面の状態（テスト用: 倍率・セーフエリア・内部解像度、タッチ時の HUD のずらし量） */
   view, hud: hudTouch, mapView,
+  /** テスト用: メニューのタッチ状態（iOS の札 iosHint・画面に触れて開く gate） */
+  menus: mobile.menus,
 };
 (window as any).__mv = mv;

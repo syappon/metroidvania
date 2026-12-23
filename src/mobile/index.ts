@@ -22,9 +22,11 @@ export function initMobile(g: Game, input: Input, canvas: HTMLCanvasElement, api
 
   controls.context = () => {
     if (view.portrait) return 'block';
-    if (menus.gate || menus.iosHint || api.ui.settings || api.ui.edit) return 'menu';
+    if (menus.gate || api.ui.settings || api.ui.edit) return 'menu';
+    // iOS の札はプレイ中は札の矩形だけで受ける（外はスティック・ボタン: レビュー mobile-1 中-2）
     return g.mode === 'play' || g.mode === 'dying' ? 'play' : 'menu';
   };
+  controls.playIntercept = (f) => menus.hintDown(f);
   controls.menu = menus;
   overlay.showControls = () => !view.portrait && !menus.gate && !api.ui.edit && (g.mode === 'play' || g.mode === 'dying');
   overlay.extras.push({ sig: () => menus.overlaySig(), draw: (x) => menus.overlayDraw(x) });

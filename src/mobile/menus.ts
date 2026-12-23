@@ -92,12 +92,16 @@ export class Menus {
   }
 
   // ---------------------------------------------------------------- タッチ
+  /** iOS の札: 札のどこを触っても閉じる（× を含む）。札の外は false（プレイ中はスティック・ボタンへ回す: レビュー mobile-1 中-2） */
+  hintDown(f: F): boolean {
+    if (!this.iosHint) return false;
+    const h = this.iosHintRect().card;
+    if (f.x >= h.x && f.x <= h.x + h.w && f.y >= h.y && f.y <= h.y + h.h) { this.iosHint = false; return true; }
+    return false;
+  }
   down(f: F): boolean {
     const g = this.g, ui = this.api.ui;
-    if (this.iosHint) { // 札のどこを触っても閉じる（× を含む）
-      const h = this.iosHintRect().card;
-      if (f.x >= h.x && f.x <= h.x + h.w && f.y >= h.y && f.y <= h.y + h.h) { this.iosHint = false; return true; }
-    }
+    if (this.hintDown(f)) return true;
     if (this.gate) return true; // 離したときに開く（利用者の操作の中で音・全画面を始めるため）
     if (ui.edit || ui.settings) return this.settings.down(f);
     const [lx, ly] = toLogical(f.x, f.y);

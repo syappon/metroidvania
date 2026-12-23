@@ -75,6 +75,8 @@ export class Controls {
   menu: { down(f: { id: number; x: number; y: number }): boolean; move(f: { id: number; x: number; y: number }): void; up(f: { id: number; x: number; y: number }, cancel: boolean): void } | null = null;
   /** タッチの「文脈」: 'play' ならスティック・ボタン、'menu' ならメニュー、'block' なら何もしない */
   context: () => 'play' | 'menu' | 'block' = () => 'play';
+  /** プレイ中に操作より先にタッチを受ける物（iOS の札: 札の矩形の中だけ。true なら消費） */
+  playIntercept: ((f: { id: number; x: number; y: number }) => boolean) | null = null;
   dirty = true;
 
   constructor(private g: Game, private input: Input) {}
@@ -94,6 +96,7 @@ export class Controls {
     const cx = this.context();
     if (cx === 'block') return;
     if (cx === 'menu') { this.toTouch(); if (this.menu && this.menu.down(f)) f.kind = 'menu'; return; }
+    if (this.playIntercept && this.playIntercept(f)) { this.toTouch(); return; }
     // 操作レイヤーが隠れていた（キーボード/ゲームパッドで遊んでいた）: 再表示し、このタッチは捨てる（§4）
     if (!this.toTouch()) return;
     if (now < this.suppressUntil) return; // メニューを閉じた直後 0.2 秒（§2.7）
