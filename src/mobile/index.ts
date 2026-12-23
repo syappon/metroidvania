@@ -71,7 +71,7 @@ export function initMobile(g: Game, input: Input, canvas: HTMLCanvasElement, api
   window.addEventListener('touchend', () => resumeAudio(), { passive: true });
   document.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
-  window.addEventListener('contextmenu', (e) => e.preventDefault());
+  window.addEventListener('contextmenu', (e) => { if (touchDevice || controls.shown) e.preventDefault(); }); // PC の右クリックは従来どおり
 
   registerSW();
 
