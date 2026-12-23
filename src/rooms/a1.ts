@@ -77,7 +77,8 @@ export const ROOMS_A1: RoomDef[] = [
       {kind: "E2", x: 35, y: 7, props: {after: "op.tear"}},
       {kind: "lore", x: 40, y: 14, props: {text: "里の端から布がほどけていく。ほつれ虫が糸を齧るせいだ。"}},
       {kind: "npc", x: 13, y: 14, props: {id: "yori", who: "yori", lines: ["s2d"], cond: {flags: ["op.tear"], notBosses: ["B1"]}}},
-      {kind: "npc", x: 30, y: 14, props: {id: "hoshite", who: "hoshite", act: {pre: "hang", chase: "cower", after: "idle"}}},
+      // 干し手はスマホの針・跳の陰に入らないよう、塚（x20〜26）の左の x19（画面上 x≤312 で、ボタンの左端 ≥342 より左。OPENING §14-6）
+      {kind: "npc", x: 19, y: 14, props: {id: "hoshite", who: "hoshite", act: {pre: "hang", chase: "cower", after: "idle"}}},
     ],
     deco: [
       // 干し布の綱（綱の高さ y168〜184: ART_BIBLE §11.6）・柴垣。要の柱（x46.5）は演出の絵（OpView.kaname）

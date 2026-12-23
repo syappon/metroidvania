@@ -523,10 +523,55 @@ async function mobileYori(b) {
   }
 }
 
+async function mobileHoshite(b) {
+  console.log('--- OP-2 §14-6: スマホで A1_02 の干し手が主要な立ち位置から針・跳などのボタン域・スティックの輪に入らない');
+  const CONFIGS = [
+    { name: 'ip13', viewport: { width: 844, height: 390 }, dpr: 3, ua: devices['iPhone 13'].userAgent, safe: [47, 47, 21] },
+    { name: '667x375', viewport: { width: 667, height: 375 }, dpr: 2, ua: devices['iPhone SE'].userAgent, safe: [0, 0, 0] },
+    { name: '640x360', viewport: { width: 640, height: 360 }, dpr: 3, ua: devices['Pixel 5'].userAgent, safe: [0, 0, 0] },
+  ];
+  for (const C of CONFIGS) {
+    const ctx = await b.newContext({ viewport: C.viewport, deviceScaleFactor: C.dpr, isMobile: true, hasTouch: true, userAgent: C.ua });
+    const p = await ctx.newPage();
+    await p.addInitScript((s) => { localStorage.setItem('tsumugi_touch_v1', JSON.stringify({ version: 1, tutorialDone: true, iosHint: true })); const set = () => { const r = document.documentElement.style; r.setProperty('--sim-safe-l', s[0] + 'px'); r.setProperty('--sim-safe-r', s[1] + 'px'); r.setProperty('--sim-safe-b', s[2] + 'px'); }; document.addEventListener('DOMContentLoaded', set); }, C.safe);
+    await p.goto(URL); await sleep(400);
+    await p.evaluate(() => window.dispatchEvent(new Event('resize'))); await sleep(100);
+    const cdp = await ctx.newCDPSession(p);
+    const v = await p.evaluate(() => ({ ...__mv.view }));
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: v.W / 2, y: v.H / 2, id: 1 }] }); await sleep(60); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(1900);
+    const bad = [];
+    // 主要な立ち位置: 入口・S2 の起点の手前と起点・S2 の後に立つ所・塚の上（x19〜24。アーティストの報告の範囲）。S2 の前（pre）と後（chase）の両方
+    for (const tear of [false, true]) for (const tx of [2, 8, 12, 15, 16.5, 19, 20, 21, 22, 23, 24]) {
+      if (!tear && tx >= 16) continue; // S2 の前は x16 で S2 が始まる
+      const r = await p.evaluate(({ tx, tear }) => {
+        const g = __mv.game; g.newGame({ opening: false }); if (tear) __mv.op.setFlag('op.tear'); g.debugWarp('A1_02', Math.floor(tx), 11); g.enemies = [];
+        const pl = g.player; pl.b.x = tx * 16 - pl.b.w / 2; return true;
+      }, { tx, tear });
+      await sleep(450);
+      const m = await p.evaluate(() => {
+        const g = __mv.game, V = __mv.view, s = Math.max(0.9, Math.min(1.25, V.H / 375));
+        const L = (cx, cy, r) => ({ x: (cx - V.x) / V.css, y: (cy - V.y) / V.css, R: r / V.css });
+        const circ = [[64, 60, 38], [150, 48, 32], [60, 214, 24]].map(([dx, dy, r]) => L(V.W - V.safeR - dx * s, V.H - V.safeB - dy * s, r * s));
+        if (g.st.has('A02')) circ.push(L(V.W - V.safeR - 84 * s, V.H - V.safeB - 140 * s, 30 * s));
+        circ.push(L(V.safeL + 100 * s, V.H - V.safeB - 100 * s, 56 * s)); // 左スティックの輪
+        const h = ((__mv.op.view() || {}).npcs || []).find((n) => n.who === 'hoshite');
+        if (!h) return { none: true };
+        const q = { x: h.x - g.cam.x - 9, y: h.yFeet - 24 - g.cam.y, w: 18, h: 24 };
+        const hits = circ.filter((c) => { const cx = Math.max(q.x, Math.min(c.x, q.x + q.w)), cy = Math.max(q.y, Math.min(c.y, q.y + q.h)); return Math.hypot(cx - c.x, cy - c.y) < c.R; }).length;
+        return { hits, sx: Math.round(q.x), pl: +(g.player.cx / 16).toFixed(1) };
+      });
+      if (m.none || m.hits) bad.push({ tx, tear, ...m });
+    }
+    await shot(p, `24-${C.name}-hoshite`);
+    ok(`${C.name}: 干し手がボタン域・スティックの輪に入らない（主要な立ち位置 11 か所 × S2 前後）`, bad.length === 0, bad);
+    await ctx.close();
+  }
+}
+
 (async () => {
   const b = await chromium.launch();
   try {
-    for (const f of [pcKeyboard, sayTiming, advanceRules, equalEndStates, mouseAndPad, touch, mobileYori, oldSave, bossAndAfter, voiceAcross, s11NoE1, classic, bot]) {
+    for (const f of [pcKeyboard, sayTiming, advanceRules, equalEndStates, mouseAndPad, touch, mobileYori, mobileHoshite, oldSave, bossAndAfter, voiceAcross, s11NoE1, classic, bot]) {
       try { await f(b); } catch (e) { fails++; console.log('FAIL', f.name, 'threw', e && e.stack); }
     }
   } finally { await b.close(); }
