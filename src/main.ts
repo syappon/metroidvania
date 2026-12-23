@@ -7,8 +7,10 @@ import { hasSave, clearSave, saveClearInfo } from './save';
 import { initAudio, setSound, sfx, soundOn } from './audio';
 import { ITEMS, ITEM_BY_ID } from './items';
 import { ROOM_LIST, ROOMS } from './rooms';
-import { artCfg, setArt, recordFrame } from './art';
-import { drawTitleArt, drawPauseArt, drawEndingArt } from './art/ui';
+import { artCfg, setArt, recordFrame, opPrewarm } from './art';
+import { setOpView } from './art/opening';
+import { drawObjectiveArt } from './art/hud';
+import { drawTitleArt, drawPauseArt, drawEndingArt, drawEndingVillage } from './art/ui';
 import { coyoteFor } from './input';
 import { initMobile, KEYS_HELP_TOUCH, MenuUi, view, touchDevice } from './mobile';
 import { hudTouch } from './mobile/layout';
@@ -24,6 +26,8 @@ input.onAny = () => initAudio();
 const g = new Game(input);
 // PC のマウス（DESIGN §3.1.3）
 const mouse = initMouse(input, canvas, () => g.mode === 'play');
+// 導入演出の開始時に、その場面の裂け目・帯を焼いておく（ART_BIBLE §11.13 性能。絵巻のときだけ）
+g.story.prewarm = (v, stages) => { if (artCfg.enabled) opPrewarm(v, stages); };
 
 // ---------------------------------------------------------------- タイトル / ポーズ
 // メニューの選択状態（タッチのタップからも同じ値を触る: MOBILE §7）
@@ -125,6 +129,17 @@ function drawTitle(time: number) {
 /** エンディング: 白い閃光 → 左右から布が閉じ、縫い目に結び目 8 つが灯る → 記録（プレイ時間・収集率・死亡回数） */
 function drawEnding() {
   const t = g.endingT, W = VIEW_W, H = VIEW_H;
+  const pre = g.story.endingPre;
+  if (pre) { // エンディングの前の一段（OPENING §5.5）: 端切れの里、縫い留められた空、要の柱、東を見上げるヨリと住人
+    if (artCfg.enabled) { drawEndingVillage(ctx, pre.t, pre.dur, time); return; }
+    ctx.fillStyle = '#e8e0c8'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#9a8a60'; ctx.fillRect(0, 200, W, 72);
+    ctx.strokeStyle = '#c8a040'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(120, 60); ctx.lineTo(300, 40); ctx.stroke(); ctx.lineWidth = 1;
+    ctx.fillStyle = '#7a5434'; ctx.fillRect(262, 128, 8, 72); ctx.fillStyle = '#d4ad4a'; ctx.beginPath(); ctx.arc(266, 130, 10, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 5; i++) { ctx.fillStyle = i === 2 ? '#6b3f2a' : '#d9c89e'; ctx.fillRect(170 + i * 18, 200 - (i === 2 ? 30 : 17), 10, i === 2 ? 30 : 17); }
+    text(ctx, '布は閉じ、里に朝が来た。', W / 2, 24, '#2a2018', 'center', 12);
+    return;
+  }
   if (artCfg.enabled) { // 絵巻のエンディング（§8）: 布が閉じ、絵巻が巻き取られ、奥書と朱の方印
     const st = g.endingStats;
     drawEndingArt(ctx, { t, prompt: endPrompt(),
@@ -191,7 +206,9 @@ function drawPause() {
   if (ui.settings) { if (!ui.edit) mobile.menus.settings.draw(ctx); return; }
   if (keysOpen) { drawKeys(); return; }
   const opts = pauseOptions(), sp = opts.length > 5 ? 13 : opts.length > 4 ? 15 : 18, pauseSel = ui.pauseSel;
-  if (artCfg.enabled) { drawPauseArt(ctx, { options: opts, sel: pauseSel, stats: `収集率 ${g.st.collected}/${ITEMS.length}　プレイ時間 ${fmtTime(g.st.playTimeSec)}　死亡 ${g.st.deaths}` }); return; }
+  const obj = g.story.objective(); // 目的の短冊は中断メニューにも出す（OPENING W7）
+  if (artCfg.enabled) { drawPauseArt(ctx, { options: opts, sel: pauseSel, stats: `収集率 ${g.st.collected}/${ITEMS.length}　プレイ時間 ${fmtTime(g.st.playTimeSec)}　死亡 ${g.st.deaths}` }); if (obj) drawObjectiveArt(ctx, obj.text, obj.icon, 0, false); return; }
+  if (obj) text(ctx, `目的: ${obj.text}`, VIEW_W / 2, 70, '#ffe8a0', 'center', 10);
   ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   text(ctx, '― 中断 ―', VIEW_W / 2, 90, '#f0e0c0', 'center', 14);
   opts.forEach((o, i) => text(ctx, (i === pauseSel ? '▶ ' : '　') + o, VIEW_W / 2 - 40, 124 + i * sp, i === pauseSel ? '#ffe8a0' : '#c0b090', 'left', 11));
@@ -232,7 +249,8 @@ function renderInner() {
   ctx.setTransform(view.rs, 0, 0, view.rs, 0, 0);
   ctx.imageSmoothingEnabled = false;
   if (mobile.menus.gate) { mobile.menus.drawGate(ctx, time); return; } // 画面に触れて開く（MOBILE §6.3）
-  if (g.mode === 'title') { drawTitle(time); return; }
+  if (g.mode === 'title') { setOpView(null); drawTitle(time); return; }
+  setOpView(g.story.view()); // 導入演出の見た目（無ければ null: 画面は変更前と同じ）
   drawWorld(ctx, g, time);
   if (g.mode === 'ending') { drawEnding(); return; }
   // 地図は HUD の代わりに描く（「地図」の文字と体力のハートが重なる: PT R2 バグ3）
@@ -243,7 +261,8 @@ function renderInner() {
 requestAnimationFrame(frame);
 
 // ---------------------------------------------------------------- テレメトリ / デバッグAPI（DESIGN §11）
-function ensureStarted() { if (g.mode === 'title') g.newGame(); }
+/** デバッグ API から始めるときは導入演出を即座に終わりの状態へ進める（ボットが導入で止まらない: OPENING §12-4） */
+function ensureStarted() { if (g.mode === 'title') g.newGame({ opening: false }); }
 const mv = {
   getState() {
     const p = g.player, st = g.st;
@@ -273,8 +292,24 @@ const mv = {
     return ok;
   },
   setSpeed(m: number) { g.speed = Math.max(0.1, Math.min(30, m)); return g.speed; },
-  newGame() { g.newGame(); },
-  continueGame() { return g.continueGame(); },
+  /** はじめから。既定は導入演出を飛ばす（ボット用）。{ opening: true } で人間と同じ（タイトルの「はじめから」と同じ） */
+  newGame(opts: { opening?: boolean } = {}) { g.newGame({ opening: opts.opening ?? false }); },
+  continueGame(opts: { opening?: boolean } = {}) { return g.continueGame({ opening: opts.opening ?? false }); },
+  /** 導入演出（OPENING W9）: 物語のフラグ一覧・一度見た記録 */
+  flags() { return [...g.st.flags]; },
+  seen() { return [...g.story.seenSet]; },
+  resetSeen() { g.story.resetSeen(); return true; },
+  /** 導入演出の状態・飛ばす・フラグ操作（テスト・プレイテスター用） */
+  op: {
+    state: () => g.story.state(),
+    skip: () => { g.story.skip(); return g.story.state(); },
+    setFlag: (f: string, on = true) => { g.story.setFlag(f, on); return [...g.st.flags]; },
+    /** true で演出を即座に終わりの状態へ進める（ボット）。false で人間と同じ */
+    auto: (on?: boolean) => { if (on !== undefined) g.story.auto = on; return g.story.auto; },
+    seen: () => [...g.story.seenSet],
+    resetSeen: () => { g.story.resetSeen(); return true; },
+    view: () => g.story.view(),
+  },
   rooms() { return ROOM_LIST.map((r) => r.id); },
   room(id?: string) { const r = ROOMS[id ?? (g.room ? g.room.def.id : '')]; return r ? { id: r.id, name: r.name, area: r.area, gx: r.gx, gy: r.gy, w: r.w, h: r.h, exits: r.exits, entities: r.entities } : null; },
   items: ITEMS.map((i) => ({ id: i.id, name: i.name, kind: i.kind, area: i.area, req: i.req })),

@@ -31,6 +31,8 @@ export const ROOMS_A1: RoomDef[] = [
       {kind: "save", x: 13, y: 14},
       {kind: "item", x: 2, y: 14, props: {id: "H01"}},
       {kind: "lore", x: 24, y: 14, props: {text: "ツムギの家。壁の向こうで、何かが綿のように脈打っている。"}},
+      // 導入（OPENING S1）: ヨリは S2 の前だけ戸口の内側に
+      {kind: "npc", x: 21, y: 14, props: {id: "yori", who: "yori", lines: ["s1"], cond: {notFlags: ["op.tear"]}}},
     ],
     deco: [
       {k: "roof", x: 7, y: 3.6, w: 13, h: 3.4, c: "#8a5a30"},
@@ -39,6 +41,8 @@ export const ROOMS_A1: RoomDef[] = [
       {k: "lantern", x: 13, y: 8, h: 1},
       {k: "flag", x: 22, y: 14, h: 4, c: "#f0a040"},
       {k: "barrel", x: 24, y: 13, w: 1.6, h: 2},
+      {k: "loom", x: 9.5, y: 14, w: 3, h: 2},
+      {k: "frame", x: 16, y: 14, w: 1, h: 1},
     ],
   },
   {
@@ -67,10 +71,19 @@ export const ROOMS_A1: RoomDef[] = [
       { side: 'R', at: 11, to: 'A1_03', toAt: 28 },
     ],
     entities: [
-      {kind: "E1", x: 12, y: 14},
-      {kind: "E1", x: 45, y: 14},
-      {kind: "E2", x: 35, y: 7},
+      // 敵 3 体は S2（空、裂ける）の中で出る（OPENING W10。位置は同じ）
+      {kind: "E1", x: 12, y: 14, props: {after: "op.tear"}},
+      {kind: "E1", x: 45, y: 14, props: {after: "op.tear"}},
+      {kind: "E2", x: 35, y: 7, props: {after: "op.tear"}},
       {kind: "lore", x: 40, y: 14, props: {text: "里の端から布がほどけていく。ほつれ虫が糸を齧るせいだ。"}},
+      {kind: "npc", x: 13, y: 14, props: {id: "yori", who: "yori", lines: ["s2d"], cond: {flags: ["op.tear"], notBosses: ["B1"]}}},
+      {kind: "npc", x: 30, y: 14, props: {id: "hoshite", who: "hoshite", act: {pre: "hang", chase: "cower", after: "idle"}}},
+    ],
+    deco: [
+      // 干し布の綱（綱の高さ y168〜184: ART_BIBLE §11.6）・柴垣。要の柱（x46.5）は演出の絵（OpView.kaname）
+      {k: "laundry", x: 28, y: 14, w: 5, h: 3.5},
+      {k: "laundry", x: 48.5, y: 14, w: 9, h: 3.5},
+      {k: "fence", x: 3, y: 14, w: 4, h: 1.1},
     ],
   },
   {
@@ -119,6 +132,7 @@ export const ROOMS_A1: RoomDef[] = [
       {kind: "item", x: 14, y: 8, props: {id: "P01"}},
       {kind: "E2", x: 8, y: 20},
       {kind: "lore", x: 24, y: 31, props: {text: "物見櫓。てっぺんに古い指貫が置き忘れられている。"}},
+      {kind: "npc", x: 21, y: 31, props: {id: "mihari", who: "mihari", lines: ["s3a"], auto: "s3a"}},
     ],
     deco: [
       {k: "flag", x: 14, y: 3, h: 3, c: "#f0a040"},
@@ -162,6 +176,10 @@ export const ROOMS_A1: RoomDef[] = [
       {kind: "E2", x: 36, y: 8},
       {kind: "E1", x: 50, y: 14},
       {kind: "lore", x: 14, y: 14, props: {text: "広場の渡し機。訪れた渡し機同士を糸で結べる。"}},
+      // 導入（OPENING S4・S11）: 群衆は大鼠を追う間だけ。渡し機の前の住人。B1 の後はヨリが移ってくる
+      {kind: "npc", x: 9, y: 14, props: {id: "crowd", who: "crowd", n: 5, act: "huddle", cond: {flags: ["op.tear"], notBosses: ["B1"]}}},
+      {kind: "npc", x: 28, y: 14, props: {id: "hoshite", who: "hoshite", lines: ["s4"], auto: "s4", act: {chase: "talk", after: "wave"}, cond: {flags: ["op.tear"]}}},
+      {kind: "npc", x: 20, y: 14, props: {id: "yori", who: "yori", lines: ["s11a", "s11b"], once: "op.yori.talked", cond: {bosses: ["B1"]}}},
     ],
     deco: [
       {k: "tree", x: 8, y: 14, h: 8},
@@ -218,6 +236,9 @@ export const ROOMS_A1: RoomDef[] = [
     entities: [
       {kind: "item", x: 10, y: 31, props: {id: "H02"}},
       {kind: "lore", x: 20, y: 14, props: {text: "古井戸の蓋はひび割れている。重いもので叩けば割れそうだ。"}},
+    ],
+    deco: [
+      {k: "well", x: 13, y: 8.5, w: 4, h: 3.5},
     ],
   },
   {
@@ -309,6 +330,12 @@ export const ROOMS_A1: RoomDef[] = [
       {kind: "E3", x: 49, y: 14},
       {kind: "lore", x: 40, y: 14, props: {text: "段々畑。綿の木はもう実をつけない。"}},
     ],
+    deco: [
+      {k: "cottonTree", x: 5.5, y: 14, h: 3, state: "bare"},
+      {k: "cottonTree", x: 53, y: 14, h: 3.2, state: "fluff"},
+      {k: "scarecrow", x: 47, y: 14, state: "fraying"},
+      {k: "fence", x: 56, y: 14, w: 3, h: 1.1},
+    ],
   },
   {
     id: 'A1_08', name: '小川の橋', area: 'A1', gx: 19, gy: 5, w: 1, h: 1,
@@ -340,6 +367,9 @@ export const ROOMS_A1: RoomDef[] = [
       {kind: "E2", x: 13, y: 9},
       {kind: "lore", x: 22, y: 12, props: {text: "ほつれ水。触れると体の糸がほどける。"}},
     ],
+    deco: [
+      {k: "railing", x: 4.5, y: 12, w: 6},
+    ],
   },
   {
     id: 'A1_09', name: '糸車の小屋', area: 'A1', gx: 20, gy: 5, w: 1, h: 1,
@@ -370,6 +400,7 @@ export const ROOMS_A1: RoomDef[] = [
     entities: [
       {kind: "save", x: 15, y: 14},
       {kind: "lore", x: 5, y: 14, props: {text: "糸車の前で上を押すと、糸が巻き直される（セーブ）。"}},
+      {kind: "npc", x: 19, y: 14, props: {id: "itoguruma", who: "itoguruma", lines: ["s6"], auto: "s6"}},
     ],
     deco: [
       {k: "roof", x: 9, y: 4.6, w: 12, h: 2.4, c: "#8a5a30"},
@@ -479,6 +510,12 @@ export const ROOMS_A1: RoomDef[] = [
       {k: "tree", x: 47, y: 14, h: 7},
       {k: "roots", x: 10, y: 12, w: 6, h: 2},
       {k: "flag", x: 56, y: 14, h: 3, c: "#f0a040"},
+      // 引かれる林（OPENING S7）: 枝から東へ張る糸、背景の料紙の破れ
+      {k: "threads", x: 33, y: 5, w: 5, h: 3, dir: "e"},
+      {k: "threads", x: 47, y: 6, w: 5, h: 3, dir: "e"},
+      {k: "tear", x: 20, y: 2.5, w: 2, h: 2},
+      {k: "tear", x: 40, y: 1.6, w: 2, h: 2},
+      {k: "tear", x: 52, y: 3, w: 2, h: 2},
     ],
   },
   {
@@ -580,6 +617,13 @@ export const ROOMS_A1: RoomDef[] = [
       {kind: "E1", x: 24, y: 14},
       {kind: "E2", x: 15, y: 8},
     ],
+    deco: [
+      // 破れが大きくなる（S7）。齧られた反物は棘（x10〜19）から離す
+      {k: "tear", x: 3, y: 1.8, w: 4, h: 4, size: "L"},
+      {k: "tear", x: 21, y: 3, w: 2, h: 2},
+      {k: "scrap", x: 3, y: 14},
+      {k: "scrap", x: 25, y: 14},
+    ],
   },
   {
     id: 'A1_16', name: '結び目前の糸車', area: 'A1', gx: 24, gy: 5, w: 1, h: 1,
@@ -609,6 +653,7 @@ export const ROOMS_A1: RoomDef[] = [
     entities: [
       {kind: "save", x: 15, y: 14},
       {kind: "lore", x: 6, y: 14, props: {text: "この先に結び目がある。糸喰いの大鼠が巣くっている。"}},
+      {kind: "npc", x: 23, y: 14, props: {id: "monban", who: "monban", lines: ["s8"], auto: "s8"}},
     ],
     deco: [
       {k: "arch", x: 8.5, y: 2.5, w: 13, h: 3.5, c: "#a89870"},

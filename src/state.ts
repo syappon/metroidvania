@@ -12,6 +12,8 @@ export class GameState {
   warps = new Set<string>();       // エリアID
   seenItems = new Set<string>();
   seenGates = new Set<string>();
+  /** 物語のフラグ（OPENING W6: op.tear / op.view / op.nest / op.knot1 / op.yori.talked ほか） */
+  flags = new Set<string>();
   saveRoom = START_ROOM;
   /** 死亡時の復活地点（最後に触れた糸車の部屋。DESIGN §8.1 Round 1 変更）。セーブには入れない（つづきからは saveRoom） */
   checkRoom = START_ROOM;

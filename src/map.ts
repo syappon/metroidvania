@@ -77,7 +77,10 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, time: number) {
         ctx.beginPath(); ctx.moveTo(ex, ey - 2); ctx.lineTo(ex + 2, ey); ctx.lineTo(ex, ey + 2); ctx.lineTo(ex - 2, ey); ctx.closePath(); ctx.stroke();
         if (warpSel && warpSel.room === r.id && Math.floor(time * 4) % 2) { ctx.strokeStyle = '#ffff60'; ctx.strokeRect(x - 1.5, y - 1.5, w + 3, h + 3); }
       }
-      if (e.kind === 'boss' && !st.bosses.has(e.props?.id) && (visited || mapped)) { ctx.fillStyle = '#ff4040'; ctx.fillRect(ex - 1.5, ey - 1.5, 3, 3); }
+      if (e.kind === 'boss' && !st.bosses.has(e.props?.id) && (visited || mapped || (e.props?.id === 'B1' && g.story.objective()?.id === 'chase'))) {
+        const goal = e.props?.id === 'B1' && g.story.objective()?.id === 'chase'; // 目的の印（OPENING W7）
+        ctx.fillStyle = goal ? '#ff8030' : '#ff4040'; ctx.fillRect(ex - (goal ? 2.5 : 1.5), ey - (goal ? 2.5 : 1.5), goal ? 5 : 3, goal ? 5 : 3);
+      }
       if (e.kind === 'item' && !st.has(e.props?.id)) {
         const seen = st.seenItems.has(e.props?.id);
         if (seen || (st.has('P05') && mapped)) { ctx.fillStyle = seen ? '#ffd040' : '#c080ff'; ctx.beginPath(); ctx.arc(ex, ey, 1.6, 0, Math.PI * 2); ctx.fill(); }

@@ -139,7 +139,7 @@ export class Menus {
       return true;
     }
     if (g.mode === 'lore') { if (performance.now() - this.loreAt >= 250) this.tap('jump'); return true; }
-    if (g.mode === 'ending') { if (g.endingT > 7) this.tap('jump'); return true; }
+    if (g.mode === 'ending') { if (g.story.endingPre || g.endingT > 7) this.tap('jump'); return true; } // エンディングの前の一段はタップで飛ばす
     return false;
   }
   move(f: F) {

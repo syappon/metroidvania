@@ -7,6 +7,7 @@ import { roundRect } from './player';
 import { drawDecos } from './deco';
 import { artOn, drawWorldArt, drawHudArt } from './art';
 import { hudTouch } from './mobile/layout';
+import { getOpView, type OpView } from './art/opening';
 
 function shade(hex: string, k: number): string {
   const n = parseInt(hex.slice(1), 16);
@@ -33,9 +34,12 @@ export function drawWorld(ctx: CanvasRenderingContext2D, g: Game, time: number) 
     const len = 20 + (i * 37) % 60;
     ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x + Math.sin(time + i) * 2, len); ctx.stroke();
   }
+  const op = getOpView();
+  if (op?.rift && r.def.area === 'A1' && !['A1_01', 'A1_06', 'A1_09', 'A1_13'].includes(r.def.id)) drawRiftClassic(ctx, op, cx);
   ctx.save();
   ctx.translate(-cx, -cy);
   drawDecos(ctx, r.def.deco, false, area, time); // 背景の装飾（梁・樹・溶鉱炉・旗など）
+  if (op) drawOpWorldClassic(ctx, op, g, time, false);
   // タイル
   const x0 = Math.max(0, Math.floor(cx / TILE)), x1 = Math.min(r.tw - 1, Math.floor((cx + VIEW_W) / TILE));
   const y0 = Math.max(0, Math.floor(cy / TILE)), y1 = Math.min(r.th - 1, Math.floor((cy + VIEW_H) / TILE));
@@ -134,6 +138,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, g: Game, time: number) 
   for (const gr of g.grains) { ctx.fillStyle = '#f0e0b0'; ctx.beginPath(); ctx.arc(gr.x, gr.y, 2, 0, Math.PI * 2); ctx.fill(); }
   for (const e of g.enemies) e.draw(ctx, g);
   for (const p of g.projs) p.draw(ctx);
+  if (op) drawOpWorldClassic(ctx, op, g, time, true);
   if (g.mode === 'dying') drawUnravel(ctx, g, 0.6 - g.dyingT);
   else g.player.draw(ctx, true);
   for (const p of g.particles) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 2, 2); }
@@ -141,6 +146,63 @@ export function drawWorld(ctx: CanvasRenderingContext2D, g: Game, time: number) 
   drawDecos(ctx, r.def.deco, true, area, time); // 前景の装飾
   ctx.restore();
   if (g.fadeT > 0) { ctx.fillStyle = `rgba(0,0,0,${Math.min(1, g.fadeT / 0.2)})`; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
+}
+
+// ---------------------------------------------------------------- 導入演出の旧描画（OPENING: #classic でも演出は進む。絵は簡易版）
+function drawRiftClassic(ctx: CanvasRenderingContext2D, op: OpView, cx: number) {
+  const rv = op.rift!; if (rv.stage <= 0) return;
+  const ox = VIEW_W - 300 - cx * 0.2 % 1, w = rv.stage >= 5 ? 0 : [0, 10, 7, 5, 2][rv.stage] * rv.open;
+  ctx.save();
+  if (w > 0) { ctx.fillStyle = '#5a3a78'; ctx.beginPath(); ctx.moveTo(ox, 70); ctx.quadraticCurveTo(ox + 90, 52 - w, ox + 180, 34); ctx.quadraticCurveTo(ox + 90, 52 + w, ox, 70); ctx.fill(); }
+  ctx.strokeStyle = rv.stage >= 5 ? '#d4ad4a' : '#d23a7a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(ox, 70); ctx.quadraticCurveTo(ox + 90, 52, ox + 180, 34); ctx.stroke();
+  if (rv.stage < 5) { ctx.beginPath(); ctx.moveTo(ox + 180, 34); ctx.quadraticCurveTo(ox + 220, 60, ox + 250, 82); ctx.stroke(); ctx.beginPath(); ctx.arc(ox + 252, 82, 5, 0, Math.PI * 2); ctx.stroke(); }
+  if (rv.shadow > 0) { ctx.globalAlpha = rv.shadow; ctx.fillStyle = '#0c070c'; ctx.fillRect(ox + 238, 60, 8, 20); }
+  ctx.restore();
+}
+function drawOpWorldClassic(ctx: CanvasRenderingContext2D, op: OpView, g: Game, time: number, front: boolean) {
+  if (!front) {
+    if (op.kaname) { const k = op.kaname; ctx.fillStyle = '#7a5434'; ctx.fillRect(k.x - 4, k.yFloor - 72, 9, 72); if (k.state === 'tied' || k.state === 'restored') { ctx.fillStyle = '#d4ad4a'; ctx.beginPath(); ctx.arc(k.x, k.yFloor - 78, 10, 0, Math.PI * 2); ctx.fill(); } }
+    for (const a of op.actors ?? []) if (a.who === 'hami' && a.layer === 'bg') { ctx.fillStyle = 'rgba(80,70,60,0.3)'; ctx.fillRect(a.x - 14 + g.cam.x * 0.7, a.yFeet - 14 + g.cam.y * 0.7, 28, 14); }
+    return;
+  }
+  for (const n of op.npcs ?? []) {
+    const h = n.who === 'yori' ? 31 : 17, w = n.who === 'crowd' ? 40 : n.who === 'yori' ? 14 : 10;
+    ctx.fillStyle = n.who === 'yori' ? '#6b3f2a' : '#d9c89e'; ctx.fillRect(n.who === 'crowd' ? n.x : n.x - w / 2, n.yFeet - h, w, h);
+    ctx.fillStyle = n.who === 'yori' ? '#a8adb3' : '#e6d6b0'; ctx.fillRect(n.who === 'crowd' ? n.x + 2 : n.x - 4, n.yFeet - h - 5, 8, 6);
+    if (n.mark) text(ctx, n.mark, n.x, n.yFeet - h - 9 + Math.sin(time * 5), '#ffffff', 'center', 9);
+  }
+  for (const a of op.actors ?? []) {
+    if (a.who === 'knot') { ctx.fillStyle = a.state === 'unravel' ? `rgba(212,173,74,${1 - a.u})` : '#d4ad4a'; ctx.beginPath(); ctx.arc(a.x, a.y, a.size / 2 - 2, 0, Math.PI * 2); ctx.fill(); continue; }
+    if (a.layer !== 'fg') continue;
+    ctx.fillStyle = '#7a6a5a'; ctx.beginPath(); ctx.ellipse(a.x, a.yFeet - 12, 20, 12, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ff6040'; ctx.fillRect(a.x + a.facing * 12, a.yFeet - 18, 2, 2);
+    if (a.knot) { ctx.fillStyle = '#d4ad4a'; ctx.beginPath(); ctx.arc(a.x + a.facing * 22, a.yFeet - 10, 6, 0, Math.PI * 2); ctx.fill(); }
+  }
+  if (op.guide) {
+    const p = g.player, sx = p.cx, sy = p.feet - 25, d = Math.hypot(op.guide.tx - sx, op.guide.ty - sy) || 1, L = 160 * (1 - op.guide.rewind);
+    ctx.strokeStyle = 'rgba(30,26,23,0.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (op.guide.tx - sx) / d * L, sy + (op.guide.ty - sy) / d * L); ctx.stroke();
+  }
+}
+function drawOpHudClassic(ctx: CanvasRenderingContext2D, op: OpView, time: number) {
+  if (op.objective) { const a = op.objective.hi > 0 ? 1 : 0.7; ctx.globalAlpha = a; text(ctx, `▸ ${op.objective.text}`, 6, 40, op.objective.hi > 0 ? '#ffe8a0' : '#e0d8c0', 'left', 9); ctx.globalAlpha = 1; }
+  let topY = 6;
+  for (const c of op.captions ?? []) {
+    const lines = c.lines; let left = c.chars;
+    const shown = lines.map((l) => { const n = Math.max(0, Math.min(l.length, left)); left -= l.length; return l.slice(0, n); });
+    const a = Math.min(1, c.inT / 0.2) * (1 - Math.min(1, c.outK)); if (a <= 0) continue;
+    const w = 220, h = 8 + lines.length * 13;
+    let x = VIEW_W / 2 - w / 2, y = topY;
+    if (c.kind === 'say' && c.anchor) { x = Math.max(6, Math.min(VIEW_W - w - 6, c.anchor.x - w / 2)); y = Math.max(46, Math.min(VIEW_H - h - 6, c.anchor.y - h - 8)); } else topY += h + 4;
+    ctx.globalAlpha = a;
+    ctx.fillStyle = c.kind === 'voice' ? 'rgba(12,7,12,0.9)' : 'rgba(10,8,6,0.75)'; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = c.kind === 'voice' ? '#d23a7a' : '#f0d090'; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    if (c.speaker) text(ctx, c.speaker, x + 4, y - 2, '#f0d090', 'left', 8);
+    shown.forEach((l, i) => text(ctx, l, x + w / 2, y + 15 + i * 13, c.kind === 'voice' ? '#ff7ab0' : '#f0e8d0', 'center', 10));
+    if (c.wait && left >= 0) text(ctx, '▾', x + w - 8, y + h - 2 + Math.sin(time * 5), '#f0d090', 'center', 8);
+    ctx.globalAlpha = 1;
+  }
+  if (op.skipTag) { const x = VIEW_W - 64 - hudTouch.roomShift, y = 26; ctx.fillStyle = 'rgba(10,8,6,0.7)'; ctx.fillRect(x, y, 58, 16); text(ctx, '飛ばす ▸▸', x + 29, y + 12, '#f0e8d0', 'center', 9); }
+  if (op.skipHint && op.skipHint < 1) { ctx.globalAlpha = 1 - op.skipHint; text(ctx, op.skipText ?? 'もう一度で飛ばす', VIEW_W - 10, VIEW_H - 10, '#f0e8d0', 'right', 8); ctx.globalAlpha = 1; }
 }
 
 function drawUnravel(ctx: CanvasRenderingContext2D, g: Game, t: number) {
@@ -189,6 +251,8 @@ function drawWarp(ctx: CanvasRenderingContext2D, x: number, y: number, time: num
 export function drawHud(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   if (artOn(g.room.def.area)) { drawHudArt(ctx, g, time); return; }
   const st = g.st;
+  const op = getOpView();
+  if (op) drawOpHudClassic(ctx, op, time);
   for (let i = 0; i < st.maxHp; i++) {
     const x = 10 + i * 13, y = 10; const full = i < st.hp;
     ctx.fillStyle = full ? '#ff7090' : '#503040';

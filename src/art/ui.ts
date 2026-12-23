@@ -325,7 +325,10 @@ export function drawMapArt(ctx: CanvasRenderingContext2D, g: Game, time: number,
         wheelIcon(ctx, ex, ey, 2.6, st.warps.has(r.area) ? P.kindei : P.gindei);
         if (warpSel && warpSel.room === r.id) selBox = [x, y, w, h];
       }
-      if (e.kind === 'boss' && !st.bosses.has(e.props?.id)) knot(ctx, ex, ey - 1, 0.55, P.suou, false);
+      if (e.kind === 'boss' && !st.bosses.has(e.props?.id)) { // 目的が「大鼠」の間は B1 の印を目的の色（朱）に（OPENING W7）
+        const goal = e.props?.id === 'B1' && g.story?.objective()?.id === 'chase';
+        knot(ctx, ex, ey - 1, goal ? 0.75 : 0.55, goal ? P.shu : P.suou, false);
+      }
       if (e.kind === 'item' && !st.has(e.props?.id)) {
         const seen = st.seenItems.has(e.props?.id);
         if (seen || (st.has('P05') && mapped)) goldDot(ctx, ex, ey, seen ? P.kinpaku : P.gindei);

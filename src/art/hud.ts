@@ -220,7 +220,7 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
     const avoid = [...hudAvoid(pw, ph, lx, lw, lh, ly, op.objective?.text), ...touchRects(g)];
     if (op.skipTag) { const r = skipTagRect(0, 0); const sx = VIEW_W - r.w - 6 - hudTouch.roomShift, sy = ly + lh + 4; drawSkipTag(ctx, sx, sy); avoid.push({ x: sx, y: sy, w: r.w, h: r.h }); }
     for (const c of op.captions ?? []) { drawCaption(ctx, c, time, avoid); stackCaption(c, avoid); }
-    if (op.skipHint && op.skipHint > 0) drawSkipHint(ctx, op.skipHint);
+    if (op.skipHint && op.skipHint > 0) drawSkipHint(ctx, op.skipHint, op.skipText);
   }
   ctx.restore();
 }

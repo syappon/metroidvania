@@ -7,6 +7,8 @@ export const DECO_KINDS = [
   'beam', 'post', 'flag', 'tree', 'furnace', 'chain', 'rope', 'lantern', 'bell', 'gear', 'shelf', 'waterfall',
   'pipe', 'roof', 'window', 'plumb', 'barrel', 'cart', 'abacus', 'keys', 'globe', 'roots', 'banner', 'crate', 'arch', 'cloth',
   'icicle', 'tent', 'snow', 'threads',
+  // 導入演出（OPENING W10・ART_BIBLE §11.6）。旧描画（#classic）では描かない
+  'laundry', 'fence', 'scarecrow', 'cottonTree', 'well', 'railing', 'tear', 'scrap', 'folk', 'loom', 'frame',
 ] as const;
 
 function shade(hex: string, k: number): string {

@@ -13,6 +13,7 @@ import { Telemetry } from './telemetry';
 import { writeSave, loadSave } from './save';
 import { overlap, Body } from './physics';
 import { sfx } from './audio';
+import { Story } from './story';
 
 export type Mode = 'title' | 'play' | 'pause' | 'map' | 'dying' | 'lore' | 'ending';
 
@@ -63,7 +64,7 @@ export class Game {
   fadeT = 0;
   freezeT = 0;
   toast: { text: string; t: number } | null = null;
-  banner: { title: string; desc: string; t: number; tutorial?: string; tutT: number; low?: boolean } | null = null;
+  banner: { title: string; desc: string; t: number; tutorial?: string; tutT: number; low?: boolean; id?: string } | null = null;
   loreText: string | null = null;
   tele: Telemetry;
   speed = 1;
@@ -75,9 +76,13 @@ export class Game {
   /** 凍結床（B7 の②）: 列 x0..x1・床の行 y（タイル）、残り秒 t。摩擦 0.2 */
   ice: { x0: number; x1: number; y: number; t: number }[] = [];
 
+  /** 導入演出（OPENING.md OP-1）: スクリプト・フラグ・NPC・目的・詞書 */
+  story: Story;
+
   constructor(input: Input) {
     this.input = input;
     this.tele = new Telemetry(() => this.st.playTimeSec);
+    this.story = new Story(this);
   }
 
   // ---------------------------------------------------------------- 開始・ロード
@@ -89,19 +94,22 @@ export class Game {
     this.passedSession.clear();
     this.tele.run++;
   }
-  newGame() {
+  /** はじめから。opening: false で導入演出を即座に終わりの状態へ進める（ボット・テスト用。__mv.newGame() の既定） */
+  newGame(opts: { opening?: boolean } = {}) {
     this.resetRun();
     this.st = new GameState();
-    this.tele.emit('newGame', {});
+    this.story.reset(true, opts.opening === false);
+    this.tele.emit('newGame', { opening: opts.opening !== false });
     this.spawnAtSave(START_ROOM);
     writeSave(this.st);
     this.mode = 'play';
   }
-  continueGame(): boolean {
+  continueGame(opts: { opening?: boolean } = {}): boolean {
     const st = loadSave();
     if (!st) return false;
     this.resetRun();
     this.st = st;
+    this.story.reset(false, opts.opening === false);
     this.tele.emit('continue', { room: st.saveRoom });
     this.spawnAtSave(st.saveRoom);
     this.mode = 'play';
@@ -119,6 +127,7 @@ export class Game {
   enterRoom(id: string, px: number, py: number, how: string) {
     const def = ROOMS[id];
     const first = !this.st.visited.has(id);
+    if (this.room) this.story.onLeaveRoom();
     this.room = new RoomRT(def, this.st.brokenWalls);
     // 染め替え（A07）未所持なら色は常に朱。仕立て場（B5 の部屋）で戦闘中に切り替えた色は持ち出さない
     if (!this.st.has('A07')) this.st.color = 'r';
@@ -135,6 +144,7 @@ export class Game {
     this.st.visited.add(id);
     this.tele.emit('roomEnter', { room: id, area: def.area, first, how });
     if (first) writeSave(this.st);
+    this.story.onEnterRoom(def, first);
     this.snapCamera();
     this.fadeT = how === 'spawn' ? 0.4 : 0.2;
   }
@@ -154,10 +164,12 @@ export class Game {
     });
   }
 
-  private spawnEntity(def: RoomDef, e: EntityDef) {
+  /** props.after のフラグ待ちで出していなかった敵を出す（OPENING W10: A1_02 の敵は S2 の中で出る） */
+  spawnDeferred(e: EntityDef, force = false) { this.spawnEntity(this.room.def, e, force); }
+  private spawnEntity(def: RoomDef, e: EntityDef, force = false) {
     const p = e.props ?? {};
     const area = def.area;
-    if (isEnemyKind(e.kind)) { this.enemies.push(makeEnemy(e.kind, e.x, e.y, area, p)); return; }
+    if (isEnemyKind(e.kind)) { if (!force && this.story.deferSpawn(def.id, e)) return; this.enemies.push(makeEnemy(e.kind, e.x, e.y, area, p)); return; }
     const base: RtEnt = { def: e, kind: e.kind, x: e.x * TILE, y: e.y * TILE, w: TILE, h: TILE, id: `${def.id}:${e.x},${e.y}` };
     switch (e.kind) {
       case 'item':
@@ -246,13 +258,18 @@ export class Game {
       return;
     }
     if (this.mode === 'ending') {
+      if (this.story.endingPre) { this.story.stepEnding(dt, inp); return; }
       this.endingT += dt;
       if (this.endingT > 7 && (inp.pressed('jump') || inp.pressed('attack') || inp.pressed('pause'))) { this.mode = 'title'; inp.clearAll(); }
       return;
     }
     if (this.mode !== 'play') return;
-    if (inp.pressed('pause')) { this.mode = 'pause'; sfx('select'); return; }
-    if (inp.pressed('map')) { this.openMap(false); return; }
+    // 演出のロック中（OPENING W2）: 中断は開かず「飛ばす」に使う。地図も開かない
+    if (this.story.locked) this.story.lockedInput(inp);
+    else {
+      if (inp.pressed('pause')) { this.mode = 'pause'; sfx('select'); return; }
+      if (inp.pressed('map')) { this.openMap(false); return; }
+    }
 
     this.st.playTimeSec += dt;
     // 罠戻しの入力無効（holdBlock）は、フェード・停止中でもキーを離した瞬間に解く（review R3 軽-1）
@@ -263,12 +280,21 @@ export class Game {
     if (this.fadeT > 0) { this.fadeT -= dt; if (this.fadeT > 0.1) return; }
     if (this.banner) {
       this.banner.t += dt;
-      if (this.banner.t > 3.2 && (!this.banner.tutorial || this.banner.t > 4.0)) this.banner = null;
+      if (this.banner.t > 3.2 && (!this.banner.tutorial || this.banner.t > 4.0)) { const id = this.banner.id; this.banner = null; this.story.onBannerGone(id); }
     }
     if (this.bossBannerT > 0) this.bossBannerT -= dt;
     this.shakeT -= dt;
 
     const p = this.player;
+    this.story.update(dt);
+    if (this.story.locked) {
+      // ロック中: 入力は読むが Player には渡さない（重力・着地は動かす）。敵・弾・圧搾機は止め、ツムギは無敵（W2）
+      const real = this.input; this.input = this.story.nullInput;
+      try { p.update(this, dt); } finally { this.input = real; }
+      this.updateParticles(dt);
+      this.updateCamera(dt);
+      return;
+    }
     p.update(this, dt);
     if (this.mode !== 'play') return;
     this.checkTransition();
@@ -328,6 +354,7 @@ export class Game {
       if (e.hit(this, dmg, p.cx, box.down)) { sfx('hit'); this.gainEnergy(st.hitEnergy); this.burst(e.cx, e.cy, '#fff8e0', 4); }
       if (box.down) p.pogo(this);
     }
+    this.story.onAttackBox(box); // NPC は斬られても身をすくめるだけ（当たり判定なし）
     if (box.down && this.room.overlapsChar(box.x, box.y, box.w, box.h, '^')) p.pogo(this);
     // 隠し壁
     const r = this.room;
@@ -454,7 +481,9 @@ export class Game {
         const dx = Math.abs(p.cx - (e.x + 8)), dy = Math.abs(p.feet - (e.y + 16));
         if (dx < 20 && dy < 20 && dx < bd) { bd = dx; best = e; }
       }
-      if (best) this.interact(best);
+      const npc = this.story.nearestNpc();
+      if (npc && (!best || npc.dx < bd)) this.story.talk(npc.n);
+      else if (best) this.interact(best);
     }
     // 糸粒
     for (const gr of this.grains) {
@@ -553,7 +582,7 @@ export class Game {
     const low = this.player.cy - this.cam.y < VIEW_H / 2;
     // 説明文・案内文は表記が変わったら次のフレームから描き直す（DESIGN §3.1.4）ので、読むたびに今の表記で作る
     const inp = this.input, hasTut = !!tutorialText(it.id, inp);
-    this.banner = { title: it.name, get desc() { return itemDesc(it.id, inp); }, t: 0, get tutorial() { return hasTut ? tutorialText(it.id, inp) : undefined; }, tutT: 0, low };
+    this.banner = { title: it.name, id: it.id, get desc() { return itemDesc(it.id, inp); }, t: 0, get tutorial() { return hasTut ? tutorialText(it.id, inp) : undefined; }, tutT: 0, low };
     this.burst(this.player.cx, this.player.cy, '#ffe080', 16);
   }
 
@@ -625,6 +654,7 @@ export class Game {
     if (b.bossId === 'B8') { this.beginEnding(); return; }
     writeSave(st);
     this.showToast(`結び目「${b.name}」を縫い留めた`, 3);
+    this.story.onBossKilled(b.bossId);
   }
   /** B8 撃破 → エンディング。クリアの印（初回の記録）をセーブに残す。位置は最後の糸車のまま（つづきからは収集の続き） */
   beginEnding() {
@@ -633,6 +663,7 @@ export class Game {
     if (!st.cleared) { st.cleared = true; st.clearTimeSec = Math.floor(st.playTimeSec); st.clearCollected = st.collected; st.clearDeaths = st.deaths; }
     this.projs = [];
     this.mode = 'ending'; this.endingT = 0;
+    this.story.beginEnding(); // エンディングの前の一段（OPENING §5.5）
     writeSave(st);
     this.tele.emit('ending', { playTimeSec: Math.round(st.playTimeSec), collected: st.collected, total: ITEMS.length, deaths: st.deaths });
   }
@@ -934,6 +965,8 @@ export class Game {
   }
   snapCamera() { this.updateCamera(1); }
   private updateCamera(dt: number) {
+    const ov = this.story.camOv; // 演出カメラ（OPENING W3）
+    if (ov) { this.cam.x = ov.x; this.cam.y = ov.y; return; }
     const p = this.player, r = this.room;
     const tx = Math.max(0, Math.min(r.pw - VIEW_W, p.cx - VIEW_W / 2));
     const ty = Math.max(0, Math.min(r.ph - VIEW_H, p.cy - VIEW_H / 2 - 16));

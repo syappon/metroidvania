@@ -39,7 +39,7 @@ function noise(dur: number, vol = 0.4, hp = 800) {
   s.connect(f); f.connect(g); g.connect(master); s.start();
 }
 
-export type Sfx = 'jump' | 'attack' | 'hurt' | 'major' | 'hp' | 'item' | 'save' | 'dash' | 'hit' | 'break' | 'slam' | 'death' | 'select' | 'deny' | 'boss' | 'heal' | 'door' | 'hook' | 'dye' | 'grain' | 'check';
+export type Sfx = 'jump' | 'attack' | 'hurt' | 'major' | 'hp' | 'item' | 'save' | 'dash' | 'hit' | 'break' | 'slam' | 'death' | 'select' | 'deny' | 'boss' | 'heal' | 'door' | 'hook' | 'dye' | 'grain' | 'check' | 'rumble' | 'rip' | 'string' | 'knot';
 export function sfx(name: Sfx) {
   if (!ctx || !soundOn) return;
   switch (name) {
@@ -64,5 +64,10 @@ export function sfx(name: Sfx) {
     case 'dye': tone('triangle', 300, 600, 0.12, 0.3); break;
     case 'grain': tone('sine', 1500, 1800, 0.05, 0.15); break;
     case 'check': tone('triangle', 880, 1175, 0.1, 0.2); break;
+    // 導入演出（OPENING §4）: 地鳴り・布が裂ける・弦を引く・結びの音
+    case 'rumble': tone('sine', 70, 40, 0.5, 0.5); noise(0.4, 0.25, 80); break;
+    case 'rip': noise(0.35, 0.4, 3000); break;
+    case 'string': tone('triangle', 880, 1320, 0.3, 0.25); break;
+    case 'knot': tone('triangle', 523, 523, 0.12, 0.3); tone('triangle', 784, 784, 0.2, 0.3, 0.1); break;
   }
 }

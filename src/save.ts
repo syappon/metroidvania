@@ -9,6 +9,8 @@ export interface SaveData {
   // 追加フィールド（解釈メモ参照）
   seenItems?: string[]; seenGates?: string[]; color?: 'r' | 'b';
   cleared?: boolean; clearTimeSec?: number; clearCollected?: number; clearDeaths?: number;
+  /** 物語のフラグ（OPENING W6。無い古いセーブは空として読み、§W6 の救済をかける） */
+  flags?: string[];
 }
 
 function storage(): Storage | null { try { return window.localStorage; } catch { return null; } }
@@ -24,6 +26,7 @@ export function writeSave(st: GameState) {
     visited: [...st.visited], warps: [...st.warps], playTimeSec: Math.floor(st.playTimeSec), deaths: st.deaths,
     seenItems: [...st.seenItems], seenGates: [...st.seenGates], color: st.color,
     cleared: st.cleared, clearTimeSec: st.clearTimeSec, clearCollected: st.clearCollected, clearDeaths: st.clearDeaths,
+    flags: [...st.flags],
   };
   try { s.setItem(SAVE_KEY, JSON.stringify(d)); } catch { /* quota */ }
 }
@@ -42,9 +45,19 @@ export function loadSave(): GameState | null {
     (d.seenItems ?? []).forEach((i) => st.seenItems.add(i)); (d.seenGates ?? []).forEach((i) => st.seenGates.add(i));
     st.playTimeSec = d.playTimeSec || 0; st.deaths = d.deaths || 0; st.color = d.color ?? 'r';
     st.cleared = !!d.cleared; st.clearTimeSec = d.clearTimeSec ?? 0; st.clearCollected = d.clearCollected ?? 0; st.clearDeaths = d.clearDeaths ?? 0;
+    if (d.flags) d.flags.forEach((f) => st.flags.add(f));
+    else rescueFlags(st);
     st.hp = st.maxHp; st.energy = st.maxEnergy;
     return st;
   } catch { return null; }
+}
+
+/** 古いセーブの救済（OPENING W6）: flags の欄が無く、A1_01・A1_02 より先の部屋に来ている／ボスを倒しているなら、
+ *  導入（S2）を見た扱いにする。B1 撃破済みなら S9・S10 も済ませた扱い。続きから始めた人に導入を見せない */
+export function rescueFlags(st: GameState) {
+  const ahead = [...st.visited].some((r) => r !== 'A1_01' && r !== 'A1_02');
+  if (ahead || st.bosses.size > 0) st.flags.add('op.tear');
+  if (st.bosses.has('B1')) { st.flags.add('op.nest'); st.flags.add('op.knot1'); }
 }
 
 /** タイトル画面用: クリアの印と初回クリアの記録（なければ null） */

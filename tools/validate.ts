@@ -10,7 +10,7 @@ declare const process: { exit(code: number): never; exitCode?: number };
 import { DECO_KINDS } from '../src/deco';
 const TILES = new Set('.#I=^xh|~orbw'.split(''));
 const SOLID = new Set('#Ixh'.split(''));
-const KINDS = new Set(['item', 'save', 'warp', 'boss', 'lore', 'door', 'shortcut', 'gate', 'grains', 'crusher']);
+const KINDS = new Set(['item', 'save', 'warp', 'boss', 'lore', 'door', 'shortcut', 'gate', 'grains', 'crusher', 'npc']);
 const errors: string[] = []; const warns: string[] = [];
 const E = (m: string) => errors.push(m); const W = (m: string) => warns.push(m);
 

@@ -190,10 +190,10 @@ export function drawSkipTag(ctx: CanvasRenderingContext2D, x: number, y: number)
   put(ctx, b.band, r.x, r.y);
 }
 /** 「もう一度で飛ばす」（キー・パッド）: 右下、下端から 10px。文字だけ（鳥の子の 1px のふち取り）。k は 0..1（2 秒で α→0） */
-export function drawSkipHint(ctx: CanvasRenderingContext2D, k: number) {
+export function drawSkipHint(ctx: CanvasRenderingContext2D, k: number, label = 'もう一度で飛ばす') {
   if (k >= 1) return;
   ctx.save(); ctx.globalAlpha = 1 - Math.max(0, k);
-  const t = 'もう一度で飛ばす', x = VIEW_W - 10, y = VIEW_H - 10;
+  const t = label, x = VIEW_W - 10, y = VIEW_H - 10;
   for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) textM(ctx, t, x + ox, y + oy, P.torinoko, 'right', 8);
   textM(ctx, t, x, y, P.sumi, 'right', 8);
   ctx.restore();

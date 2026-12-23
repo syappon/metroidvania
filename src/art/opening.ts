@@ -50,6 +50,7 @@ export interface OpView {
   captions?: CaptionView[];
   skipTag?: boolean;                                          // タッチの「飛ばす ▸▸」
   skipHint?: number;                                          // 「もう一度で飛ばす」の進み 0..1（0 で描かない）
+  skipText?: string;                                          // その文言（入力源の表記で: hints.ts の skipAgain）
 }
 let VIEW: OpView | null = null;
 /** drawWorldArt / drawHudArt が読む。演出が無ければ null（そのとき画面は変更前と画素差分 0） */
