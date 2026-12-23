@@ -39,3 +39,9 @@ npm run validate   # 部屋データ検証 + 能力ゲート到達可能性ソ�
 - `docs/playtest/round-*.md` — プレイテスト報告（仮説の判定）
 - `docs/review/round-*.md` — バグレビュー
 - `docs/IMPL_NOTES.md` — 実装者の解釈メモ
+
+## 公開（GitHub Pages）
+
+`dist/` を `.github/workflows/pages.yml` が GitHub Pages に公開します（`dist/` を含む push で自動実行、Actions タブから手動実行も可）。
+初回のみリポジトリの Settings → Pages → Source を「GitHub Actions」に設定してください。
+公開 URL: `https://<owner>.github.io/metroidvania/`（スマホでは「ホーム画面に追加」で全画面・オフライン起動）。

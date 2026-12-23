@@ -1,0 +1,37 @@
+# GitHub Pages へ dist/ をそのまま公開する。
+# dist/ はリポジトリにコミット済みのビルド成果物（npm run build で生成）。
+# 初回だけ: Settings → Pages → Build and deployment → Source を「GitHub Actions」にする。
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [claude/clever-brahmagupta-1qkiv8, main]
+    paths: ['dist/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check build output
+        run: test -f dist/index.html && test -f dist/sw.js && test -f dist/manifest.webmanifest
+      - run: touch dist/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
