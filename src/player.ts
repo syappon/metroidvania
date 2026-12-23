@@ -2,6 +2,7 @@ import { CLING_MIN_RUN, PHYS, PLAYER_H, PLAYER_W, TILE } from './constants';
 import { Body, makeBody, moveBody, wallTouch } from './physics';
 import { sfx } from './audio';
 import type { Game } from './game';
+import { coyoteFor } from './input';
 
 const approach = (v: number, t: number, d: number) => (v < t ? Math.min(t, v + d) : Math.max(t, v - d));
 const CLING = (c: string) => c === '#' || c === 'h' || c === 'x';
@@ -203,7 +204,7 @@ export class Player {
       if (this.hurtLock > 0) target = b.vx;
       b.vx = approach(b.vx, target, PHYS.run / PHYS.accelTime * dt * (g.onIce(b) ? PHYS.iceFriction : 1)); // 凍結床（B7）は摩擦 0.2
 
-      if (grounded) { this.coyote = PHYS.coyote; this.canDouble = true; this.airDashLeft = st.airDashes; }
+      if (grounded) { this.coyote = coyoteFor(inp.source); this.canDouble = true; this.airDashLeft = st.airDashes; }
       if (grounded && D) this.downHold += dt; else this.downHold = 0;
 
       const canJumpWater = !(inWater && headUnder);

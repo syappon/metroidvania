@@ -16,6 +16,9 @@ export function initAudio() {
   } catch { ctx = null; }
 }
 
+/** iOS は裏に回ると AudioContext を止める。利用者の操作の中で呼んで再開する（MOBILE §6.3） */
+export function resumeAudio() { initAudio(); try { if (ctx && ctx.state !== 'running') void ctx.resume().catch(() => {}); } catch { /* 無し */ } }
+
 function tone(type: OscillatorType, f0: number, f1: number, dur: number, vol = 0.5, delay = 0) {
   if (!ctx || !master) return;
   const t = ctx.currentTime + delay;

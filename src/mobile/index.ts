@@ -1,0 +1,120 @@
+// スマホ版（MOBILE.md）の取りまとめ: 画面適応・タッチ操作・メニューのタップ・自動ポーズ・ゲームパッド・PWA・性能の自動調整
+import type { Input } from '../input';
+import type { Game, Mode } from '../game';
+import { resumeAudio } from '../audio';
+import { view, layoutCanvas, touchDevice } from './screen';
+import { touchCfg, saveTouchCfg, QUALITIES } from './settings';
+import { Controls } from './controls';
+import { Overlay } from './overlay';
+import { Menus, MainApi } from './menus';
+import { pollGamepads } from './gamepad';
+import { firstTap, registerSW, requestWakeLock } from './pwa';
+
+export type { MainApi, MenuUi } from './menus';
+export const KEYS_HELP_TOUCH = '左で歩く・跳 跳ぶ・針 斬る・↑で調べる';
+
+export function initMobile(g: Game, input: Input, canvas: HTMLCanvasElement, api: MainApi) {
+  const controls = new Controls(g, input);
+  const overlay = new Overlay(g, controls);
+  const menus = new Menus(g, input, controls, api, touchDevice);
+  if (touchDevice) input.source = 'touch';
+  let pendingPause = false;
+
+  controls.context = () => {
+    if (view.portrait) return 'block';
+    if (menus.gate || menus.iosHint || api.ui.settings || api.ui.edit) return 'menu';
+    return g.mode === 'play' || g.mode === 'dying' ? 'play' : 'menu';
+  };
+  controls.menu = menus;
+  overlay.showControls = () => !view.portrait && !menus.gate && !api.ui.edit && (g.mode === 'play' || g.mode === 'dying');
+  overlay.extras.push({ sig: () => menus.overlaySig(), draw: (x) => menus.overlayDraw(x) });
+  menus.onFirstTap = () => {
+    const r = firstTap();
+    if (r.iosHint && !touchCfg.iosHint) { menus.iosHint = true; touchCfg.iosHint = true; saveTouchCfg(); }
+  };
+  input.onSource = (s) => { g.tele.emit('inputSource', { source: s }); controls.dirty = true; if (s !== 'touch') menus.gate = false; };
+
+  // ---------------------------------------------------------------- 画面
+  function relayout() {
+    const wasPortrait = view.portrait;
+    layoutCanvas(canvas);
+    canvas.style.imageRendering = view.mobile ? 'auto' : '';
+    overlay.resize();
+    controls.dirty = true;
+    if (view.portrait && !wasPortrait) autoPause();
+  }
+  window.addEventListener('resize', relayout);
+  window.addEventListener('orientationchange', () => setTimeout(relayout, 50));
+  relayout();
+
+  // ---------------------------------------------------------------- 自動ポーズ（§6.4）
+  function autoPause() {
+    input.releaseAll(); controls.forgetAll(); api.resetClock();
+    if (g.mode === 'play') { g.mode = 'pause'; api.ui.pauseSel = 0; }
+    else if (g.mode === 'dying') pendingPause = true;
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') autoPause();
+    else { api.resetClock(); requestWakeLock(); }
+  });
+  window.addEventListener('pagehide', autoPause);
+  // window の blur はタッチ端末だけ（PC のプレイテスト用ボットがウィンドウ外で止まらないように: IMPL_NOTES）
+  window.addEventListener('blur', () => { if (touchDevice) autoPause(); else controls.forgetAll(); });
+
+  // ---------------------------------------------------------------- タッチ（Pointer Events。指ごとに追跡）
+  const isTouch = (e: PointerEvent) => e.pointerType === 'touch' || e.pointerType === 'pen';
+  window.addEventListener('pointerdown', (e) => { if (!isTouch(e)) return; e.preventDefault(); controls.pointerDown(e.pointerId, e.clientX, e.clientY); }, { passive: false });
+  window.addEventListener('pointermove', (e) => { if (!isTouch(e)) return; e.preventDefault(); controls.pointerMove(e.pointerId, e.clientX, e.clientY); }, { passive: false });
+  window.addEventListener('pointerup', (e) => { if (!isTouch(e)) return; e.preventDefault(); controls.pointerUp(e.pointerId, false); resumeAudio(); }, { passive: false });
+  window.addEventListener('pointercancel', (e) => { if (!isTouch(e)) return; controls.forgetAll(); });
+  // iOS は touchend の中でしか音を始められないことがある。拡大・スクロール・長押しメニューも止める
+  window.addEventListener('touchend', () => resumeAudio(), { passive: true });
+  document.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
+  window.addEventListener('contextmenu', (e) => { if (touchDevice || controls.shown) e.preventDefault(); }); // PC の右クリックは従来どおり
+
+  registerSW();
+
+  // ---------------------------------------------------------------- 毎フレーム
+  let prevMode: Mode = g.mode;
+  let lastT = -1;
+  const perfWin = { t0: performance.now(), sum: 0, n: 0 };
+  return {
+    controls, menus, overlay,
+    beforeStep() { pollGamepads(input); },
+    frame(time: number) {
+      const dt = lastT < 0 ? 0 : Math.min(0.25, time - lastT); lastT = time;
+      const now = performance.now();
+      if (g.mode !== prevMode) {
+        if (g.mode === 'lore') menus.loreAt = now;
+        if (g.mode === 'play' && prevMode !== 'dying') controls.suppressUntil = now + 200; // 閉じたタップがジャンプに化けない（§2.7）
+        if (prevMode === 'title') controls.resetKnown();
+        prevMode = g.mode;
+      }
+      if (pendingPause && g.mode === 'play') { pendingPause = false; g.mode = 'pause'; api.ui.pauseSel = 0; }
+      if (g.mode === 'title' || g.mode === 'ending') pendingPause = false;
+      controls.frame(time, dt);
+      menus.frame();
+      overlay.draw(time);
+    },
+    /** 描画時間（§8.2 自動の画質下げ: 直近 2 秒の平均が 13ms を超えたら 1 段下げる。上げるのは自動ではしない） */
+    recordRender(ms: number) {
+      if (!view.mobile || !touchDevice || g.mode !== 'play') { perfWin.t0 = performance.now(); perfWin.sum = 0; perfWin.n = 0; return; }
+      perfWin.sum += ms; perfWin.n++;
+      const now = performance.now();
+      if (now - perfWin.t0 >= 2000) {
+        const avg = perfWin.sum / Math.max(1, perfWin.n);
+        perfWin.t0 = now; perfWin.sum = 0; perfWin.n = 0;
+        const qi = QUALITIES.indexOf(touchCfg.quality);
+        if (avg > 13 && qi < QUALITIES.length - 1) {
+          touchCfg.quality = QUALITIES[qi + 1]; saveTouchCfg(); relayout();
+          g.tele.emit('qualityDown', { quality: touchCfg.quality, avgMs: Math.round(avg * 10) / 10 });
+        }
+      }
+    },
+    /** タッチ中か（操作説明の差し替え等） */
+    touchActive() { return input.source === 'touch'; },
+    relayout,
+  };
+}
+export { view, touchDevice };

@@ -226,7 +226,7 @@ export function drawPauseArt(ctx: CanvasRenderingContext2D, v: PauseView) {
     x.strokeStyle = P.kindei; x.lineWidth = 0.8; x.beginPath(); x.moveTo(30, 34); x.lineTo(pw - 30, 34); x.moveTo(30, ph - 26); x.lineTo(pw - 30, ph - 26); x.stroke();
   }), px, py);
   v.options.forEach((o, i) => {
-    const y = py + 56 + i * 18, on = i === v.sel, tx = px + 66;
+    const y = py + 56 + i * (v.options.length > 4 ? 15 : 18), on = i === v.sel, tx = px + 66; // 5 項目（タッチ端末の「操作の設定」）は詰める
     textM(ctx, o, tx, y, on ? P.sumi : P.usuzumi, 'left', 11, on);
     if (on) sel(ctx, tx - 10, y - 5);
   });
