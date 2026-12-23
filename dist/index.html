@@ -387,6 +387,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     /** 導入演出（OPENING §6.1・§8.3）: NPC の頭上の印と「もう一度で飛ばす」 */
     talkMark: T("{up}", "\u4E0A", "\u5341\u5B57\u4E0A"),
     skipAgain: T("\u3082\u3046\u4E00\u5EA6 {pause} \u3067\u98DB\u3070\u3059", "\u3082\u3046\u4E00\u5EA6 \u6B62 \u3067\u98DB\u3070\u3059", "\u3082\u3046\u4E00\u5EA6 Start \u3067\u98DB\u3070\u3059"),
+    /** ロック中ずっと出す飛ばし方の札（OPENING §14-3。タッチは「飛ばす ▸▸」の札なので出さない） */
+    skipCard: T("{pause} 2\u56DE\u3067\u98DB\u3070\u3059", "", "Start 2\u56DE\u3067\u98DB\u3070\u3059"),
     endPrompt: T("{ok} \u3067\u30BF\u30A4\u30C8\u30EB\u3078\uFF08\u3064\u3065\u304D\u304B\u3089\u306F\u6700\u5F8C\u306E\u7CF8\u8ECA\u304B\u3089\u3001\u6B8B\u308A\u306E\u53CE\u96C6\u3078\uFF09", "\u30BF\u30C3\u30D7\u3067\u30BF\u30A4\u30C8\u30EB\u3078\uFF08\u3064\u3065\u304D\u304B\u3089\u306F\u6700\u5F8C\u306E\u7CF8\u8ECA\u304B\u3089\u3001\u6B8B\u308A\u306E\u53CE\u96C6\u3078\uFF09", "A \u3067\u30BF\u30A4\u30C8\u30EB\u3078\uFF08\u3064\u3065\u304D\u304B\u3089\u306F\u6700\u5F8C\u306E\u7CF8\u8ECA\u304B\u3089\u3001\u6B8B\u308A\u306E\u53CE\u96C6\u3078\uFF09")
   };
   function hintText(key, c) {
@@ -500,7 +502,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         { kind: "E2", x: 35, y: 7, props: { after: "op.tear" } },
         { kind: "lore", x: 40, y: 14, props: { text: "\u91CC\u306E\u7AEF\u304B\u3089\u5E03\u304C\u307B\u3069\u3051\u3066\u3044\u304F\u3002\u307B\u3064\u308C\u866B\u304C\u7CF8\u3092\u9F67\u308B\u305B\u3044\u3060\u3002" } },
         { kind: "npc", x: 13, y: 14, props: { id: "yori", who: "yori", lines: ["s2d"], cond: { flags: ["op.tear"], notBosses: ["B1"] } } },
-        { kind: "npc", x: 30, y: 14, props: { id: "hoshite", who: "hoshite", act: { pre: "hang", chase: "cower", after: "idle" } } }
+        // 干し手はスマホの針・跳の陰に入らないよう、塚（x20〜26）の左の x19（画面上 x≤312 で、ボタンの左端 ≥342 より左。OPENING §14-6）
+        { kind: "npc", x: 19, y: 14, props: { id: "hoshite", who: "hoshite", act: { pre: "hang", chase: "cower", after: "idle" } } }
       ],
       deco: [
         // 干し布の綱（綱の高さ y168〜184: ART_BIBLE §11.6）・柴垣。要の柱（x46.5）は演出の絵（OpView.kaname）
@@ -614,7 +617,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         // 導入（OPENING S4・S11）: 群衆は大鼠を追う間だけ。渡し機の前の住人。B1 の後はヨリが移ってくる
         { kind: "npc", x: 9, y: 14, props: { id: "crowd", who: "crowd", n: 5, act: "huddle", cond: { flags: ["op.tear"], notBosses: ["B1"] } } },
         { kind: "npc", x: 28, y: 14, props: { id: "hoshite", who: "hoshite", lines: ["s4"], auto: "s4", act: { chase: "talk", after: "wave" }, cond: { flags: ["op.tear"] } } },
-        { kind: "npc", x: 20, y: 14, props: { id: "yori", who: "yori", lines: ["s11a", "s11b"], once: "op.yori.talked", cond: { bosses: ["B1"] } } }
+        // ヨリは E1（x50 から巡回、実測 x10.1〜59.9）から 4 タイル以上離す: 穴（x6〜9）の左の x2（OPENING §14-4）
+        { kind: "npc", x: 2, y: 14, props: { id: "yori", who: "yori", lines: ["s11a", "s11b"], once: "op.yori.talked", cond: { bosses: ["B1"] } } }
       ],
       deco: [
         { k: "tree", x: 8, y: 14, h: 8 },
@@ -11761,7 +11765,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     s0: ["\u5927\u7E54\u5E03\u306E\u7AEF\u3001\u7AEF\u5207\u308C\u306E\u91CC\u3002", "\u7CF8\u5DFB\u304D\u4EBA\u5F62\u30C4\u30E0\u30AE\u306F\u3001\u3053\u3053\u3067\u7D21\u304C\u308C\u305F\u3002"],
     s1: ["\u5916\u306E\u98A8\u304C\u5999\u3058\u3083\u3002\u898B\u3066\u304A\u3044\u3067"],
     s2a: ["\u82AF\u306B\u3066\u3001\u307B\u3069\u304F\u8005 \u7CF8\u3092\u5F15\u304F\u3002"],
-    s2b: ["\u8981\u306E\u7D50\u3073\u76EE\u3092\u3001\u5927\u9F20\u304C\uFF01"],
+    s2b: ["\u8981\u306E\u7D50\u3073\u76EE\u3092\u3001\u5927\u9F20\u304C\uFF01", "\u76D7\u307E\u308C\u308B\u3068\u3001\u91CC\u304C\u307B\u3069\u3051\u308B"],
     s2c: ["\u304A\u307E\u3048\u306E\u7CF8\u3082\u3001\u3042\u308C\u304B\u3089\u7D21\u3044\u3060\u3002", "\u53D6\u308A\u8FD4\u3057\u3066\u304A\u3044\u3067"],
     s2d: ["\u6771\u3058\u3083\u3002\u6797\u306E\u5148\u306E\u5DE3\u3078"],
     s3a: ["\u6AD3\u306E\u4E0A\u304B\u3089\u3001\u82AF\u304C\u898B\u3048\u308B"],
@@ -11769,7 +11773,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     s4: ["\u6E21\u3057\u6A5F\u306F\u7121\u4E8B\u3060\u3002\u7CF8\u3067\u7D50\u3093\u3067\u304A\u3051"],
     s6: ["\u5DE3\u306F\u6797\u306E\u5148\u3002\u3053\u3053\u3067\u5DFB\u304D\u76F4\u3057\u3066\u3044\u3051"],
     s8: ["\u5DE3\u306F\u3053\u306E\u5148\u3002\u7D50\u3073\u76EE\u306E\u5302\u3044\u304C\u3059\u308B"],
-    s10: ["\u8981\u306E\u7D50\u3073\u76EE\u3001\u7E2B\u3044\u7559\u3080\u3002", "\u3055\u308C\u3069\u5927\u7E54\u5E03\u306E\u7D50\u3073\u76EE\u3001\u306A\u304A\u4E03\u3064\u3002"],
+    s10: ["\u8981\u306E\u7D50\u3073\u76EE\u3001\u7E2B\u3044\u7559\u3080\u3002", "\u3055\u308C\u3069\u7D50\u3073\u76EE\u306F\u3001\u3042\u3068\u516D\u3064\u3002"],
     s11a: ["\u3088\u3046\u623B\u3057\u305F\u3002", "\u3058\u3083\u304C\u3001\u7A7A\u306F\u307E\u3060\u88C2\u3051\u3068\u308B"],
     s11b: ["\u897F\u306E\u6C34\u8DEF\u304B\u3001\u6771\u306E\u5D16\u304B\u3002", "\u7D50\u3073\u76EE\u306F\u4E03\u3064\u3058\u3083"]
   };
@@ -11782,6 +11786,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     B6: "\u98A8\u306F\u3001\u6B62\u3081\u3089\u308C\u306C",
     B7: "\u6765\u308B\u304C\u3044\u3044\u3002\u82AF\u3067\u3059\u3079\u3066\u3092\u7CF8\u306B\u9084\u3059"
   };
+  function sayDur(lines) {
+    const n = lines.join("").replace(/\s/g, "").length;
+    return Math.max(1.5, Math.ceil(n * 10 / 8 - 1e-9) / 10);
+  }
+  var SAY_MIN = 0.6;
   var SPEAKER = { yori: "\u30E8\u30EA", hoshite: "\u5E72\u3057\u624B", mihari: "\u898B\u5F35\u308A", itoguruma: "\u7CF8\u8ECA\u756A", monban: "\u9580\u756A" };
   var headTop = (who) => who === "yori" ? 31 : 17;
   var KANAME_X = 46.5 * TILE;
@@ -11813,16 +11822,16 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.kids = null;
     }
     /** 進める。終わったら true。instant は「最後まで一気に」（待たない・帯を出さない・補間は終わりの値） */
-    update(dt, instant) {
+    update(dt, instant, leave = false) {
       const S = this.sc.story;
       for (; ; ) {
         if (this.kids) {
-          const all = this.kids.map((k) => k.update(dt, instant)).every(Boolean);
+          const all = this.kids.map((k) => k.update(dt, instant, leave)).every(Boolean);
           if (!all) return false;
           this.kids = null;
         }
         if (this.cap) {
-          if (!instant && !this.cap.done) return false;
+          if (!instant && !this.cap.done && this.cap.t < this.cap.dur - (this.cap.lead ?? 0)) return false;
           if (instant) S.dropCap(this.cap);
           this.cap = null;
         }
@@ -11835,7 +11844,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         this.left = 0;
         if (this.pc >= this.steps.length) return true;
         const st = this.steps[this.pc++];
-        const r = S.exec(st, this.sc, instant);
+        const r = S.exec(st, this.sc, instant, leave);
         if (st.t === "wait") this.left = st.s;
         else if (r === "say") this.cap = S.lastCap;
         else if (st.t === "parallel") this.kids = st.steps.map((x) => new _Runner([x], this.sc));
@@ -11899,6 +11908,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.nullInput = new Input();
       /** 演出の開始時に絵を焼いておく口（main が art の opPrewarm をつなぐ） */
       this.prewarm = null;
+      /** タッチの左スティックの輪（既定の位置・半径。論理 px の画面座標）。main が mobile の stickHome をつなぐ（OPENING §14-5） */
+      this.stickRing = null;
       /** S9 の間はボス本体を描かない（同じ位置に演出用の大鼠を描く）。敵の一覧から外して戻すだけ */
       this.hidden = null;
     }
@@ -12110,7 +12121,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     s0() {
       return [{ t: "caption", kind: "narr", id: "s0", s: 4 }, { t: "wait", s: 2.5 }, { t: "sfx", name: "rumble" }, { t: "tween", key: "omen", from: 0, to: 1, s: 1.5 }, { t: "wait", s: 1.5 }, { t: "set", key: "omen", v: 0 }];
     }
-    /** S2 空、裂ける（初回 7.0 秒） */
+    /** S2 空、裂ける（初回 9.4 秒。OPENING §4 S2 の OP-2 の時刻表）: 絵の部分 3.6 秒 → ヨリの s2b・s2c（各 §4.1 の T）→ うなずき 0.4 秒 */
     s2() {
       const kx = KANAME_X, fl = FLOOR_02;
       return [
@@ -12123,59 +12134,70 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         { t: "set", key: "rift.shadow", v: 0 },
         { t: "set", key: "rift.pull", v: 0 },
         { t: "set", key: "guide.on", v: 0 },
-        { t: "wait", s: 0.6 },
-        { t: "cam", x: 720, y: 136, s: 0.8 },
+        { t: "wait", s: 0.5 },
+        { t: "cam", x: 720, y: 136, s: 0.7 },
         { t: "sfx", name: "rip" },
-        { t: "tween", key: "rift.open", from: 0, to: 1, s: 0.8 },
-        { t: "wait", s: 0.8 },
-        // 1.4
-        { t: "caption", kind: "narr", id: "s2a", s: 2.6 },
+        { t: "tween", key: "rift.open", from: 0, to: 1, s: 0.7 },
+        { t: "wait", s: 0.7 },
+        // 1.2
+        { t: "caption", kind: "narr", id: "s2a", s: 2.4 },
         { t: "sfx", name: "string" },
         { t: "tween", key: "rift.shadow", from: 0, to: 1, s: 0.2 },
         { t: "tween", key: "rift.pull", from: 0, to: 1, s: 1.6 },
         { t: "tween", key: "rift.village", from: 0, to: 1, s: 0.4 },
-        { t: "wait", s: 1.2 },
-        // 2.6
+        { t: "wait", s: 1.1 },
+        // 2.3
         { t: "tween", key: "rift.shadow", from: 1, to: 0, s: 0.2 },
         { t: "actor", id: "hami", who: "hami", pose: "run", x: kx + 110, y: fl, toX: kx + 14, s: 0.4, facing: -1, layer: "fg" },
         { t: "wait", s: 0.4 },
-        // 3.0
-        { t: "actor", id: "hami", who: "hami", pose: "bite", u: [0, 1], s: 0.4 },
+        // 2.7
+        { t: "actor", id: "hami", who: "hami", pose: "bite", u: [0, 1], s: 0.3 },
         { t: "sfx", name: "hit" },
-        { t: "wait", s: 0.25 },
+        { t: "wait", s: 0.15 },
         { t: "set", key: "kaname", v: "cut" },
         { t: "tween", key: "rift.village", from: 1, to: 0, s: 0.4 },
         { t: "wait", s: 0.15 },
-        // 3.4
+        // 3.0
         { t: "actor", id: "hami", who: "hami", pose: "run", knot: true, facing: 1, toX: 1010, s: 0.6 },
         { t: "spawn" },
-        { t: "wait", s: 0.4 },
-        // 3.8
+        { t: "wait", s: 0.3 },
+        // 3.3
         { t: "set", key: "guide.on", v: 1 },
         { t: "set", key: "guide.tension", v: 1 },
         { t: "tween", key: "tsumugi.tug", from: 0, to: 1, s: 0.3 },
         { t: "sfx", name: "string" },
         { t: "wait", s: 0.2 },
         { t: "tween", key: "guide.tension", from: 1, to: 0, s: 0.2 },
+        { t: "wait", s: 0.1 },
+        // 3.6
         { t: "actorOff", id: "hami" },
-        { t: "wait", s: 0.2 },
-        // 4.2
         { t: "set", key: "tsumugi.tug", v: 0 },
         { t: "camBack", s: 0.6 },
-        { t: "npc", id: "yori", x: -12, toX: 13 * TILE + 8, s: 1.2, facing: 1 },
-        { t: "say", who: "yori", id: "s2b", s: 1.4 },
-        // → 5.6
-        { t: "say", who: "yori", id: "s2c", s: 1 },
-        // → 6.6
+        { t: "npc", id: "yori", x: -12, toX: this.yoriStopS2(), s: 1.2, facing: 1, stay: true },
+        { t: "say", who: "yori", id: "s2b", s: 0 },
+        // 23 字 → 2.9 秒（→ 6.5）
+        { t: "say", who: "yori", id: "s2c", s: 0, lead: 0.4 },
+        // 23 字 → 2.9 秒（→ 9.4）。消える 0.4 秒前（9.0）にうなずきへ
         { t: "set", key: "tsumugi.raise", v: 1 },
         { t: "tween", key: "tsumugi.nod", from: 0, to: 1, s: 0.4 },
         { t: "sfx", name: "knot" },
         { t: "wait", s: 0.4 },
-        // 7.0
+        // 9.4
         { t: "flag", name: "op.tear" },
         { t: "objective" },
         { t: "unlock" }
       ];
+    }
+    /** S2 でヨリが止まる位置（ワールド px。OPENING §14-5）: 既定は 13.5 タイル。タッチでは、カメラが戻った後の画面で
+     *  ヨリの体と頭上の短冊（幅 200 まで、ヨリの中心に揃う）が左スティックの輪（既定の位置・半径）にかからない所まで右へ。
+     *  ツムギとは 22px 空ける。演出の始めに 1 度だけ決め、見ても飛ばしても終わりの位置は同じ（stay） */
+    yoriStopS2() {
+      const base = 13 * TILE + 8, g2 = this.g;
+      if (g2.input.source !== "touch" || !this.stickRing) return base;
+      const ring = this.stickRing();
+      if (!ring || ring.x > VIEW_W / 2) return base;
+      const camX = this.followCam().x, minScreen = ring.x + ring.R + 4 + 100;
+      return Math.max(base, Math.min(g2.player.cx - 22, Math.ceil(camX + minScreen)));
     }
     /** S2 の 2 回目以降（2.5 秒）: カメラを動かさず、裂け目 → 大鼠が走り抜ける → 目的。台詞なし */
     s2short() {
@@ -12390,14 +12412,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     finish(instant, why = "skip") {
       const sc = this.scene;
       if (!sc) return;
+      const leave = instant && why === "leave" && !sc.auto;
       if (instant) {
         sc.skipped = why === "skip" && !sc.auto && sc.runner.pc < sc.runner.steps.length;
-        sc.runner.update(0, true);
+        sc.runner.update(0, true, leave);
         for (const tw of sc.tweens) tw.set(tw.to);
       }
       this.scene = null;
       this.caps = this.caps.filter((c) => c.scene !== sc.id || (!instant || why === "leave") && c.kind !== "say");
-      this.qTop = this.qTop.filter((c) => c.scene !== sc.id);
+      this.qTop = this.qTop.filter((c) => c.scene !== sc.id || why === "leave" && instant);
       this.qSay = this.qSay.filter((c) => c.scene !== sc.id);
       const wasLocked = sc.locked;
       sc.locked = false;
@@ -12417,7 +12440,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.syncObjective();
     }
     /** ステップ 1 つを実行。'say' を返したら送り待ち */
-    exec(st, sc, instant) {
+    exec(st, sc, instant, leave = false) {
       const g2 = this.g;
       switch (st.t) {
         case "lock":
@@ -12450,10 +12473,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           break;
         case "say":
           if (instant) break;
-          this.say(st.who, st.id, st.s, sc.locked, sc.id);
+          this.say(st.who, st.id, sc.locked ? sayDur(LINES[st.id] ?? []) : st.s, sc.locked, sc.id, st.lead);
           return "say";
         case "caption":
-          if (instant) break;
+          if (instant && !leave) break;
           this.caption(st.kind, st.id, st.lines ?? LINES[st.id] ?? [], st.s, sc.id);
           break;
         case "actor": {
@@ -12494,7 +12517,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           break;
         case "npc": {
           const n = this.npcs.find((q) => q.id === st.id);
-          if (!n || instant) break;
+          if (!n) break;
+          if (st.stay && st.toX !== void 0) n.x = st.toX;
+          if (instant) break;
           n.ov = { ...n.ov ?? {}, pose: st.pose ?? n.ov?.pose, facing: st.facing ?? n.ov?.facing };
           const x0 = st.x ?? n.ov.x ?? n.x;
           n.ov.x = x0;
@@ -12564,8 +12589,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       return { x: Math.max(0, Math.min(r.pw - VIEW_W, x)), y: Math.max(0, Math.min(r.ph - VIEW_H, y)) };
     }
     // ---------------------------------------------------------------- 詞書（W4）
-    say(who, id, dur, locked, scene) {
-      const c = { id, scene, kind: "say", lines: LINES[id] ?? [], who, t: 0, dur, full: false, locked, done: false };
+    say(who, id, dur, locked, scene, lead) {
+      const c = { id, scene, kind: "say", lines: LINES[id] ?? [], who, t: 0, dur, full: false, locked, done: false, lead };
       this.lastCap = c;
       if (locked) {
         this.caps = this.caps.filter((x) => x.kind !== "say");
@@ -12605,7 +12630,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         this.g.tele.emit("captionShown", { id: c.id });
       }
     }
-    /** ロック中の送り（新しく押した入力だけ）: 字が出きっていなければ全部出す、出きっていて最低 0.4 秒たっていれば次へ */
+    /** ロック中の送り（新しく押した入力だけ。OPENING §4.1）: ① 字が出きっていなければ全部出す。② 出きっていて 1 字目から 0.6 秒たっていれば次へ
+     *  （最後の台詞は lead の分だけ短冊を残し、その間にうなずき → 解除） */
     doAdvance() {
       const c = this.scene?.runner.cap ?? null;
       if (!c) return;
@@ -12613,7 +12639,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         c.full = true;
         return;
       }
-      if (c.t >= 0.4) c.done = true;
+      if (c.t >= SAY_MIN) c.dur = Math.min(c.dur, c.t + (c.lead ?? 0));
     }
     // ---------------------------------------------------------------- 毎ステップ（Game.step から）
     /** ロック中の入力（中断を開かず飛ばすに使う）。true なら Game.step はこのステップの通常の入力処理をしない */
@@ -12795,6 +12821,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       if (this.skipArm > 0 && this.locked) {
         v.skipHint = 1 - this.skipArm / 2;
         v.skipText = hintText("skipAgain", g2.input);
+      } else if (this.locked && g2.input.source !== "touch") {
+        v.skipHint = 0.4;
+        v.skipText = hintText("skipCard", g2.input);
       }
       return Object.keys(v).length ? v : null;
     }
@@ -20518,21 +20547,33 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         break;
       }
       case "tail": {
-        const off = U * 46, fade = U < 0.8 ? 1 : (1 - U) / 0.2;
-        silhouette(ctx3, x, yFeet - 10, (c) => {
-          c.translate(x + off * facing, yFeet);
-          c.scale(facing * 0.6, 0.6);
-          const sw2 = Math.sin(time2 * 2.2) * 1.5, T2 = [[-17, -8], [-24, -5 + sw2 * 0.3], [-31, -2.5 + sw2 * 0.6], [-38, -1.5 + sw2]];
-          c.beginPath();
-          c.moveTo(T2[0][0], T2[0][1] - 2.5);
-          for (let i = 1; i < 4; i++) c.lineTo(T2[i][0], T2[i][1] - 2.5);
-          c.lineTo(T2[3][0] - 1.5, T2[3][1] + 1);
-          c.lineTo(T2[3][0], T2[3][1] + 2.2);
-          for (let i = 3; i >= 0; i--) c.lineTo(T2[i][0], T2[i][1] + 2.5);
-          c.closePath();
+        const off = U * 46, fade = U < 0.8 ? 1 : (1 - U) / 0.2, px = x + off * facing;
+        silhouette(ctx3, px, yFeet - 10, (c) => {
+          c.translate(px, yFeet);
+          c.scale(facing * 0.95, 0.95);
           c.fillStyle = "#000";
+          const run = Math.sin(time2 * TAU * 4);
+          c.beginPath();
+          c.ellipse(-6, -9, 10, 7, -0.12, 0, TAU);
           c.fill();
-        }, P.usuzumi, 0.28 * Math.max(0, fade));
+          c.beginPath();
+          c.moveTo(-12, -6);
+          c.lineTo(-6, -5);
+          c.lineTo(-14 - run * 2, -0.6);
+          c.lineTo(-19 - run * 2, 0);
+          c.lineTo(-18 - run * 2, -1.6);
+          c.closePath();
+          c.fill();
+          const sw2 = Math.sin(time2 * 2.2) * 1.5, T2 = [[-15, -9], [-24, -6 + sw2 * 0.3], [-33, -3 + sw2 * 0.6], [-42, -2 + sw2]];
+          c.beginPath();
+          c.moveTo(T2[0][0], T2[0][1] - 3);
+          for (let i = 1; i < 4; i++) c.lineTo(T2[i][0], T2[i][1] - 3);
+          c.lineTo(T2[3][0] - 1.5, T2[3][1] + 1);
+          c.lineTo(T2[3][0], T2[3][1] + 2.6);
+          for (let i = 3; i >= 0; i--) c.lineTo(T2[i][0], T2[i][1] + 3);
+          c.closePath();
+          c.fill();
+        }, P.usuzumi, 0.36 * Math.max(0, fade));
         break;
       }
     }
@@ -21197,11 +21238,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   }
   function omenWindowAlpha(omen) {
     const t = omen * 1.5;
-    return t <= 0 || t >= 0.3 ? 0 : 0.55 * (1 - Math.abs(t / 0.15 - 1));
+    if (t <= 0 || t >= 1.5) return 0;
+    if (t < 0.3) return 0.55 * (1 - Math.abs(t / 0.15 - 1));
+    if (t >= 0.45 && t < 0.65) return Math.max(0.2, 0.4 * (1 - Math.abs((t - 0.45) / 0.1 - 1)));
+    return t < 0.45 ? 0.2 * Math.min(1, (t - 0.3) / 0.1) : 0.2 * (1.5 - t) / 0.85;
   }
   function omenLanternAngle(omen) {
     const t = omen * 1.5;
-    return t <= 0 || t >= 1.2 ? 0 : 0.12 * Math.exp(-t * 1.6) * Math.sin(t / 1.2 * 2 * TAU2);
+    return t <= 0 || t >= 1.2 ? 0 : 0.2 * Math.exp(-t * 1.6) * Math.sin(t / 1.2 * 2 * TAU2);
   }
   var OP_DEMO = { room: "A1_02", camX: 480, camY: 0, floor: 240, kanameX: 46.5 * 16, laundry: { x: 48.5, y: 14, w: 9, h: 3.5 }, laundry2: { x: 28, y: 14, w: 5, h: 3.5 } };
 
@@ -21558,7 +21602,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ctx3.restore();
   }
   var FOLK_DARK = { hoshite: P.taisha, mihari: P.hiwada, itoguruma: atL(P.ai, 35), monban: P.odo };
-  function folkPose(act, time2, seed) {
+  function folkPose(act, time2, seed, hos = false) {
     const ph = seed % 97 / 97 * TAU3;
     const p = { lean: 0, dy: Math.sin(time2 * TAU3 / 2.2 + ph) * 0.5, nod: 0, shrink: 0, armF: 0.25, armB: -0.2, hands: "down" };
     switch (act) {
@@ -21570,7 +21614,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         p.dy = Math.sin(time2 * TAU3 / 1.8) * 0.4;
         p.armF = 0.6;
         break;
+      // 干し手（名のある住人）のおびえ: 縮まずに立ったまま、布を胸に抱いて身を引く（opening-2: 小さな獣に見えないように。両手を頭へ上げるのは群衆だけ）
       case "cower":
+        if (hos) {
+          p.lean = -0.1;
+          p.dy = Math.sin(time2 * TAU3 * 10 + ph) * 0.3;
+          p.hands = "clutch";
+          break;
+        }
         p.shrink = 2;
         p.dy = Math.sin(time2 * TAU3 * 10 + ph) * 0.3;
         p.hands = "head";
@@ -21595,13 +21646,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     return p;
   }
   function folkBody(ctx3, kind, act, time2, seed, o) {
-    const p = folkPose(act, time2, seed), R = rng(seed * 7 + 3);
+    const hos = kind === "hoshite" && o.mark;
+    const p = folkPose(act, time2, seed, hos), R = rng(seed * 7 + 3);
     const f = (c) => o.fade > 0 ? mix(c, BG2, o.fade) : c;
     const dark = f(FOLK_DARK[kind]);
     const ink2 = o.fade > 0 ? mix(P.sumi, BG2, o.fade * 0.6) : P.sumi;
     ctx3.save();
     ctx3.rotate(p.lean);
-    const top = -9.2 + p.shrink, hemY = 0;
+    const top = (hos ? -10.3 : -9.2) + p.shrink, hemY = hos ? -1.6 : 0;
     const bodyPts = [[-3.2, top], [3, top], [4.6, hemY - 0.2], [-5, hemY - 0.2]];
     const arm = (front, a) => {
       ctx3.save();
@@ -21641,8 +21693,27 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       }
       ctx3.restore();
     };
-    const handsHead = p.hands === "head";
-    if (!handsHead) arm(false, p.hands === "up" ? p.armB : p.armB);
+    const handsHead = p.hands === "head", clutch = p.hands === "clutch";
+    if (hos) {
+      ctx3.strokeStyle = ink2;
+      ctx3.lineWidth = 1.1;
+      ctx3.lineCap = "butt";
+      ctx3.beginPath();
+      ctx3.moveTo(-1.9, hemY - 0.4);
+      ctx3.lineTo(-2, -0.5);
+      ctx3.moveTo(1.5, hemY - 0.4);
+      ctx3.lineTo(1.7, -0.5);
+      ctx3.stroke();
+      ctx3.lineCap = "round";
+      ctx3.lineWidth = 0.9;
+      ctx3.beginPath();
+      ctx3.moveTo(-3, -0.4);
+      ctx3.lineTo(-0.9, -0.4);
+      ctx3.moveTo(1, -0.4);
+      ctx3.lineTo(3.1, -0.4);
+      ctx3.stroke();
+    }
+    if (!handsHead && !clutch) arm(false, p.hands === "up" ? p.armB : p.armB);
     ctx3.save();
     ctx3.beginPath();
     bodyPts.forEach((q, i) => i ? ctx3.lineTo(q[0], q[1] + (i < 2 ? p.dy * 0.5 : 0)) : ctx3.moveTo(q[0], q[1] + p.dy * 0.5));
@@ -21701,11 +21772,22 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ctx3.strokeStyle = ink2;
     ctx3.lineWidth = LW2;
     ctx3.stroke(bodyPath);
-    const hy = top - 3.6 + p.dy * 0.5 + p.nod;
+    if (hos) {
+      const ny = top + p.dy * 0.5;
+      ctx3.strokeStyle = dark;
+      ctx3.lineWidth = 1.2;
+      ctx3.beginPath();
+      ctx3.moveTo(-2.2, ny + 0.5);
+      ctx3.lineTo(0.9, ny + 3.6);
+      ctx3.moveTo(2.3, ny + 0.5);
+      ctx3.lineTo(0.3, ny + 2.6);
+      ctx3.stroke();
+    }
+    const hy = top - (hos ? 3.3 : 3.6) + p.dy * 0.5 + p.nod;
     ctx3.fillStyle = f(P.torinoko);
     ctx3.strokeStyle = ink2;
     ctx3.lineWidth = 0.8;
-    for (const sgn of [-1, 1]) {
+    if (!hos) for (const sgn of [-1, 1]) {
       ctx3.beginPath();
       ctx3.moveTo(sgn * 2.6, hy - 2.6);
       ctx3.quadraticCurveTo(sgn * 4.6, hy - 4.8, sgn * 4.4, hy - 3);
@@ -21715,19 +21797,49 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       ctx3.stroke();
     }
     ctx3.beginPath();
-    ctx3.ellipse(0.2, hy, 3.6, 3.3, 0, 0, TAU3);
+    if (hos) ctx3.ellipse(0.4, hy, 3.2, 3.2, 0, 0, TAU3);
+    else ctx3.ellipse(0.2, hy, 3.6, 3.3, 0, 0, TAU3);
     ctx3.fillStyle = f(P.torinoko);
     ctx3.fill();
     ctx3.strokeStyle = ink2;
     ctx3.lineWidth = LW2;
     ctx3.stroke();
-    ctx3.strokeStyle = rgba(P.usuzumi, o.fade > 0 ? 0.5 : 0.8);
-    ctx3.lineWidth = 0.5;
-    ctx3.beginPath();
-    ctx3.moveTo(-1.8, hy - 2.6);
-    ctx3.quadraticCurveTo(0.2, hy - 1.6, 2.4, hy - 2.7);
-    ctx3.stroke();
-    if (!handsHead) {
+    if (hos) {
+      ctx3.beginPath();
+      ctx3.moveTo(3.7, hy - 1.4);
+      ctx3.quadraticCurveTo(3.2, hy - 4.3, 0.2, hy - 3.9);
+      ctx3.quadraticCurveTo(-3.4, hy - 3.6, -3.5, hy - 0.2);
+      ctx3.lineTo(-5.4, hy + 3.4);
+      ctx3.lineTo(-3.4, hy + 2.8);
+      ctx3.lineTo(-2.2, hy + 0.4);
+      ctx3.quadraticCurveTo(0.6, hy - 2.6, 3.7, hy - 1.4);
+      ctx3.closePath();
+      ctx3.fillStyle = dark;
+      ctx3.fill();
+      ctx3.strokeStyle = ink2;
+      ctx3.lineWidth = 0.8;
+      ctx3.stroke();
+      ctx3.strokeStyle = rgba(P.torinoko, 0.7);
+      ctx3.lineWidth = 0.5;
+      ctx3.beginPath();
+      ctx3.moveTo(3.1, hy - 1.9);
+      ctx3.quadraticCurveTo(0.4, hy - 3, -2, hy - 0.2);
+      ctx3.stroke();
+    } else {
+      ctx3.strokeStyle = rgba(P.usuzumi, o.fade > 0 ? 0.5 : 0.8);
+      ctx3.lineWidth = 0.5;
+      ctx3.beginPath();
+      ctx3.moveTo(-1.8, hy - 2.6);
+      ctx3.quadraticCurveTo(0.2, hy - 1.6, 2.4, hy - 2.7);
+      ctx3.stroke();
+    }
+    if (clutch) {
+      ctx3.fillStyle = ink2;
+      ctx3.beginPath();
+      ctx3.arc(1.3, hy + 0.3, 0.55, 0, TAU3);
+      ctx3.arc(3, hy + 0.2, 0.55, 0, TAU3);
+      ctx3.fill();
+    } else if (!handsHead) {
       ctx3.strokeStyle = ink2;
       ctx3.lineWidth = 0.8;
       ctx3.beginPath();
@@ -21783,6 +21895,47 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         ctx3.lineWidth = 0.8;
         ctx3.stroke();
         ctx3.restore();
+      }
+    } else if (clutch) {
+      const cy = top + 2.2 + p.dy * 0.5;
+      ctx3.beginPath();
+      ctx3.moveTo(-0.6, cy);
+      ctx3.lineTo(4.4, cy - 0.4);
+      ctx3.lineTo(5, hemY - 2);
+      ctx3.lineTo(3.2, hemY - 3);
+      ctx3.lineTo(1.2, hemY - 1.6);
+      ctx3.lineTo(-0.2, hemY - 2.6);
+      ctx3.closePath();
+      ctx3.fillStyle = f(mix(P.byakuroku, BG2, 0.25));
+      ctx3.fill();
+      ctx3.strokeStyle = ink2;
+      ctx3.lineWidth = 0.6;
+      ctx3.stroke();
+      ctx3.strokeStyle = rgba(P.usuzumi, 0.7);
+      ctx3.lineWidth = 0.4;
+      ctx3.beginPath();
+      ctx3.moveTo(1.6, cy + 1);
+      ctx3.lineTo(2, hemY - 2.6);
+      ctx3.stroke();
+      ctx3.beginPath();
+      ctx3.moveTo(1.4, top + 0.6 + p.dy * 0.5);
+      ctx3.lineTo(3.8, top + 1.2 + p.dy * 0.5);
+      ctx3.lineTo(4.2, cy + 1.4);
+      ctx3.lineTo(2.2, cy + 1.6);
+      ctx3.closePath();
+      ctx3.fillStyle = f(P.torinoko);
+      ctx3.fill();
+      ctx3.strokeStyle = ink2;
+      ctx3.lineWidth = 0.8;
+      ctx3.stroke();
+      ctx3.fillStyle = f(P.torinoko);
+      ctx3.strokeStyle = ink2;
+      ctx3.lineWidth = 0.4;
+      for (const hx of [0.4, 3.4]) {
+        ctx3.beginPath();
+        ctx3.arc(hx, cy + 0.2, 0.9, 0, TAU3);
+        ctx3.fill();
+        ctx3.stroke();
       }
     } else arm(true, p.armF);
     if (kind === "monban" && o.mark) {
@@ -22160,6 +22313,25 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         if (oa > 0) {
           ctx3.fillStyle = rgba(P.beni, oa);
           for (let k = 0; k < w - 1; k += 3) ctx3.fillRect(x + k + 0.35, y + 0.4, Math.min(3, w - k) - 0.7, h - 0.8);
+          ctx3.save();
+          ctx3.beginPath();
+          for (let k = 0; k < w - 1; k += 3) ctx3.rect(x + k + 0.35, y + 0.4, Math.min(3, w - k) - 0.7, h - 0.8);
+          ctx3.clip();
+          ctx3.beginPath();
+          ctx3.moveTo(x - 1, y + h * 0.62);
+          ctx3.lineTo(x + w * 0.3, y + h * 0.44);
+          ctx3.lineTo(x + w * 0.55, y + h * 0.4);
+          ctx3.lineTo(x + w * 0.8, y + h * 0.22);
+          ctx3.lineTo(x + w + 1, y + h * 0.16);
+          ctx3.lineTo(x + w + 1, y + h * 0.26);
+          ctx3.lineTo(x + w * 0.78, y + h * 0.33);
+          ctx3.lineTo(x + w * 0.52, y + h * 0.47);
+          ctx3.lineTo(x + w * 0.28, y + h * 0.53);
+          ctx3.lineTo(x - 1, y + h * 0.7);
+          ctx3.closePath();
+          ctx3.fillStyle = rgba(P.beni, Math.min(0.9, oa * 1.6));
+          ctx3.fill();
+          ctx3.restore();
         }
         ctx3.strokeStyle = rgba(LINE, 0.7);
         ctx3.lineWidth = 0.6;
@@ -29753,6 +29925,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   var mouse = initMouse(input, canvas, () => g.mode === "play");
   g.story.prewarm = (v, stages) => {
     if (artCfg.enabled) opPrewarm(v, stages);
+  };
+  g.story.stickRing = () => {
+    const h = stickHome(), [x, y] = toLogical(h.x, h.y);
+    return { x, y, R: h.R / view.css };
   };
   var ui = { titleSel: 0, confirm: false, confirmSel: 1, pauseSel: 0, settings: false, edit: false };
   var resetClock = false;
