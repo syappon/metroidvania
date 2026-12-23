@@ -6,6 +6,7 @@ import type { Game } from './game';
 import { text } from './render';
 import { artCfg } from './art/core';
 import { drawMapArt } from './art/ui';
+import { hintText } from './hints';
 
 // 1画面あたりのセル寸法（px）は表示する部屋の範囲から決める（30:17 の比を保つ。全体が収まるまで縮める: PT R3 バグ4）
 let CW = 12, CH = 7;
@@ -94,8 +95,8 @@ export function drawMap(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   if (g.mapWarp) {
     const list = g.warpList();
     const w = list[g.mapSel];
-    text(ctx, w ? `渡し機: ${AREAS[w.area as keyof typeof AREAS].name}  （←→ 選択 / Z 移動 / M 閉じる）` : '渡し機がまだない', 12, VIEW_H - 10, '#a0f0ff', 'left', 9);
-  } else text(ctx, 'M / Esc で閉じる', 12, VIEW_H - 10, '#a09080', 'left', 9);
+    text(ctx, w ? `渡し機: ${AREAS[w.area as keyof typeof AREAS].name}  （${hintText('warpOpsClassic', g.input.source)}）` : '渡し機がまだない', 12, VIEW_H - 10, '#a0f0ff', 'left', 9);
+  } else text(ctx, hintText('mapClose', g.input.source), 12, VIEW_H - 10, '#a09080', 'left', 9);
 }
 
 export function fmtTime(s: number) {

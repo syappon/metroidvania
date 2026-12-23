@@ -5,6 +5,7 @@ import { AREAS, ROOM_LIST } from '../rooms';
 import type { Game } from '../game';
 import { Baked, P, bake, fontM, hashStr, mix, put, putPart, rgba, rng, scaleOf, sunago, textM, textV, wrapM } from './core';
 import { knot } from './props';
+import { hintText } from '../hints';
 
 // ---------------------------------------------------------------- 焼き込みのキャッシュ
 const cache = new Map<string, Baked>();
@@ -360,9 +361,9 @@ export function drawMapArt(ctx: CanvasRenderingContext2D, g: Game, time: number,
       textM(ctx, '渡し機', 16, VIEW_H - 16, P.usuzumi, 'left', 9);
       textM(ctx, nm, 48, VIEW_H - 16, P.gunjo, 'left', 11, true);
       ctx.font = fontM(11, true); const nx = 48 + ctx.measureText(nm).width + 8;
-      textM(ctx, '←→ 選択　Z 移動　M 閉じる', nx, VIEW_H - 16, P.usuzumi, 'left', 9);
+      textM(ctx, hintText('warpOps', g.input.source), nx, VIEW_H - 16, P.usuzumi, 'left', 9);
     } else textM(ctx, '渡し機がまだない', 16, VIEW_H - 16, P.usuzumi, 'left', 9);
-  } else textM(ctx, 'M / Esc で閉じる', 16, VIEW_H - 16, P.usuzumi, 'left', 9);
+  } else textM(ctx, hintText('mapClose', g.input.source), 16, VIEW_H - 16, P.usuzumi, 'left', 9);
 }
 
 // ---------------------------------------------------------------- エンディング: 布が閉じる → 縫い目に結び目 → 絵巻が巻き取られ、奥書と朱の方印

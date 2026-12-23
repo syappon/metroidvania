@@ -6,6 +6,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const URL = process.env.URL || 'file://' + require('path').resolve(__dirname, '../../dist/index.html');
 const results = [];
 const ok = (name, cond, info = '') => { results.push([cond ? 'PASS' : 'FAIL', name, info]); console.log(cond ? 'PASS' : 'FAIL', name, info); };
+const { TEXT_HOOK, inputTexts, judge } = require('./input-texts');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function setup(b, dev, opts = {}) {
@@ -43,6 +44,7 @@ async function setup(b, dev, opts = {}) {
 /** 起動前に localStorage へ設定を入れたページ（Pixel 7 横。iOS の札は出ない）。画面に触れて開いた状態で返す */
 async function setupCfg(b, raw, dev = devices['Pixel 7 landscape']) {
   const ctx = await b.newContext({ ...dev });
+  await ctx.addInitScript(TEXT_HOOK);
   if (raw !== undefined) await ctx.addInitScript((raw) => { if (!sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); localStorage.clear(); if (raw !== null) localStorage.setItem('tsumugi_touch_v1', raw); } }, raw);
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
@@ -111,6 +113,14 @@ async function regressionM1(b) {
     await T.tap(G.v.W / 2, G.v.H - G.v.safeB - 60); await sleep(150);
     const hint2 = await page.evaluate(() => __mv.menus.iosHint);
     ok('M1 中-2 tap inside hint closes it without jumping', !hint2 && (await E.presses('jump')) === j1 && Math.abs((await E.st()).y - y0) < 2 && E.errs.length === 0, `hint ${hint2}`);
+    await E.ctx.close();
+  }
+  // 案内文（保留事項「キー前提の文言」）: タッチ中はボタン名の文
+  {
+    const E = await setupCfg(b, null);
+    await E.page.evaluate(() => { __mv.newGame(); }); await sleep(300);
+    const [g1, i1] = judge(await inputTexts(E.page), 'touch'); ok('M1 texts by input source: touch', g1 && E.errs.length === 0, i1);
+    await E.page.screenshot({ path: `${OUT}/m1-touch-texts.png` });
     await E.ctx.close();
   }
   // 正しい layout は使われる（検証で捨てられない）

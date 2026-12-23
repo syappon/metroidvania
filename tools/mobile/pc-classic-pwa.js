@@ -3,6 +3,7 @@ const { chromium, devices } = require('playwright');
 const { spawn } = require('child_process');
 const OUT = require('path').resolve(__dirname, '../../docs/mobile/impl');
 const DIST = require('path').resolve(__dirname, '../../dist');
+const { TEXT_HOOK, inputTexts, judge } = require('./input-texts');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ok = (n, c, i = '') => console.log(c ? 'PASS' : 'FAIL', n, i);
 const overlayInk = (p) => p.evaluate(() => { const c = document.getElementById('touch'); if (!c || !c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
@@ -54,9 +55,16 @@ async function pcMapOverlay(p, label) {
   // 1b) PC 既定（絵巻）でも地図に操作レイヤーの描き足しが無い
   {
     const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
+    await p.addInitScript(TEXT_HOOK);
     await p.goto('file://' + DIST + '/index.html'); await sleep(300);
     await p.keyboard.press('z'); await sleep(300);
     await pcMapOverlay(p, 'art');
+    // 案内文: キーボード → 従来の文、ゲームパッド → パッドのボタン名（保留事項「キー前提の文言」）
+    let [g1, i1] = judge(await inputTexts(p), 'keyboard'); ok('M1 texts by input source: keyboard', g1, i1);
+    await p.evaluate(() => { const pad = { index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) }; window.__pad = pad; navigator.getGamepads = () => [pad]; });
+    await p.evaluate(() => { __pad.buttons[2] = { pressed: true, value: 1 }; }); await sleep(100); await p.evaluate(() => { __pad.buttons[2] = { pressed: false, value: 0 }; }); await sleep(100);
+    [g1, i1] = judge(await inputTexts(p), 'gamepad'); ok('M1 texts by input source: gamepad', g1, i1);
+    await p.evaluate(() => { navigator.getGamepads = () => []; }); await sleep(100);
     ok('PC (art) no errors', errs.length === 0, errs.join('|'));
     await p.close();
   }
