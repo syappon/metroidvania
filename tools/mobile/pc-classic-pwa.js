@@ -5,6 +5,18 @@ const OUT = require('path').resolve(__dirname, '../../docs/mobile/impl');
 const DIST = require('path').resolve(__dirname, '../../dist');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ok = (n, c, i = '') => console.log(c ? 'PASS' : 'FAIL', n, i);
+const overlayInk = (p) => p.evaluate(() => { const c = document.getElementById('touch'); if (!c || !c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; });
+/** レビュー mobile-1 中-3: PC の地図（通常・渡し機）で操作レイヤーに何も描かれない */
+async function pcMapOverlay(p, label) {
+  await p.evaluate(() => { __mv.warp('A1_04'); }); await sleep(300);
+  await p.keyboard.press('m'); await sleep(300);
+  const m1 = await p.evaluate(() => __mv.game.mode), ink1 = await overlayInk(p);
+  await p.keyboard.press('m'); await sleep(300);
+  await p.evaluate(() => { const g = __mv.game; for (const a of ['A1', 'A2']) g.st.warps.add(a); g.mapWarp = true; g.mapSel = 0; g.mode = 'map'; }); await sleep(300);
+  const ink2 = await overlayInk(p);
+  await p.keyboard.press('Escape'); await sleep(300);
+  ok(`M1 中-3 PC map draws nothing on touch overlay (${label})`, m1 === 'map' && ink1 === 0 && ink2 === 0, `map ink ${ink1} warp-map ink ${ink2}`);
+}
 (async () => {
   const b = await chromium.launch();
   // 1) PC #classic + キーボード（従来どおり）
@@ -32,10 +44,20 @@ const ok = (n, c, i = '') => console.log(c ? 'PASS' : 'FAIL', n, i);
       ok(`M1 重-1 gamepad disconnect (${how}) releases held`, h0[0] && h0[1] && !h1[0] && !h1[1] && Math.abs(xb - xa) < 2 && !h2, `before ${h0} after ${h1} x ${xa}->${xb} keyAfter ${h2}`);
       await p.evaluate(() => { navigator.getGamepads = () => []; }); await sleep(100);
     }
+    await pcMapOverlay(p, '#classic');
     const v = await p.evaluate(() => ({ ...__mv.view }));
     ok('PC integer scale unchanged', !v.mobile && v.css === 2 && v.rs === 2);
     ok('PC no overlay controls (hud.on false)', !(await p.evaluate(() => __mv.hud.on)));
     ok('PC no errors', errs.length === 0, errs.join('|'));
+    await p.close();
+  }
+  // 1b) PC 既定（絵巻）でも地図に操作レイヤーの描き足しが無い
+  {
+    const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
+    await p.goto('file://' + DIST + '/index.html'); await sleep(300);
+    await p.keyboard.press('z'); await sleep(300);
+    await pcMapOverlay(p, 'art');
+    ok('PC (art) no errors', errs.length === 0, errs.join('|'));
     await p.close();
   }
   // 2) スマホ #classic

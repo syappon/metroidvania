@@ -168,7 +168,7 @@ export class Menus {
   // ---------------------------------------------------------------- 操作レイヤーへの描き足し
   overlaySig(): string {
     const g = this.g, ui = this.api.ui;
-    let s = `${this.gate}|${this.iosHint}|${view.portrait ? Math.floor(performance.now() / 50) : 0}|${this.pressed ? JSON.stringify(this.pressed.r) : ''}|${this.hold ? Math.round((performance.now() - this.hold.t0) / 20) : ''}|${g.mode}`;
+    let s = `${this.gate}|${this.iosHint}|${view.portrait ? Math.floor(performance.now() / 50) : 0}|${this.pressed ? JSON.stringify(this.pressed.r) : ''}|${this.hold ? Math.round((performance.now() - this.hold.t0) / 20) : ''}|${g.mode}|${this.input.source}`;
     if (g.mode === 'map') s += `|${g.mapWarp}|${g.mapSel}|${g.warpList().length}|${mapView.ox},${mapView.oy},${mapView.CW}`;
     if (ui.edit || ui.settings) s += '|' + this.settings.sig();
     return s;
@@ -185,7 +185,8 @@ export class Menus {
         x.fillStyle = P.shu; x.fillRect(r.x, r.y + r.h - 3, r.w * k, 3);
       }
     }
-    if (g.mode === 'map' && !view.portrait && !(ui.edit || ui.settings)) {
+    // 地図のタッチ用の × ・渡る・◀▶ は入力源がタッチの間だけ（PC・キー・パッドでは描かない: レビュー mobile-1 中-3）
+    if (g.mode === 'map' && this.input.source === 'touch' && !view.portrait && !(ui.edit || ui.settings)) {
       const p = cornerPos(CORNERS[1], g);
       x.globalAlpha = 0.9; drawCorner(x, p.x, p.y, p.r, '×', false); x.globalAlpha = 1;
       if (g.mapWarp && g.warpList().length) {
