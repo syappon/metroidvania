@@ -24,6 +24,39 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
 <script>
 "use strict";
 (() => {
+  // src/compat.ts
+  var proto = typeof CanvasRenderingContext2D !== "undefined" ? CanvasRenderingContext2D.prototype : null;
+  if (proto && typeof proto.roundRect !== "function") {
+    proto.roundRect = function(x, y, w, h, r = 0) {
+      let rr = Array.isArray(r) ? r[0] ?? 0 : r;
+      rr = Math.max(0, Math.min(rr, Math.abs(w) / 2, Math.abs(h) / 2));
+      this.moveTo(x + rr, y);
+      this.arcTo(x + w, y, x + w, y + h, rr);
+      this.arcTo(x + w, y + h, x, y + h, rr);
+      this.arcTo(x, y + h, x, y, rr);
+      this.arcTo(x, y, x + w, y, rr);
+      this.closePath();
+    };
+  }
+  var OffC = globalThis.OffscreenCanvasRenderingContext2D;
+  if (OffC && typeof OffC.prototype.roundRect !== "function" && proto) OffC.prototype.roundRect = proto.roundRect;
+  var shown = 0;
+  function showError(msg) {
+    if (shown++ > 2 || typeof document === "undefined") return;
+    const d = document.createElement("div");
+    d.style.cssText = "position:fixed;left:8px;right:8px;bottom:8px;z-index:99;background:#1a1411;color:#f0e6d0;font:12px/1.4 monospace;padding:8px;border:1px solid #c0392b;white-space:pre-wrap;pointer-events:none";
+    d.textContent = "\u30A8\u30E9\u30FC\uFF08\u30B9\u30AF\u30B7\u30E7\u3092\u9001\u3063\u3066\u304F\u3060\u3055\u3044\uFF09\n" + msg.slice(0, 400) + "\n" + navigator.userAgent;
+    (document.body || document.documentElement).appendChild(d);
+  }
+  if (typeof window !== "undefined") {
+    window.addEventListener("error", (e) => showError(`${e.message} @ ${(e.filename || "").split("/").pop()}:${e.lineno}:${e.colno}`));
+    window.addEventListener("unhandledrejection", (e) => {
+      const r = e.reason;
+      if (r && r.name === "NotAllowedError") return;
+      showError("promise: " + (r && (r.stack || r.message) || String(r)));
+    });
+  }
+
   // src/constants.ts
   var TILE = 16;
   var SCREEN_TW = 30;
@@ -28201,7 +28234,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     for (const c of op.captions ?? []) {
       const lines = c.lines;
       let left = c.chars;
-      const shown = lines.map((l) => {
+      const shown2 = lines.map((l) => {
         const n = Math.max(0, Math.min(l.length, left));
         left -= l.length;
         return l.slice(0, n);
@@ -28220,7 +28253,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       ctx3.strokeStyle = c.kind === "voice" ? "#d23a7a" : "#f0d090";
       ctx3.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
       if (c.speaker) text(ctx3, c.speaker, x + 4, y - 2, "#f0d090", "left", 8);
-      shown.forEach((l, i) => text(ctx3, l, x + w / 2, y + 15 + i * 13, c.kind === "voice" ? "#ff7ab0" : "#f0e8d0", "center", 10));
+      shown2.forEach((l, i) => text(ctx3, l, x + w / 2, y + 15 + i * 13, c.kind === "voice" ? "#ff7ab0" : "#f0e8d0", "center", 10));
       if (c.wait && left >= 0) text(ctx3, "\u25BE", x + w - 8, y + h - 2 + Math.sin(time2 * 5), "#f0d090", "center", 8);
       ctx3.globalAlpha = 1;
     }
@@ -29201,6 +29234,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.gate = gate;
       this.settings = new SettingsScreen(g2, input2, c, api);
     }
+    /** 「画面に触れて開く」を開く（指を離した・touchend・click・キーのどれでも。利用者の操作の中で呼ぶこと） */
+    openGate() {
+      if (!this.gate) return;
+      this.gate = false;
+      if (this.onFirstTap) this.onFirstTap();
+    }
     tap(a) {
       this.input.vPress(a, "menu");
       this.input.vRelease(a, "menu");
@@ -29383,10 +29422,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         this.settings.up(f, cancel);
         return;
       }
-      if (this.gate && !cancel && f.id >= 0) {
-        this.gate = false;
-        if (this.onFirstTap) this.onFirstTap();
-      }
+      if (!cancel && f.id >= 0) this.openGate();
     }
     /** 毎フレーム: 「はい」の長押しの確定 */
     frame() {
@@ -29689,7 +29725,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     input2.onSource = (s) => {
       g2.tele.emit("inputSource", { source: s });
       controls.dirty = true;
-      if (s !== "touch") menus.gate = false;
+      if (s !== "touch") menus.openGate();
     };
     function relayout() {
       const wasPortrait = view.portrait;
@@ -29744,8 +29780,16 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     window.addEventListener("pointercancel", (e) => {
       if (!isTouch(e)) return;
       controls.forgetAll();
+      menus.openGate();
     });
-    window.addEventListener("touchend", () => resumeAudio(), { passive: true });
+    window.addEventListener("touchend", () => {
+      resumeAudio();
+      menus.openGate();
+    }, { passive: true });
+    window.addEventListener("click", () => menus.openGate());
+    window.addEventListener("pointerup", (e) => {
+      if (!isTouch(e)) menus.openGate();
+    });
     document.addEventListener("touchmove", (e) => {
       if (e.cancelable) e.preventDefault();
     }, { passive: false });

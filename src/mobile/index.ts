@@ -44,7 +44,7 @@ export function initMobile(g: Game, input: Input, canvas: HTMLCanvasElement, api
     const r = firstTap();
     if (r.iosHint && !touchCfg.iosHint) { menus.iosHint = true; touchCfg.iosHint = true; saveTouchCfg(); }
   };
-  input.onSource = (s) => { g.tele.emit('inputSource', { source: s }); controls.dirty = true; if (s !== 'touch') menus.gate = false; };
+  input.onSource = (s) => { g.tele.emit('inputSource', { source: s }); controls.dirty = true; if (s !== 'touch') menus.openGate(); };
 
   // ---------------------------------------------------------------- 画面
   function relayout() {
@@ -78,9 +78,12 @@ export function initMobile(g: Game, input: Input, canvas: HTMLCanvasElement, api
   window.addEventListener('pointerdown', (e) => { if (!isTouch(e)) return; e.preventDefault(); controls.pointerDown(e.pointerId, e.clientX, e.clientY); }, { passive: false });
   window.addEventListener('pointermove', (e) => { if (!isTouch(e)) return; e.preventDefault(); controls.pointerMove(e.pointerId, e.clientX, e.clientY); }, { passive: false });
   window.addEventListener('pointerup', (e) => { if (!isTouch(e)) return; e.preventDefault(); controls.pointerUp(e.pointerId, false); resumeAudio(); }, { passive: false });
-  window.addEventListener('pointercancel', (e) => { if (!isTouch(e)) return; controls.forgetAll(); });
+  window.addEventListener('pointercancel', (e) => { if (!isTouch(e)) return; controls.forgetAll(); menus.openGate(); });
   // iOS は touchend の中でしか音を始められないことがある。拡大・スクロール・長押しメニューも止める
-  window.addEventListener('touchend', () => resumeAudio(), { passive: true });
+  window.addEventListener('touchend', () => { resumeAudio(); menus.openGate(); }, { passive: true });
+  // 「画面に触れて開く」の取りこぼし対策: pointercancel で指が捨てられた・マウスやペンで押した・キャンバスの外を押した場合も開く
+  window.addEventListener('click', () => menus.openGate());
+  window.addEventListener('pointerup', (e) => { if (!isTouch(e)) menus.openGate(); });
   document.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   window.addEventListener('contextmenu', (e) => { if (touchDevice || controls.shown) e.preventDefault(); }); // PC の右クリックは従来どおり

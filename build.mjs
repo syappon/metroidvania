@@ -56,10 +56,11 @@ if (process.env.SKIP_ICONS !== '1' || !haveIcons()) {
 }
 // キャッシュ名にビルドの版（index.html の中身とビルド時刻のハッシュ）を入れる
 const ver = crypto.createHash('sha1').update(html).update(String(Date.now())).digest('hex').slice(0, 10);
-const sw = `// Service Worker（MOBILE §6.2）: キャッシュ優先＋裏で更新。新版は次回起動で切り替える（skipWaiting しない）
+const sw = `// Service Worker（MOBILE §6.2）: ページ本体はネット優先（オフライン時だけキャッシュ）、アイコン等はキャッシュ優先＋裏で更新。新版はすぐ有効にする
 const CACHE = 'tsumugi-${ver}';
 const FILES = ['./', './index.html', './manifest.webmanifest', ${ICONS.map((f) => `'./${f}'`).join(', ')}];
 self.addEventListener('install', (e) => {
+  self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then((c) => Promise.all(FILES.map((f) => c.add(new Request(f, { cache: 'reload' })).catch(() => {})))));
 });
 self.addEventListener('activate', (e) => {
@@ -68,6 +69,12 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  const pth = new URL(req.url).pathname, page = req.mode === 'navigate' || pth.endsWith('/') || pth.endsWith('/index.html');
+  if (page) {
+    e.respondWith(caches.open(CACHE).then((c) => fetch(req, { cache: 'no-store' }).then((res) => { if (res && res.ok) c.put(req, res.clone()).catch(() => {}); return res; })
+      .catch(() => c.match(req, { ignoreSearch: true }).then((hit) => hit || c.match('./index.html')))));
+    return;
+  }
   e.respondWith(caches.open(CACHE).then((c) => c.match(req, { ignoreSearch: true }).then((hit) => {
     const net = fetch(req).then((res) => { if (res && res.ok) c.put(req, res.clone()).catch(() => {}); return res; }).catch(() => hit);
     if (hit) { e.waitUntil(net.then(() => {}, () => {})); return hit; }

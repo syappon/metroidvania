@@ -1,3 +1,4 @@
+import './compat';
 import { DT, VIEW_H, VIEW_W } from './constants';
 import { Input } from './input';
 import { Game } from './game';

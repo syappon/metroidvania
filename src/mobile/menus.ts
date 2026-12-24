@@ -35,6 +35,8 @@ export class Menus {
   settings: SettingsScreen;
   /** 最初のタップで行う処理（音・全画面・スリープ防止・永続化） */
   onFirstTap: (() => void) | null = null;
+  /** 「画面に触れて開く」を開く（指を離した・touchend・click・キーのどれでも。利用者の操作の中で呼ぶこと） */
+  openGate() { if (!this.gate) return; this.gate = false; if (this.onFirstTap) this.onFirstTap(); }
 
   constructor(private g: Game, private input: Input, private c: Controls, private api: MainApi, gate: boolean) {
     this.gate = gate;
@@ -153,7 +155,7 @@ export class Menus {
     if (this.pressed && (this.pressed.id === f.id || f.id < 0)) this.pressed = null;
     if (this.hold && (this.hold.id === f.id || f.id < 0)) this.hold = null;
     if (this.api.ui.edit || this.api.ui.settings) { this.settings.up(f, cancel); return; }
-    if (this.gate && !cancel && f.id >= 0) { this.gate = false; if (this.onFirstTap) this.onFirstTap(); }
+    if (!cancel && f.id >= 0) this.openGate();
   }
   /** 毎フレーム: 「はい」の長押しの確定 */
   frame() {
