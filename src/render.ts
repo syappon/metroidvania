@@ -1,4 +1,5 @@
 // DESIGN §10.1 描画（アセットなし）
+import { drawPogoRing } from './art/tsumugi';
 import { TILE, VIEW_H, VIEW_W } from './constants';
 import { AREAS } from './rooms';
 import { ITEM_BY_ID } from './items';
@@ -141,6 +142,7 @@ export function drawWorld(ctx: CanvasRenderingContext2D, g: Game, time: number) 
   if (op) drawOpWorldClassic(ctx, op, g, time, true);
   if (g.mode === 'dying') drawUnravel(ctx, g, 0.6 - g.dyingT);
   else g.player.draw(ctx, true);
+  drawPogoRing(ctx, g.pogoFx, '#ffffff');
   for (const p of g.particles) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 2, 2); }
   ctx.globalAlpha = 1;
   drawDecos(ctx, r.def.deco, true, area, time); // 前景の装飾
@@ -293,7 +295,8 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, time: number) {
     }
   }
   if (g.toast) {
-    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(VIEW_W / 2 - 140, 40, 280, 18);
+    const tw = Math.min(VIEW_W - 8, Math.max(280, g.toast.text.length * 9 + 12)); // 長い文（CB-1 の手ほどき）も枠に収める
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(VIEW_W / 2 - tw / 2, 40, tw, 18);
     text(ctx, g.toast.text, VIEW_W / 2, 53, '#f0e8d0', 'center', 9);
   }
   if (g.mode === 'lore' && g.loreText) {

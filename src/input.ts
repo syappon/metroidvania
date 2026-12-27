@@ -99,6 +99,12 @@ export class Input {
   held(a: Action) { return this.down.has(a); }
   pressed(a: Action) { return this.pressedNow.has(a); }
   released(a: Action) { return this.releasedNow.has(a); }
+  /** このステップの押下・離しを次のステップへ持ち越す（ヒットストップ中の取りこぼし防止: CB-1 §3.5.2） */
+  carryOver() {
+    for (const a of this.pressedNow) this.pressedQ.add(a);
+    for (const a of this.releasedNow) this.releasedQ.add(a);
+    this.pressedNow = new Set(); this.releasedNow = new Set();
+  }
   /** メニュー系で押下を消費 */
   consume(a: Action) { this.pressedNow.delete(a); }
   clearAll() { this.pressedNow.clear(); this.pressedQ.clear(); }

@@ -276,6 +276,10 @@ export function poseFromPlayer(pl: Player, g: Game, time: number): PoseOut {
     mode = 'hurt'; p.head = -0.35; p.lean = -0.12; sFT = -1.3; sBT = 1.5; hairT = 0.9; hemOT = 0.6; p.slvOpen = 0.5;
   } else if (pl.dashT > 0) {
     mode = 'dash'; p.lean = 0.35; sFT = 1.45; sBT = 1.55; hairT = 1.55; p.hemB = -2.6; p.hemF = -0.8; p.hemW = 5.6; p.hairLen = 1.15;
+  } else if (pl.attackT > 0 && pl.attackUp) { // 上切り（CB-1 §3.5.4）: 針を頭上へ掲げる
+    mode = 'upslash'; p.arm = 'raise'; sFT = -2.95; sBT = 0.6; p.lean = -0.04; hairT = 0.3; p.head = -0.12;
+  } else if (f.pogoT < 0.22 && vy < 0 && !ground) { // 跳ね返り: 膝を抱えて上へ伸びる
+    mode = 'pogo'; p.crouch = 0.6; p.arm = 'up'; sFT = -2.6; sBT = 2.4; hairT = 1.6; p.hemW = 4.6; hemOT = 0.2;
   } else if (pl.attackT > 0 && pl.attackDown || pl.slam) {
     mode = 'down'; p.crouch = 1; p.arm = 'down'; sFT = 0.0; sBT = 0.9; hairT = 2.0; p.hemW = 4.8;
   } else if (pl.attackT > 0) {
@@ -307,7 +311,7 @@ export function poseFromPlayer(pl: Player, g: Game, time: number): PoseOut {
   }
   // 遅れ追従（前フレームの角度へ 0.25 の割合で近づく。60fps 換算）
   const k = 1 - Math.pow(0.75, dt * 60);
-  const fast = mode === 'attack' || mode === 'dash' || mode === 'kick' || mode === 'hurt';
+  const fast = mode === 'attack' || mode === 'upslash' || mode === 'pogo' || mode === 'dash' || mode === 'kick' || mode === 'hurt';
   f.hair += (hairT - f.hair) * k;
   f.slvF += (sFT - f.slvF) * (fast ? Math.max(k, 0.7) : k);
   f.slvB += (sBT - f.slvB) * (fast ? Math.max(k, 0.5) : k);
@@ -321,8 +325,10 @@ export function poseFromPlayer(pl: Player, g: Game, time: number): PoseOut {
   return { pose: p, f, mode };
 }
 
-/** 攻撃の払い（筆の払いの三日月。攻撃範囲 aw×16 に一致）。原点は足元中央、+x が前 */
-export function drawSlash(ctx: CanvasRenderingContext2D, aw: number, u: number, down: boolean) {
+/** 攻撃の払い（筆の払いの三日月。攻撃範囲 aw×16 に一致）。原点は足元中央、+x が前。
+ *  dir: false/'side' = 横、true/'down' = 下突き、'up' = 上切り（幅 20 × aw、頭上。CB-1 §3.5.4） */
+export function drawSlash(ctx: CanvasRenderingContext2D, aw: number, u: number, dir: boolean | 'side' | 'up' | 'down') {
+  const down = dir === true || dir === 'down', up = dir === 'up';
   ctx.save();
   const reveal = Math.min(1, u / 0.55), fade = u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4;
   const N = 18;
@@ -332,7 +338,11 @@ export function drawSlash(ctx: CanvasRenderingContext2D, aw: number, u: number, 
     return out;
   };
   let outer: number[][], inner: number[][], stroke: number[][];
-  if (!down) {
+  if (up) { // 下端 = 足元 −20（体の上端 +4）、頭上へ aw の半楕円。払いは後ろ下から前へ 約 120°+ 振り上げる
+    outer = arcPts(0, -20, 10, aw, Math.PI, Math.PI * 2, N);
+    inner = arcPts(0, -20, 6.4, aw * 0.42, Math.PI * 2, Math.PI, N);
+    stroke = arcPts(0, -20, 8.4, aw - 1.6, Math.PI * 1.04, Math.PI * 1.04 + Math.PI * 0.92 * reveal, N);
+  } else if (!down) {
     outer = arcPts(6, -12, aw, 8, -Math.PI / 2, Math.PI / 2, N);
     inner = arcPts(6, -12, aw * 0.42, 5.4, Math.PI / 2, -Math.PI / 2, N);
     stroke = arcPts(6, -12, aw - 1.6, 6.6, -Math.PI * 0.46, -Math.PI * 0.46 + Math.PI * 0.92 * reveal, N);
@@ -347,6 +357,15 @@ export function drawSlash(ctx: CanvasRenderingContext2D, aw: number, u: number, 
   // 払い（始点 3px → 先で抜く）
   ctx.globalAlpha = fade; ctx.fillStyle = P.sumi;
   if (stroke.length > 1 && reveal > 0.05) brush(ctx, stroke, harai(3));
+  ctx.restore();
+}
+
+/** 下突きの跳ね返り（CB-1 §3.5.4）: 当たった点に糸の輪が弾ける小さな輪（6 粒、0.25 秒で広がって消える） */
+export function drawPogoRing(ctx: CanvasRenderingContext2D, fx: { x: number; y: number; t: number } | null, color: string) {
+  if (!fx) return;
+  const k = Math.min(1, fx.t / 0.25), r = 3 + k * 9;
+  ctx.save(); ctx.globalAlpha = 1 - k; ctx.fillStyle = color;
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; ctx.beginPath(); ctx.arc(fx.x + Math.cos(a) * r, fx.y + Math.sin(a) * r * 0.6, 1.3 - k * 0.6, 0, Math.PI * 2); ctx.fill(); }
   ctx.restore();
 }
 

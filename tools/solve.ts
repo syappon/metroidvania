@@ -43,6 +43,15 @@ const BOSS_OF_REWARD: Record<string, string> = {};
 for (const [b, d] of Object.entries(BOSSES)) if (d.reward) BOSS_OF_REWARD[d.reward] = b;
 
 const PROF = new Map<string, number>();
+
+// ------------------------------------------------------------------ 診断: 敵の踏み台（SOLVE_POGO=1。DESIGN §3.5.3）
+// 下突きの跳ね返り（頂点 = 敵の上端 + 3.0 タイル、W02 で最大 3.5、W05 で 3.75）を、敵の位置から作る「跳ね台セル」で近似する。
+// 跳ね台セル = その足セルで落下中に下突きを当てると、上昇予算 up・横 4・二段とダッシュ回復の状態になるセル。
+// 歩く敵は巡回する床の上（床が続く範囲）、E2 は上下 ±1 タイルと range、E9 は左右 6、E4 は糸の列。甘めの近似（各敵の動きを常に最良とみなす）。
+// 既定の判定には入れない（ゲート漏れは WARN のみ、OK/NG に数えない）
+let POGO_MODE = false;
+const ENEMY_H: Record<string, number> = { E1: 10, E2: 12, E3: 12, E4: 14, E5: 10, E6: 24, E7: 16, E8: 24, E9: 12, E10: 18 };
+function pogoApexTiles(have: Have) { return have.has('W05') ? 3.75 : have.has('W02') ? 3.5 : 3.0; }
 class RoomModel {
   def: RoomDef; tw: number; th: number;
   doorAt = new Map<number, { id: string; key?: string; oneWay?: string; knots?: number; x: number; y0: number; y1: number }>();
@@ -61,6 +70,38 @@ class Explorer {
   models = new Map<string, RoomModel>();
   constructor(public have: Have, public doors: Set<string>) {}
   model(id: string) { let m = this.models.get(id); if (!m) { m = new RoomModel(ROOMS[id]); this.models.set(id, m); } return m; }
+  pogoCache = new Map<string, Map<number, number>>();
+  /** 跳ね台セル（足セルの番号 → 上昇予算）。POGO_MODE のときだけ使う */
+  pogoCells(id: string): Map<number, number> {
+    let pc = this.pogoCache.get(id); if (pc) return pc;
+    pc = new Map(); this.pogoCache.set(id, pc);
+    const m = this.model(id), tw = m.tw, th = m.th, Hw = pogoApexTiles(this.have);
+    const solid = (x: number, y: number) => x < 0 || y < 0 || x >= tw || y >= th || '#Ixh'.includes(m.c(x, y));
+    const sup = (x: number, y: number) => y + 1 < th && x >= 0 && x < tw && '#Ix=hrb'.includes(m.c(x, y + 1));
+    const add = (x: number, y: number, up: number) => { if (x < 0 || y < 1 || x >= tw || y >= th) return; const k = y * tw + x; if ((pc!.get(k) ?? -1) < up) pc!.set(k, up); };
+    for (const e of m.def.entities) {
+      const h = ENEMY_H[e.kind]; if (h === undefined) continue;
+      if (e.kind === 'E2') {
+        const r = Math.ceil(e.props?.range ?? 0), up = Math.ceil(Hw);
+        for (let dx = -r; dx <= r; dx++) for (let dy = -2; dy <= 0; dy++) add(e.x + dx, e.y + dy, up);
+      } else if (e.kind === 'E9') {
+        for (let dx = -6; dx <= 6; dx++) add(e.x + dx, e.y - 1, Math.ceil(Hw));
+      } else if (e.kind === 'E4') {
+        // 糸の列: 天井から床まで、どの高さでも上端に乗れるとみなす
+        let y0 = e.y; while (y0 > 0 && !solid(e.x, y0 - 1)) y0--;
+        let y1 = e.y; while (y1 + 1 < th && !solid(e.x, y1 + 1)) y1++;
+        for (let y = y0 - 1; y <= y1 - 1; y++) add(e.x, y, Math.ceil(Hw));
+      } else {
+        // 歩く敵: 立っている床が続く範囲を巡回する。足セルは敵の上端の真上
+        const hT = Math.ceil(h / TILE), diff = (hT * TILE - h) / TILE, up = Math.ceil(Hw - diff - 1e-9);
+        let a = e.x, b = e.x;
+        while (sup(a - 1, e.y) && !solid(a - 1, e.y)) a--;
+        while (sup(b + 1, e.y) && !solid(b + 1, e.y)) b++;
+        for (let x = a; x <= b; x++) add(x, e.y - hT, up);
+      }
+    }
+    return pc;
+  }
   grids = new Map<string, { cell: Uint8Array[]; sup: Uint8Array[]; cling: Uint8Array[]; hits: Map<number, { kind: string; id: string }[]>; bossCells: Map<number, string>; doorList: { id: string; oneWay?: string; x: number; y0: number; y1: number }[] }>();
   grid(id: string) {
     let gr = this.grids.get(id); if (gr) return gr;
@@ -169,6 +210,7 @@ class Explorer {
     const A01 = this.h('A01') ? 1 : 0, A02 = this.h('A02') ? 1 : 0, A03 = this.h('A03'), A04 = this.h('A04'), A06 = this.h('A06'), A08 = this.h('A08');
     const U = this.U, S = this.S;
     const exr = this.exitRanges(m);
+    const pogo = POGO_MODE ? this.pogoCells(id) : null;
     const pegs: number[] = [];
     if (A06) for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) if (m.c(x, y) === 'o') pegs.push(x, y);
     // 状態 = 整数: (((((x*64+y)*16+up)*32+side)*2+dj)*2+ad)*2+c
@@ -252,6 +294,8 @@ class Explorer {
       if (!grounded) mv(x, y + 1, inWater ? up : 0, A08 ? Math.min(30, side + 3) : side, dj, ad); // 滑空: 落下1セルにつき横+3（130px/s 対 50px/s）
       else { const below = m.c(x, y + 1); if (below === '=' || (below === 'x' && A04)) mv(x, y + 1, 0, side, dj, ad); }
       if (dj) push(x, y, 2, Math.min(30, side + 3), 0, ad, c);
+      // 診断（SOLVE_POGO）: 跳ね台セルで落下中なら跳ね返り（上昇予算・横 4・二段とダッシュ回復）
+      if (pogo && !grounded) { const pu = pogo.get(ck); if (pu !== undefined) push(x, y, pu, Math.max(side, 4), A01, A02, c); }
       if (ad) push(x, y, up, Math.min(30, side + 4), dj, 0, c);
       // 染め替え: 同じ位置・同じ予算で色だけ変える（切替後の色で体が埋まるなら push が弾く）
       if (A07) push(x, y, up, side, dj, ad, 1 - c);
@@ -567,6 +611,39 @@ for (const a of ['', 'A01', 'A02', 'A03', 'A04', 'A05', 'A06', 'A07', 'A08', 'A0
     if (leak) { console.log(`  ERROR I シャフト ${rm.id}(${en.x},${en.y}): A09 なし（他の全アイテム）で上端に届く`); bad++; }
   }
   if (bad === bad0) console.log(`  I シャフト（A09）${n} か所: すべて A09 必須・A09 で到達可`);
+}
+// 診断: 敵の踏み台（SOLVE_POGO=1）。既定の進行と比べて、能力より前に取れてしまうアイテム・早く届く部屋を WARN で出す（OK/NG に数えない）
+if (process.env?.SOLVE_POGO) {
+  POGO_MODE = true;
+  const tp = Date.now();
+  const Q = progress();
+  console.log('  [SOLVE_POGO] 敵の踏み台モデル（跳ね返りの頂点 3.0 / W02 3.5 / W05 3.75 タイル、横 4、二段・ダッシュ回復）');
+  let nw = 0;
+  for (const it of ITEMS) {
+    const s = Q.sphereOf.get(it.id); if (s === undefined) continue;
+    for (const q of it.req) {
+      const qs = Q.sphereOf.get(q);
+      if (qs === undefined || qs >= s) {
+        const base = P.sphereOf.get(it.id), bq = P.sphereOf.get(q);
+        const already = base !== undefined && (bq === undefined || bq >= base);
+        if (!already) { nw++; console.log(`  WARN [SOLVE_POGO] ゲート漏れ: ${it.id}(${it.place}) が ${q} より前(sphere ${s})に取れる`); }
+      }
+    }
+  }
+  // 能力なし・各段階で新たに届く部屋
+  const stagesQ: Have[] = [new Set()];
+  { const acc = new Set<string>(); for (const s of P.spheres) { s.forEach((i) => acc.add(i)); stagesQ.push(new Set(acc)); } }
+  stagesQ.forEach((h, i) => {
+    if (i >= stagesQ.length - 1) return;
+    POGO_MODE = false; const r0 = new Explorer(h, new Set(P.doors)).explore([START]);
+    POGO_MODE = true; const r1 = new Explorer(h, new Set(P.doors)).explore([START]);
+    const more = [...r1.rooms].filter((id) => !r0.rooms.has(id));
+    const items = [...r1.items].filter((it) => !r0.items.has(it) && ITEM_BY_ID[it]);
+    if (more.length || items.length) { nw++; console.log(`  WARN [SOLVE_POGO] stage ${i}（${[...h].sort().join(' ') || '能力なし'}）: 踏み台で新たに 部屋${more.length} ${more.slice(0, 8).join(' ')}${more.length > 8 ? ' …' : ''}${items.length ? ' アイテム ' + items.sort().join(' ') : ''}`); }
+  });
+  for (const pr of softlocks(new Set(), new Set())) { nw++; console.log(`  WARN [SOLVE_POGO] ソフトロック(stage 0): ${pr}`); }
+  POGO_MODE = false;
+  console.log(`  [SOLVE_POGO] WARN ${nw} 件（診断のみ。OK/NG に数えない） (${Date.now() - tp}ms)`);
 }
 console.log(`solve: ${bad ? 'NG' : 'OK'} (${Date.now() - t0}ms)`);
 if (bad) process.exit(1);

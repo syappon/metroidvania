@@ -8,7 +8,7 @@ import { drawDecos } from '../deco';
 import { AREA_ART, P, artCfg, artOn, brush, harai, hashStr, opBake, rgba, rimOf, rng, scaleOf, setArt, styleOf, sunago } from './core';
 import { RoomArt, bakeParts, bakeRoom, drawDynFloor, drawWater, dynFloorOf, paperPattern, roomKey } from './terrain';
 import { BgArt, bakeBg, drawBgLayers, drawFrontKasumi, hasSky, isInterior, kasumi } from './bg';
-import { drawFigure, drawGuideThread, drawSlash, poseFromPlayer, basePose, Pose } from './tsumugi';
+import { drawFigure, drawGuideThread, drawPogoRing, drawSlash, poseFromPlayer, basePose, Pose } from './tsumugi';
 import { HAMI_POSES, drawFoe, drawHamiActor, setHamiKnot, withRim } from './foes';
 import { drawCrusherArt, drawDecoArt, drawDoorArt, drawFenceCell, drawGrainArt, drawItemArt, drawLoreArt, drawProjArt, drawWarpArt, drawWheelArt, setDecoArea } from './props';
 import { captionRects, drawHudArt, drawObjectiveArt, hudRects, objectiveRect } from './hud';
@@ -153,6 +153,7 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   if (op?.actors) for (const a of op.actors) if (a.who === 'knot' || a.layer === 'fg') drawActor(ctx, a, time); // 演出用アクター（前景の大鼠・放られる結び目・ほどける結び目）
   if (g.mode === 'dying') drawUnravelArt(ctx, g, 0.6 - g.dyingT, time);
   else drawPlayerArt(ctx, g, time);
+  drawPogoRing(ctx, g.pogoFx, P.gofun);
   for (const p of g.particles) {
     ctx.globalAlpha = 1 - p.t / p.life;
     ctx.fillStyle = PARTICLE[p.color] ?? p.color;
@@ -213,7 +214,7 @@ function drawPlayerArt(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   ctx.save(); ctx.translate(fx, fy); ctx.scale(pl.facing, 1);
   drawFigure(ctx, pose);
   // 攻撃の払い
-  if (pl.attackT > 0) drawSlash(ctx, g.st.attackW, 1 - pl.attackT / 0.10, pl.attackDown);
+  if (pl.attackT > 0) drawSlash(ctx, g.st.attackW, 1 - pl.attackT / 0.10, pl.attackDir);
   ctx.restore();
   if (artCfg.hitbox) { // AD 確認用: 当たり判定（実線）と静止ポーズの許容（破線）
     ctx.save(); ctx.lineWidth = 0.5; ctx.strokeStyle = '#0090c0'; ctx.strokeRect(b.x, b.y, b.w, b.h);
@@ -271,6 +272,7 @@ export function poseSheet(scale = 4): string {
     { name: '二段ジャンプ', pose: P0({ hemW: 4.8, slvF: -0.45, slvB: 0.5, hair: 0.1, spool: 0.4 }), fx: (c) => { c.strokeStyle = P.sumi; c.lineWidth = 1; c.beginPath(); c.ellipse(0, 0, 6, 2.1, 0, 0, Math.PI * 2); c.stroke(); } },
     { name: '攻撃（横）', pose: P0({ arm: 'thrust', slvF: -1.75, lean: 0.07, slvB: 0.5, hair: 0.5 }), fx: (c) => drawSlash(c, 24, 0.45, false) },
     { name: '下突き', pose: P0({ crouch: 1, arm: 'down', slvF: 0, slvB: 0.9, hair: 2.0, hemW: 4.8 }), fx: (c) => drawSlash(c, 24, 0.45, true) },
+    { name: '上切り', pose: P0({ arm: 'raise', slvF: -2.95, slvB: 0.6, lean: -0.04, hair: 0.3, head: -0.12 }), fx: (c) => drawSlash(c, 24, 0.45, 'up') },
     { name: '下突きバウンド', pose: P0({ crouch: 1, arm: 'down', slvF: 0, slvB: 0.9, hair: 1.2, hemW: 4.8, spoolGlow: 1 }) },
     { name: '壁張り付き', pose: P0({ arm: 'wall', slvF: -1.15, slvB: 0.25, hair: 0.35, hemW: 5.4 }), fx: (c) => { c.fillStyle = rgba('#8a5a36', 0.8); c.fillRect(6, -30, 6, 34); } },
     { name: '壁蹴り', pose: P0({ arm: 'spread', slvF: -1.95, slvB: 1.95, hair: 1.45, hemOpen: 1, slvOpen: 1, hemW: 7.4 }) },
