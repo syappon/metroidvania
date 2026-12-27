@@ -42,3 +42,4 @@
 
 ## ST-1
 - 物語の背骨（`docs/STORY.md` P0）: 各ボス撃破後に「守り手の声 → 結び目の記憶（k の順）→ ほどく者の声（k ごと）」の三段（OPENING §5.3 のボスごとの声を置き換え）、結び目 4 つ目で里の要が再び引かれヨリが消える **転**（`Cond.knots` で里の住人・干し布・紅の大糸が k で変わる）、エリアに 1 つの主軸イベント（A2_02・A3_03・A5_19・A6_15・A7_13・A8_11 開戦前）、エンディングの 3 枚（OPENING §5.5 を置き換え）、計測 `storyBeat`・`worldStage`。理由: 感想「最初だけ事件が起き、進むにつれて緊張が増えない／世界が少しずつ明らかになる方が面白い」、A2 以降の物語の出来事 0 件・答えのつながらない任意の刺繍文・勝つほど閉じる空。期待: H7（脅威の段が k とともに単調に上がる、緊張の自己評価 k1→k7 で +1.5、★のスキップ率 ≤ 30%、初回ロック合計 ≤ 35 秒）。地形・ゲート・アイテム・物理は不変（validate・solve 同じ）。
+- ST-1 の絵の取り込み（CB-1・ART_BIBLE §12 の後）: 代用していた絵を §12 の絵に差し替え — 帯 d/e/c の段（`CaptionView.kind` 'guard'/'memory'・`voiceStage`）、`OpView.sky`/`core`/`kanamePull`/`ret`/`coreTug`/`tale`、新しい住人（`who` を suimonban/watashimori/ohari/kokean に）、ヨリの frozenSit/rise/tie、物語の段の deco（`OpView.deco` を 1 欄だけ足して杖・灯・名札の布・抜け殻・献花・空席を描く。部屋データの deco は変えない）。演出の開始時に `__mvArt.story.prewarm` 相当（`opPrewarm`、空の段を含む）を呼ぶ。ロック秒は変えない。

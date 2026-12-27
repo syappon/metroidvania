@@ -10,6 +10,9 @@ import { ITEMS, ITEM_BY_ID } from './items';
 import { ROOM_LIST, ROOMS } from './rooms';
 import { artCfg, setArt, recordFrame, opPrewarm } from './art';
 import { setOpView } from './art/opening';
+import { nameTagAt } from './art/tale';
+import { hashStr } from './art/core';
+import { setHuskSeed } from './story';
 import { drawObjectiveArt } from './art/hud';
 import { skipTagAt } from './art/caption';
 import { drawTitleArt, drawPauseArt, drawEndingArt, drawEndingVillage, drawEndingSheet } from './art/ui';
@@ -32,6 +35,9 @@ const g = new Game(input);
 const mouse = initMouse(input, canvas, () => g.mode === 'play');
 // 導入演出の開始時に、その場面の裂け目・帯を焼いておく（ART_BIBLE §11.13 性能。絵巻のときだけ）
 g.story.prewarm = (v, stages) => { if (artCfg.enabled) opPrewarm(v, stages); };
+// ST-1 の物語の絵（ART_BIBLE §12.4・§12.8）: 名札の小札の位置、A2_02 の抜け殻の種（ほどけ終わりの抜け殻と同じ）
+g.story.tagAt = nameTagAt;
+setHuskSeed(hashStr('unravel' + 'suimonban'));
 // S2 のヨリの止まる位置（OPENING §14-5）: タッチの左スティックの輪（既定の位置・半径）を論理 px で渡す
 g.story.stickRing = () => { const h = stickHome(), [x, y] = toLogical(h.x, h.y); return { x, y, R: h.R / view.css }; };
 

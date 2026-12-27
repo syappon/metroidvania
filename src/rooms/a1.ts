@@ -186,7 +186,7 @@ export const ROOMS_A1: RoomDef[] = [
       {kind: "npc", x: 2, y: 14, props: {id: "yori2", who: "yori", lines: ["yk2a", "yk2b"], cond: {bosses: ["B1"], knots: [2, 2]}}},
       {kind: "npc", x: 2, y: 14, props: {id: "yori3", who: "yori", lines: ["yk3a", "yk3b"], cond: {bosses: ["B1"], knots: [3, 3]}}},
       {kind: "npc", x: 9, y: 14, props: {id: "crowd4", who: "crowd", n: 5, act: "cower", cond: {bosses: ["B1"], knots: [4, 7], notBosses: ["B8"]}}},
-      {kind: "npc", x: 31, y: 14, props: {id: "watashi", who: "monban", name: "渡し守", lines: ["wa1", "wa2"], auto: "wa1", autoAfter: true, cond: {bosses: ["B2"]}}},
+      {kind: "npc", x: 31, y: 14, props: {id: "watashi", who: "watashimori", act: "lean", name: "渡し守", lines: ["wa1", "wa2"], auto: "wa1", autoAfter: true, cond: {bosses: ["B2"]}}},
     ],
     deco: [
       {k: "tree", x: 8, y: 14, h: 8},
@@ -336,7 +336,7 @@ export const ROOMS_A1: RoomDef[] = [
       {kind: "E1", x: 44, y: 14},
       {kind: "E3", x: 49, y: 14},
       {kind: "lore", x: 40, y: 14, props: {text: "段々畑。綿の木はもう実をつけない。"}},
-      {kind: "npc", x: 27, y: 5, props: {id: "kokean", who: "mihari", name: "苔庵の主", lines: ["ko1", "ko2"], auto: "ko1", autoAfter: true, cond: {bosses: ["B4"]}}},
+      {kind: "npc", x: 27, y: 5, props: {id: "kokean", who: "kokean", name: "苔庵の主", lines: ["ko1", "ko2"], auto: "ko1", autoAfter: true, cond: {bosses: ["B4"]}}},
     ],
     deco: [
       {k: "cottonTree", x: 5.5, y: 14, h: 3, state: "bare"},
@@ -410,8 +410,8 @@ export const ROOMS_A1: RoomDef[] = [
       {kind: "lore", x: 5, y: 14, props: {text: "糸車の前で上を押すと、糸が巻き直される（セーブ）。"}},
       {kind: "npc", x: 19, y: 14, props: {id: "itoguruma", who: "itoguruma", lines: ["s6"], auto: "s6", cond: {knots: [0, 6]}}},
       {kind: "npc", x: 19, y: 14, props: {id: "itoguruma7", who: "itoguruma", lines: ["it7a", "it7b"], auto: "it7a", autoAfter: true, cond: {knots: [7, 7], notBosses: ["B8"]}}},
-      {kind: "npc", x: 11, y: 14, props: {id: "ohari1", who: "itoguruma", name: "お針", lines: ["oh1", "oh2"], auto: "oh1", autoAfter: true, cond: {bosses: ["B3"], knots: [0, 4]}}},
-      {kind: "npc", x: 11, y: 14, props: {id: "ohari5", who: "itoguruma", name: "お針", lines: ["oh5"], auto: "oh5", autoAfter: true, cond: {bosses: ["B3"], knots: [5, 7]}}},
+      {kind: "npc", x: 11, y: 14, props: {id: "ohari1", who: "ohari", act: "sew", name: "お針", lines: ["oh1", "oh2"], auto: "oh1", autoAfter: true, cond: {bosses: ["B3"], knots: [0, 4]}}},
+      {kind: "npc", x: 11, y: 14, props: {id: "ohari5", who: "ohari", act: "sew", name: "お針", lines: ["oh5"], auto: "oh5", autoAfter: true, cond: {bosses: ["B3"], knots: [5, 7]}}},
     ],
     deco: [
       {k: "roof", x: 9, y: 4.6, w: 12, h: 2.4, c: "#8a5a30"},

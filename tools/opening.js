@@ -218,13 +218,13 @@ async function oldSave(b) {
     const wrote = await p.evaluate(() => {
       __mv.newGame(); __mv.warp('A1_09'); const g = __mv.game;
       ['A1_02', 'A1_03', 'A1_04'].forEach((r) => g.st.visited.add(r));
-      const e = g.ents.find((x) => x.kind === 'save'); g.interact(e); g.mode = 'play';
+      const e = g.ents.find((x) => x.kind === 'save'); g.interact(e); g.mode = 'title'; // 以後ゲームが書き直さないように止める
       return !!localStorage.getItem('tsumugi_save_v1');
     });
     const d = mut(await p.evaluate(() => JSON.parse(localStorage.getItem('tsumugi_save_v1'))));
     delete d.flags;
     await p.evaluate((d) => localStorage.setItem('tsumugi_save_v1', JSON.stringify(d)), d);
-    await p.reload(); await sleep(400);
+    await p.reload(); await until(p, () => typeof __mv === 'object' && __mv.game.mode === 'title', 5000); await sleep(200);
     await p.evaluate(() => __mv.continueGame({ opening: true })); await sleep(600);
     const s = await op(p);
     ok('古いセーブ: ' + name, wrote && JSON.stringify(s.flags.sort()) === JSON.stringify(want) && s.objective === obj && s.scene !== 's2', { flags: s.flags, obj: s.objective, scene: s.scene });

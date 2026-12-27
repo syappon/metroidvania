@@ -114,6 +114,7 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   for (const d of decoSplit.art) if (!d.fg) drawDecoArt(ctx, d, time, interior);
   if (decoSplit.old.length) drawDecos(ctx, decoSplit.old, false, area, time);
   if (opDev.deco.length) for (const d of opDev.deco) if (!d.fg) drawDecoArt(ctx, d, time, interior); // AD 確認用の仮置き
+  if (op?.deco) for (const d of op.deco) if (!d.fg) drawDecoArt(ctx, d, time, interior); // 物語の段の deco
   if (op?.kaname) drawKaname(ctx, op.kaname.x, op.kaname.yFloor, op.kaname.state, op.kaname.u, time, op.kanamePull); // 要の柱（背景側の deco と同じ層）
   if (op?.tale) for (const a of op.tale) if (a.who === 'husk') drawHusk(ctx, a.x, a.yFeet - (a.drop !== undefined ? dropY(a.drop) : 0), a.shape, a.area, a.facing, a.seed ?? 1); // 抜け殻（背景側の deco の層）
   // 足元霞（§2.4-2・§4.4）: 立てる面の高さと危険物の真上の背景・装飾を、L4 近霞の色のすやり霞で切る（部屋に固定）
@@ -177,6 +178,7 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   for (const d of decoSplit.art) if (d.fg) drawDecoArt(ctx, d, time, interior);
   if (decoSplit.old.length) drawDecos(ctx, decoSplit.old, true, area, time);
   if (opDev.deco.length) for (const d of opDev.deco) if (d.fg) drawDecoArt(ctx, d, time, interior);
+  if (op?.deco) for (const d of op.deco) if (d.fg) drawDecoArt(ctx, d, time, interior);
   if (artCfg.overlay) drawFootingOverlay(ctx, r, r.color);
   ctx.restore();
   // L5 前霞（上下端 24px、α ≤ 0.25）

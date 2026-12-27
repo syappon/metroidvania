@@ -73,6 +73,7 @@ export interface OpView {
   ret?: { tension: number };                                  // 帰りの糸（起点はツムギの糸巻き、向きは西。§12.9）
   coreTug?: { u: number; dir: number };                       // 芯へ引かれる糸 0..1・角度（rad、0=東、-π/2=上。§12.9）
   tale?: TaleActor[];                                         // 物語の演出用アクター（§12.11 の描く順で描く）
+  deco?: DecoDef[];                                           // 物語の段で出る deco（§12.3・§12.8: 杖・灯・名札の布・抜け殻・献花。座標はタイル単位、部屋の deco と同じ層）
 }
 let VIEW: OpView | null = null;
 /** drawWorldArt / drawHudArt が読む。演出が無ければ null（そのとき画面は変更前と画素差分 0） */

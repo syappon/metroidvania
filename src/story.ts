@@ -11,7 +11,8 @@ import { Input } from './input';
 import { sfx, type Sfx } from './audio';
 import { writeSave, STORY_EVENTS } from './save';
 export { STORY_EVENTS };
-import type { OpView, NpcView, ActorView, KanameState, RiftStage } from './art/opening';
+import type { OpView, NpcView, ActorView, KanameState, RiftStage, SkyStage, TaleActor } from './art/opening';
+import type { GuardWho, MemK } from './art/tale';
 import type { CaptionView } from './art/caption';
 import type { HamiPose } from './art/foes';
 
@@ -83,10 +84,14 @@ export function sayDur(lines: string[]): number {
 }
 /** 送り ②（次の台詞へ）を受け付けるまでの時間（1 字目から） */
 export const SAY_MIN = 0.6;
-const SPEAKER: Record<string, string> = { yori: 'ヨリ', hoshite: '干し手', mihari: '見張り', itoguruma: '糸車番', monban: '門番' };
+const SPEAKER: Record<string, string> = { yori: 'ヨリ', hoshite: '干し手', mihari: '見張り', itoguruma: '糸車番', monban: '門番', suimonban: '水門番', watashimori: '渡し守', ohari: 'お針', kokean: '苔庵の主' };
 /** 足元から頭頂までの高さ（art/npc の headTop と同じ値。art を読み込まないよう写す） */
-const headTop = (who: string) => (who === 'yori' ? 31 : 17);
+const headTop = (who: string) => (who === 'yori' ? 31 : who === 'ohari' ? 15 : who === 'kokean' ? 12 : 17);
 const KANAME_X = 46.5 * TILE, FLOOR_02 = 15 * TILE;
+/** A3_03 の名札の布（タイル。ART_BIBLE §12.8）・A2_02 の抜け殻の種（drawUnravel の終わりの抜け殻と同じ種: hashStr('unravelsuimonban')） */
+const CLOTH = { x: 7.2, y: 7.2 };
+let HUSK_SEED = 1;
+export function setHuskSeed(s: number) { HUSK_SEED = s; }
 const NEST = { x: 27.5 * TILE, y: 6.3 * TILE };
 
 // ================================================================ 「一度見た」（W6: セーブとは別キー。はじめからでも消さない）
@@ -109,11 +114,11 @@ export type Step =
   | { t: 'camBack'; s: number }                             // 追従の位置へ戻して追従に返す
   | { t: 'shake'; s: number }
   | { t: 'say'; who: string; id: string; s: number; lead?: number } // 話者（NPC id）の頭上の短冊。ロック中は §4.1 の T で自動（s は使わない）。lead: 消える何秒前に次のステップへ進むか（短冊は残す）
-  | { t: 'caption'; kind: 'narr' | 'voice'; id: string; lines?: string[]; s: number; beat?: Beat } // 上端の帯（止めない）。beat: 出た時に storyBeat を送る
+  | { t: 'caption'; kind: CapKind; id: string; lines?: string[]; s: number; beat?: Beat; emblem?: GuardWho; mem?: MemK; vs?: VoiceStage } // 上端の帯（止めない）。beat: 出た時に storyBeat を送る
   | { t: 'waitCap'; id: string; s: number }                // その帯が出て s 秒たつまで待つ（帯が待たされても順序を守る）
   | { t: 'actor'; id: string; who: 'hami' | 'knot'; pose?: HamiPose; x?: number; y?: number; toX?: number; toY?: number; arc?: number; s?: number; u?: Num2; facing?: 1 | -1; knot?: boolean; layer?: 'fg' | 'bg'; size?: 18 | 24; state?: 'whole' | 'gnawed' | 'unravel'; to?: { x: number; y: number } }
   | { t: 'actorOff'; id: string }
-  | { t: 'npc'; id: string; x?: number; toX?: number; s?: number; pose?: string; facing?: 1 | -1; stay?: boolean; gone?: boolean } // stay: 演出の後もその位置に立つ（飛ばしても同じ）。gone: 演出の残りの間は描かない
+  | { t: 'npc'; id: string; x?: number; toX?: number; s?: number; pose?: string; facing?: 1 | -1; stay?: boolean; gone?: boolean; u?: Num2 } // stay: 演出の後もその位置に立つ（飛ばしても同じ）。gone: 演出の残りの間は描かない
   | { t: 'tween'; key: string; from?: number; to: number; s: number }
   | { t: 'set'; key: string; v: unknown }
   | { t: 'spawn' } | { t: 'flag'; name: string } | { t: 'objective' } | { t: 'sfx'; name: Sfx }
@@ -127,11 +132,20 @@ interface SV {
   guide?: { on?: number; tension?: number; rewind?: number; dir?: number }; // dir: 1 = 東・高く（芯の方角。A6_15 の引き）
   tsumugi?: { nod?: number; tug?: number; raise?: number };
   crowd?: string; hideBoss?: number;
+  // ST-1 の物語の絵（ART_BIBLE §12.4・§12.8）: 演出の間だけの進み 0..1
+  unravel?: number; tag?: number; hand?: { open?: number; grip?: number };
 }
 interface Tween { set: (v: number) => void; from: number; to: number; t: number; dur: number; ease?: boolean }
 interface ActorRT { id: string; who: 'hami' | 'knot'; pose: HamiPose; x: number; y: number; facing: 1 | -1; knot?: boolean; layer: 'fg' | 'bg'; u: number; size: 18 | 24; state: 'whole' | 'gnawed' | 'unravel'; to?: { x: number; y: number };
   mv?: { x0: number; y0: number; x1: number; y1: number; arc: number; t: number; dur: number }; uw?: { a: number; b: number; t: number; dur: number } }
-interface Cap { id: string; scene?: string; kind: 'narr' | 'say' | 'voice'; lines: string[]; who?: string; t: number; dur: number; full: boolean; locked: boolean; done: boolean; lead?: number; beat?: Beat; shown?: boolean }
+type CapKind = 'narr' | 'voice' | 'guard' | 'memory';
+type VoiceStage = 1 | 2 | 3 | 4;
+/** ほどく者の声の帯 c の段（ART_BIBLE §12.6: k1〜2: 1 / k3〜4: 2 / k5〜6: 3 / k7・B8: 4） */
+export const voiceStageOf = (k: number): VoiceStage => (k <= 2 ? 1 : k <= 4 ? 2 : k <= 6 ? 3 : 4);
+/** A1 の空の時刻（§12.2）・芯の倍率（§12.1） */
+export const skyOf = (k: number): SkyStage => (k <= 1 ? 0 : k <= 3 ? 1 : k === 4 ? 2 : k <= 6 ? 3 : 4);
+export const coreOf = (k: number): { scale: 1 | 1.3 | 1.6; quiver: number } => ({ scale: k >= 7 ? 1.6 : k >= 5 ? 1.3 : 1, quiver: k >= 7 ? 1 : 0 });
+interface Cap { id: string; scene?: string; kind: 'say' | CapKind; emblem?: GuardWho; mem?: MemK; vs?: VoiceStage; lines: string[]; who?: string; t: number; dur: number; full: boolean; locked: boolean; done: boolean; lead?: number; beat?: Beat; shown?: boolean }
 
 class Runner {
   pc = 0; left = 0; cap: Cap | null = null; kids: Runner[] | null = null; until: { id: string; s: number } | null = null;
@@ -161,8 +175,8 @@ interface Scene { id: string; story: Story; runner: Runner; t: number; first: bo
 type Phase = 'pre' | 'chase' | 'after';
 interface NpcRT { id: string; who: string; x: number; feet: number; lines: string[]; once?: string; auto?: string; cond?: Cond;
   /** name: 短冊の話者名（絵は who の流用: STORY P0）。autoAfter: 追跡の後も入室の一言を出す（段ごとに周回 1 回） */
-  name?: string; autoAfter?: boolean;
-  act: string | Partial<Record<Phase, string>>; n: number; facing: 1 | -1; flinchT: number; ov?: { x?: number; pose?: string; facing?: 1 | -1; gone?: boolean; mv?: { x0: number; x1: number; t: number; dur: number } } }
+  name?: string; autoAfter?: boolean; actIf?: [string, string]; area?: string;
+  act: string | Partial<Record<Phase, string>>; n: number; facing: 1 | -1; flinchT: number; ov?: { x?: number; pose?: string; facing?: 1 | -1; gone?: boolean; mv?: { x0: number; x1: number; t: number; dur: number }; u?: number; uw?: { a: number; b: number; t: number; dur: number } } }
 
 // ================================================================ 導きの糸の向き（W8 の表。自動探索にしない）
 const GUIDE_DIR: Record<string, 'R' | 'L' | 'U' | 'D' | 'nest'> = {
@@ -211,6 +225,10 @@ export class Story {
   readonly nullInput = new Input();
   /** 演出の開始時に絵を焼いておく口（main が art の opPrewarm をつなぐ） */
   prewarm: ((v: OpView, stages: RiftStage[]) => void) | null = null;
+  /** 名札の布の小札の位置（art の nameTagAt。main が渡す。無ければ布の左上） */
+  tagAt: ((x: number, y: number, n: number) => { x: number; y: number }) | null = null;
+  /** 芯へ引かれる（A6〜A8・k≥5、ART_BIBLE §12.9: 25 秒に 1 回 0.3 秒） */
+  private tugT = 0; private tugU = -1;
   /** タッチの左スティックの輪（既定の位置・半径。論理 px の画面座標）。main が mobile の stickHome をつなぐ（OPENING §14-5） */
   stickRing: (() => { x: number; y: number; R: number } | null) | null = null;
 
@@ -296,7 +314,7 @@ export class Story {
     for (const e of def.entities) if (e.kind === 'npc') {
       const p = e.props ?? {};
       this.npcs.push({ id: p.id ?? 'npc', who: p.who ?? 'hoshite', x: e.x * TILE + 8, feet: (e.y + 1) * TILE, lines: p.lines ?? [], once: p.once, auto: p.auto, cond: p.cond,
-        name: p.name, autoAfter: p.autoAfter, act: p.act ?? 'idle', n: p.n ?? 4, facing: p.facing ?? 1, flinchT: 0 });
+        name: p.name, autoAfter: p.autoAfter, actIf: p.actIf, area: def.area, act: p.act ?? 'idle', n: p.n ?? 4, facing: p.facing ?? 1, flinchT: 0 });
     }
     // 2 回目以降の周回で「終わりの状態で入る」★（STORY §6.1: A2_02 は 0 秒＝ほどけた後の橋）
     if (def.id === STORY_EVENTS.a2.room && !this.has('st.a2') && this.seen('a2') && !this.auto) { this.setFlag('st.a2'); this.beat('a2', 'event'); }
@@ -465,7 +483,7 @@ export class Story {
   }
   /** S10 縫い留め（ロックなし）: 語り 2 行 → ほどく者の声 → 導きの糸が巻き戻る → 目的「芯へ ― 結び目 1/7」 */
   private s10(full: boolean): Step[] {
-    const head: Step[] = full ? [{ t: 'caption', kind: 'narr', id: 's10', s: 3, beat: { id: 'memory1', kind: 'memory', k: 1 } }, { t: 'wait', s: 3 }] : [];
+    const head: Step[] = full ? [{ t: 'caption', kind: 'memory', mem: 1, id: 's10', s: 3, beat: { id: 'memory1', kind: 'memory', k: 1 } }, { t: 'wait', s: 3 }] : [];
     return [
       { t: 'set', key: 'guide.on', v: 1 }, { t: 'set', key: 'guide.rewind', v: 0 }, ...head,
       { t: 'caption', kind: 'voice', id: 'voiceB1', lines: [VOICE.B1], s: 2.5, beat: { id: 'voice1', kind: 'voice', k: 1 } }, { t: 'wait', s: 2.5 },
@@ -477,10 +495,10 @@ export class Story {
    *  帯はキューで順に出る。部屋を出たら残りはキューに積んで次の部屋で続ける（OPENING §14-1） */
   postScript(boss: string, k: number): Step[] {
     const out: Step[] = [];
-    if (LINES['guard' + boss]) out.push({ t: 'caption', kind: 'narr', id: 'guard' + boss, s: POST_DUR.guard, beat: { id: 'guard' + boss, kind: 'guard', k } });
+    if (LINES['guard' + boss]) out.push({ t: 'caption', kind: 'guard', emblem: boss as GuardWho, id: 'guard' + boss, s: POST_DUR.guard, beat: { id: 'guard' + boss, kind: 'guard', k } });
     // 同じ k の記憶は 2 回目以降の周回では文を出さない（P0 は絵が無いので出さない: §5.3）
     const memId = 'memory' + k;
-    if (LINES[memId] && !this.seen(memId)) { out.push({ t: 'caption', kind: 'narr', id: memId, s: POST_DUR.memory, beat: { id: memId, kind: 'memory', k } }); this.markSeen(memId); }
+    if (LINES[memId] && !this.seen(memId)) { out.push({ t: 'caption', kind: 'memory', mem: Math.max(1, Math.min(7, k)) as MemK, id: memId, s: POST_DUR.memory, beat: { id: memId, kind: 'memory', k } }); this.markSeen(memId); }
     let last = 'voice' + k;
     if (VOICE_K[k]) out.push({ t: 'caption', kind: 'voice', id: last, s: POST_DUR.voice, beat: { id: last, kind: 'voice', k } });
     if (k === 4) { last = 'turn4'; out.push({ t: 'caption', kind: 'narr', id: last, s: POST_DUR.turn, beat: { id: last, kind: 'turn', k } }); }
@@ -500,27 +518,25 @@ export class Story {
   eventScript(id: string, first: boolean): Step[] {
     const g = this.g, fl = (a: string): Step => ({ t: 'flag', name: STORY_EVENTS[a].flag });
     switch (id) {
-      case 'a2': { // 糸に還る（2.0 秒 / 2 回目以降は入室時に終わりの状態: onEnterRoom）。水門番は干し手の絵の流用
+      case 'a2': { // 糸に還る（2.0 秒 / 2 回目以降は入室時に終わりの状態: onEnterRoom）。ART §12.4 の drawUnravel（u 0〜0.2 で紅の細糸が降りる → ほどけ → 抜け殻）
         const k = this.npcAt('suimon');
         return [
-          { t: 'lock' }, { t: 'cam', x: k.x, y: k.y - 70, s: 0.5 }, { t: 'npc', id: 'suimon', pose: 'idle', facing: -1 },
-          { t: 'wait', s: 0.5 }, { t: 'sfx', name: 'string' }, { t: 'npc', id: 'suimon', pose: 'wave', facing: -1 }, // 0.5 紅の細糸が掛かり、こちらへ手を伸ばす
-          { t: 'wait', s: 0.4 }, { t: 'npc', id: 'suimon', pose: 'flinch' }, { t: 'fn', f: (s) => s.threads(k.x, k.y, 10, '#3a4a78') }, // 0.9 足もとからほどける
-          { t: 'wait', s: 0.3 }, { t: 'fn', f: (s) => s.threads(k.x, k.y - 8, 12, '#3a4a78') },
-          { t: 'wait', s: 0.3 }, { t: 'fn', f: (s) => s.threads(k.x, k.y - 14, 10, '#c4314b') }, { t: 'sfx', name: 'knot' },
-          { t: 'npc', id: 'suimon', gone: true }, fl('a2'), { t: 'camBack', s: 0.5 }, // 1.5 抜け殻（P1）・カメラが戻る
-          { t: 'wait', s: 0.5 }, { t: 'unlock' },
+          { t: 'lock' }, { t: 'cam', x: k.x, y: k.y - 70, s: 0.4 }, { t: 'npc', id: 'suimon', pose: 'reach', facing: -1 },
+          { t: 'wait', s: 0.4 }, { t: 'sfx', name: 'string' }, { t: 'npc', id: 'suimon', gone: true }, // 0.4 こちらへ手を伸ばしたまま、紅の細糸が掛かる
+          { t: 'set', key: 'unravel', v: 0 }, { t: 'tween', key: 'unravel', from: 0, to: 1, s: 1.2 },
+          { t: 'wait', s: 0.7 }, { t: 'fn', f: (s) => s.threads(k.x + 6, k.y - 10, 8, '#3a4a78') }, { t: 'sfx', name: 'knot' }, // 1.1 糸が芯の方角へ流れる
+          { t: 'wait', s: 0.5 }, fl('a2'), { t: 'camBack', s: 0.4 }, // 1.6 抜け殻が落ちた・カメラが戻る
+          { t: 'wait', s: 0.4 }, { t: 'unlock' },
           { t: 'caption', kind: 'narr', id: 'a2a', s: 2.5 },
         ];
       }
-      case 'a3': { // 名がほどける（2.5 秒 / 0.8 秒）。お針は糸車番の絵、名札は粒
-        const tag = { x: 8 * TILE + 8, y: 9 * TILE };
-        if (!first) return [{ t: 'lock' }, { t: 'fn', f: (s) => s.threads(tag.x, tag.y, 10, '#c4314b', true) }, { t: 'wait', s: 0.8 }, fl('a3'), { t: 'unlock' }];
+      case 'a3': { // 名がほどける（2.5 秒 / 0.8 秒）。ART §12.8 の名札の布と drawTagUnravel（★の 0.3〜1.0 秒）
+        if (!first) return [{ t: 'lock' }, { t: 'set', key: 'tag', v: 0 }, { t: 'tween', key: 'tag', from: 0, to: 1, s: 0.7 }, { t: 'sfx', name: 'string' }, { t: 'wait', s: 0.8 }, fl('a3'), { t: 'unlock' }];
         return [
-          { t: 'lock' }, { t: 'npc', id: 'ohari', pose: 'idle', facing: -1 },
-          { t: 'wait', s: 0.3 }, { t: 'fn', f: (s) => s.threads(tag.x, tag.y, 4, '#c4314b', true) },
-          { t: 'wait', s: 0.3 }, { t: 'fn', f: (s) => s.threads(tag.x, tag.y, 12, '#c4314b', true) }, { t: 'sfx', name: 'string' },
-          { t: 'wait', s: 0.4 }, // 1.0 お針が顔を上げる
+          { t: 'lock' }, { t: 'npc', id: 'ohari', pose: 'sew', facing: -1 },
+          { t: 'wait', s: 0.3 }, { t: 'set', key: 'tag', v: 0 }, { t: 'tween', key: 'tag', from: 0, to: 1, s: 0.7 }, // 0.3 1 枚が震える → ほどけて昇る
+          { t: 'wait', s: 0.3 }, { t: 'sfx', name: 'string' },
+          { t: 'wait', s: 0.4 }, { t: 'npc', id: 'ohari', pose: 'lookUp', facing: -1 }, // 1.0 お針が顔を上げる
           { t: 'say', who: 'ohari', id: 'a3a', s: 0 }, // 11 字 → 1.5 秒（→ 2.5）
           fl('a3'), { t: 'unlock' },
         ];
@@ -535,28 +551,31 @@ export class Story {
           fl('a5'), { t: 'unlock' },
         ];
       }
-      case 'a6': { // 引かれる針の子（2.0 秒 / 1.0 秒）: ほどく者の手は P1（いまは導きの糸を芯の方角へ張って見せる）
-        const tug: Step[] = [{ t: 'set', key: 'guide.dir', v: 1 }, { t: 'set', key: 'guide.on', v: 1 }, { t: 'set', key: 'guide.tension', v: 1 }, { t: 'tween', key: 'tsumugi.tug', from: 0, to: 1, s: 0.3 }, { t: 'sfx', name: 'string' }];
-        const rewind: Step[] = [{ t: 'tween', key: 'guide.rewind', from: 0, to: 1, s: 0.4 }, { t: 'set', key: 'tsumugi.tug', v: 0 }, { t: 'tween', key: 'guide.tension', from: 1, to: 0, s: 0.2 }];
-        if (!first) return [{ t: 'lock' }, { t: 'shake', s: 0.3 }, { t: 'sfx', name: 'rumble' }, ...tug, { t: 'wait', s: 0.6 }, ...rewind, { t: 'wait', s: 0.4 }, { t: 'set', key: 'guide.on', v: 0 }, fl('a6'), { t: 'unlock' }];
+      case 'a6': { // 引かれる針の子（2.0 秒 / 1.0 秒）: ART §12.8 のほどく者の手（窓の外。出る 0.2・握る 0.6〜1.6・消える 0.2）と取られた糸
+        const tugOn: Step[] = [{ t: 'tween', key: 'tsumugi.tug', from: 0, to: 1, s: 0.3 }, { t: 'sfx', name: 'string' }];
+        if (!first) return [
+          { t: 'lock' }, { t: 'shake', s: 0.3 }, { t: 'sfx', name: 'rumble' }, { t: 'tween', key: 'hand.open', from: 0, to: 1, s: 0.15 }, ...tugOn,
+          { t: 'wait', s: 0.2 }, { t: 'tween', key: 'hand.grip', from: 0, to: 1, s: 0.4 }, { t: 'wait', s: 0.5 },
+          { t: 'tween', key: 'hand.open', from: 1, to: 0, s: 0.2 }, { t: 'set', key: 'tsumugi.tug', v: 0 }, { t: 'wait', s: 0.3 }, fl('a6'), { t: 'unlock' }];
         return [
-          { t: 'lock' }, { t: 'shake', s: 0.3 }, { t: 'sfx', name: 'rumble' },
-          { t: 'wait', s: 0.6 }, ...tug, { t: 'caption', kind: 'voice', id: 'a6a', s: 2.0 }, // 0.6 糸の端が芯へ引かれる・声
-          { t: 'wait', s: 1.0 }, ...rewind, // 1.6 糸が切れて戻る
-          { t: 'wait', s: 0.4 }, { t: 'set', key: 'guide.on', v: 0 }, fl('a6'), { t: 'unlock' },
+          { t: 'lock' }, { t: 'shake', s: 0.3 }, { t: 'sfx', name: 'rumble' }, { t: 'tween', key: 'hand.open', from: 0, to: 1, s: 0.2 }, // 0 破れが開き、手が入る
+          { t: 'wait', s: 0.2 }, ...tugOn,
+          { t: 'wait', s: 0.4 }, { t: 'caption', kind: 'voice', id: 'a6a', s: 2.0 }, { t: 'tween', key: 'hand.grip', from: 0, to: 1, s: 1.0 }, // 0.6 握る・声
+          { t: 'wait', s: 1.0 }, { t: 'set', key: 'tsumugi.tug', v: 0 }, { t: 'tween', key: 'hand.open', from: 1, to: 0, s: 0.2 }, // 1.6 糸が切れて戻る・破れが閉じる
+          { t: 'wait', s: 0.4 }, fl('a6'), { t: 'unlock' },
         ];
       }
-      case 'y7': { // 門の前のヨリ（6.0 秒以下 / 2.0 秒）: 凍えた姿・帰りの糸を結ぶ所作は P1（いまは既存の idle・lookUp・talk）
-        if (!first) return [{ t: 'lock' }, { t: 'say', who: 'yori7', id: 'y7b', s: 0 }, { t: 'wait', s: 0.3 }, fl('y7'), { t: 'unlock' }];
+      case 'y7': { // 門の前のヨリ（6.0 秒以下 / 2.0 秒）: ART §12.9 の frozenSit → rise（霜が落ちる）→ tie（帰りの糸を結ぶ）
+        if (!first) return [{ t: 'lock' }, { t: 'npc', id: 'yori7', pose: 'tie', facing: -1, u: [0, 1], s: 0.8 }, { t: 'say', who: 'yori7', id: 'y7b', s: 0 }, { t: 'wait', s: 0.3 }, fl('y7'), { t: 'unlock' }];
         return [
-          { t: 'lock' }, { t: 'npc', id: 'yori7', pose: 'idle', facing: -1 },
+          { t: 'lock' }, { t: 'npc', id: 'yori7', pose: 'rise', facing: -1, u: [0, 1], s: 0.5 },
           { t: 'wait', s: 0.6 }, { t: 'npc', id: 'yori7', pose: 'lookUp' },
           { t: 'say', who: 'yori7', id: 'y7a', s: 0 },            // 12 字 → 1.5（→ 2.1）
           { t: 'say', who: 'yori7', id: 'y7b', s: 0 },            // 13 字 → 1.7（→ 3.8）
-          { t: 'npc', id: 'yori7', pose: 'talk' }, { t: 'sfx', name: 'knot' },
-          { t: 'say', who: 'yori7', id: 'y7c', s: 0, lead: 0.4 }, // 11 字 → 1.5（→ 5.3）。消える 0.4 秒前にうなずき
-          { t: 'set', key: 'tsumugi.raise', v: 1 }, { t: 'tween', key: 'tsumugi.nod', from: 0, to: 1, s: 0.4 },
-          { t: 'wait', s: 0.4 }, fl('y7'), { t: 'unlock' },
+          { t: 'npc', id: 'yori7', pose: 'tie', u: [0, 1], s: 0.8 }, { t: 'sfx', name: 'knot' },
+          { t: 'say', who: 'yori7', id: 'y7c', s: 0, lead: 0.4 }, // 11 字 → 1.5（→ 5.3）。結び終えて、消える 0.4 秒前にうなずき
+          fl('y7'), { t: 'set', key: 'tsumugi.raise', v: 1 }, { t: 'tween', key: 'tsumugi.nod', from: 0, to: 1, s: 0.4 },
+          { t: 'wait', s: 0.4 }, { t: 'unlock' },
         ];
       }
       case 'b8pre': { // 芯の主（3.0 秒 / 1.0 秒）: 既存の B8 の絵のまま、破れ穴へカメラを寄せて声
@@ -564,7 +583,7 @@ export class Story {
         if (!first) return [{ t: 'lock' }, { t: 'shake', s: 0.3 }, { t: 'sfx', name: 'rumble' }, { t: 'wait', s: 1.0 }, fl('b8pre'), { t: 'unlock' }];
         return [
           { t: 'lock' }, { t: 'cam', x: bx, y: by, s: 0.8 }, { t: 'shake', s: 0.3 }, { t: 'sfx', name: 'rumble' },
-          { t: 'wait', s: 0.8 }, { t: 'caption', kind: 'voice', id: 'b8a', s: 2.0 }, // 17 字 → 2.2 秒の帯
+          { t: 'wait', s: 0.8 }, { t: 'caption', kind: 'voice', vs: 4, id: 'b8a', s: 2.0 }, // 17 字 → 2.2 秒の帯
           { t: 'wait', s: 1.6 }, { t: 'camBack', s: 0.6 }, { t: 'wait', s: 0.6 }, // 3.0
           fl('b8pre'), { t: 'unlock' },
         ];
@@ -645,9 +664,13 @@ export class Story {
   }
   private prewarmView(steps: Step[]): OpView {
     const caps: CaptionView[] = [];
-    const walk = (ss: Step[]) => { for (const s of ss) { if (s.t === 'parallel') walk(s.steps); if (s.t === 'say' || s.t === 'caption') caps.push(this.capView({ id: s.id, kind: s.t === 'say' ? 'say' : s.kind, lines: (s.t === 'caption' && s.lines) || LINES[s.id] || [], who: s.t === 'say' ? s.who : undefined, t: 1, dur: 2, full: true, locked: false, done: false })); } };
+    const walk = (ss: Step[]) => { for (const s of ss) { if (s.t === 'parallel') walk(s.steps); if (s.t === 'say' || s.t === 'caption') caps.push(this.capView({ id: s.id, kind: s.t === 'say' ? 'say' : s.kind, lines: (s.t === 'caption' && s.lines) || LINES[s.id] || [], who: s.t === 'say' ? s.who : undefined, t: 1, dur: 2, full: true, locked: false, done: false,
+      ...(s.t === 'caption' ? { emblem: s.emblem, mem: s.mem, vs: s.vs ?? (s.kind === 'voice' ? voiceStageOf(s.beat?.k ?? this.g.knotCount()) : undefined) } : {}) })); } };
     walk(steps);
-    return { rift: { stage: this.riftStage() || 1, open: 1, near: 0, shadow: 0, pull: 0 }, captions: caps };
+    const v: OpView = { rift: { stage: this.riftStage() || 1, open: 1, near: 0, shadow: 0, pull: 0 }, captions: caps };
+    const cur = this.view(); // 空の段・芯の倍率（いまの部屋の焼き込みを先に済ませる。ART story-1 §4）
+    if (cur?.sky) v.sky = cur.sky; if (cur?.core) v.core = cur.core;
+    return v;
   }
   /** 飛ばす（W2・§6.1）: 終わりの状態へ一気に進める */
   skip() { if (this.scene) this.finish(true); }
@@ -688,7 +711,7 @@ export class Story {
       case 'shake': if (!instant) g.shake(st.s); break;
       case 'sfx': if (!instant) sfx(st.name); break;
       case 'say': if (instant) break; this.say(st.who, st.id, sc.locked ? sayDur(LINES[st.id] ?? []) : st.s, sc.locked, sc.id, st.lead); return 'say';
-      case 'caption': if (instant && !leave) break; this.caption(st.kind, st.id, st.lines ?? LINES[st.id] ?? [], st.s, sc.id, st.beat, sc.locked); break;
+      case 'caption': if (instant && !leave) break; this.caption(st.kind, st.id, st.lines ?? LINES[st.id] ?? [], st.s, sc.id, st.beat, sc.locked, { emblem: st.emblem, mem: st.mem, vs: st.vs }); break;
       case 'waitCap': break;
       case 'actor': {
         let a = this.actors.get(st.id);
@@ -712,6 +735,8 @@ export class Story {
         const x0 = st.x ?? n.ov.x ?? n.x;
         n.ov.x = x0;
         if (st.toX !== undefined) n.ov.mv = { x0, x1: st.toX, t: 0, dur: st.s ?? 1 };
+        n.ov.uw = undefined; n.ov.u = undefined;
+        if (st.u) { n.ov.u = st.u[0]; n.ov.uw = { a: st.u[0], b: st.u[1], t: 0, dur: st.s ?? 0.5 }; }
         break;
       }
       case 'tween': {
@@ -754,8 +779,9 @@ export class Story {
     if (locked) { this.caps = this.caps.filter((x) => x.kind !== 'say'); this.caps.push(c); this.g.tele.emit('captionShown', { id }); }
     else this.qSay.push(c);
   }
-  caption(kind: 'narr' | 'voice', id: string, lines: string[], dur: number, scene?: string, beat?: Beat, front = false) {
-    const c: Cap = { id, scene, kind, lines, t: 0, dur, full: false, locked: false, done: false, beat };
+  caption(kind: CapKind, id: string, lines: string[], dur: number, scene?: string, beat?: Beat, front = false, ex: { emblem?: GuardWho; mem?: MemK; vs?: VoiceStage } = {}) {
+    const c: Cap = { id, scene, kind, lines, t: 0, dur, full: false, locked: false, done: false, beat, ...ex };
+    if (kind === 'voice' && !c.vs) c.vs = voiceStageOf(beat?.k ?? this.g.knotCount());
     if (front) this.qTop.unshift(c); else this.qTop.push(c); // ロック中の帯は待たせない
   }
   /** その場面の帯 id が出て s 秒たったか（もうキューにも画面にも無ければ true） */
@@ -812,6 +838,8 @@ export class Story {
     if (this.postUnlockT > 0) { this.postUnlockT -= dt; g.input.consume('jump'); g.input.consume('attack'); }
     if (this.objHiT > 0) this.objHiT = Math.max(0, this.objHiT - dt);
     this.guideT += dt;
+    if (this.tugU >= 0) { this.tugU += dt / 0.3; if (this.tugU >= 1) this.tugU = -1; }
+    if (this.coreTugOn() && !this.locked && g.mode === 'play') { this.tugT += dt; if (this.tugT >= 25) { this.tugT = 0; this.tugU = 0; } } else this.tugT = Math.min(this.tugT, 20);
     // 起点（1 フレームに 1 本まで。ボス戦・死亡・フェード中は見ない）
     if (!this.scene && g.mode === 'play' && !g.bossActive && g.fadeT <= 0.1 && g.freezeT <= 0) this.triggers();
     const sc = this.scene;
@@ -838,6 +866,7 @@ export class Story {
       if (n.flinchT > 0) n.flinchT -= dt;
       const m = n.ov?.mv;
       if (m && n.ov) { m.t += dt; const k = Math.min(1, m.t / m.dur); n.ov.x = m.x0 + (m.x1 - m.x0) * k; if (k >= 1) n.ov.mv = undefined; }
+      const uw = n.ov?.uw; if (uw && n.ov) { uw.t += dt; const k = Math.min(1, uw.t / uw.dur); n.ov.u = uw.a + (uw.b - uw.a) * k; if (k >= 1) n.ov.uw = undefined; }
       const x = n.ov?.x ?? n.x; n.facing = n.ov?.facing ?? (g.player.cx < x ? -1 : 1);
     }
     // A1_03 頂上の近い芯（op.view の後は立ち位置で 0.6 秒のクロスフェード）
@@ -922,7 +951,10 @@ export class Story {
       const x = n.ov?.x ?? n.x, moving = !!n.ov?.mv, talking = this.caps.some((c) => c.kind === 'say' && c.who === n.id && !c.full);
       let pose = n.flinchT > 0 ? 'flinch' : moving ? (n.who === 'yori' ? 'hurry' : 'idle') : n.ov?.pose ?? (talking ? 'talk' : this.actOf(n, ph));
       if (n.who === 'crowd' && sv.crowd) pose = sv.crowd;
-      npcs.push({ who: n.who as NpcView['who'], x: n.who === 'crowd' ? x - 8 : x, yFeet: n.feet, pose, u: n.flinchT > 0 ? 1 - n.flinchT / 0.25 : 0, facing: n.facing, n: n.n, seed: n.x, mark: near?.n === n && g.mode === 'play' ? mark : undefined });
+      const nv: NpcView = { who: n.who as NpcView['who'], x: n.who === 'crowd' ? x - 8 : x, yFeet: n.feet, pose, u: n.flinchT > 0 ? 1 - n.flinchT / 0.25 : n.ov?.u ?? 0, facing: n.facing, n: n.n, seed: n.x, mark: near?.n === n && g.mode === 'play' ? mark : undefined };
+      if (n.area && n.area !== 'A1') nv.area = n.area; // ST-1 §12.0-6: エリアの版
+      if (pose === 'tie') nv.tieTo = { x: g.player.cx - g.player.facing, y: g.player.feet - 25 };
+      npcs.push(nv);
     }
     if (npcs.length) v.npcs = npcs;
     // 演出用アクター（巣の奥の結び目は撃破まで常設）
@@ -933,6 +965,7 @@ export class Story {
     }
     if (id === 'A1_17' && this.has('op.nest') && !g.st.bosses.has('B1') && !this.actors.has('nest')) acts.push({ who: 'knot', x: NEST.x, y: NEST.y, size: 18, state: 'gnawed', u: 0 });
     if (acts.length) v.actors = acts;
+    this.taleView(v, k, ph);
     // 導きの糸
     if (this.guideVisible()) {
       const t = this.guideTarget(), pulse = (this.guideT % 4) < 0.15 ? 1 : 0;
@@ -949,12 +982,50 @@ export class Story {
     else if (this.locked && g.input.source !== 'touch') { v.skipHint = 0.4; v.skipText = hintText('skipCard', g.input); }
     return Object.keys(v).length ? v : null;
   }
-  private actOf(n: NpcRT, ph: Phase): string { return typeof n.act === 'string' ? n.act : n.act[ph] ?? n.act.chase ?? 'idle'; }
+  private coreTugOn(): boolean { const a = this.g.room?.def.area; return (a === 'A6' || a === 'A7' || a === 'A8') && this.shown().knots >= 5 && !this.g.st.bosses.has('B8'); }
+  /** 物語の段（ART_BIBLE §12.1）の絵: 空・芯・要の pulled・deco・抜け殻・ほどける住人・名札・手・帰りの糸・芯へ引かれる糸 */
+  private taleView(v: OpView, k: number, ph: Phase) {
+    const g = this.g, id = g.room.def.id, area = g.room.def.area, sv = this.sv, b8 = g.st.bosses.has('B8') && !this.hold;
+    if (area === 'A1' && !b8 && this.has('op.tear')) {
+      const sk = skyOf(k); if (sk) v.sky = sk;
+      const co = coreOf(k); if (co.scale > 1 || co.quiver) v.core = co;
+    }
+    if (id === 'A1_02' && ph === 'after' && k >= 4 && !b8 && !sv.kaname && v.kaname) { v.kaname.state = 'pulled'; v.kanamePull = Math.min(7, k); }
+    const deco: NonNullable<OpView['deco']> = [], tale: TaleActor[] = [];
+    if (id === 'A1_04' && k >= 4 && !b8) deco.push({ k: 'yoriStaff', x: 2, y: 14 }); // ヨリが立っていた所に杖（§12.3）
+    if (id === 'A1_09' && k >= 5 && !b8) deco.push({ k: 'lamp', x: 15, y: 14 });   // 避難者の灯
+    if (id === 'A2_14' && k >= 4 && !b8) deco.push({ k: 'husk', x: 37, y: 14, shape: 'lie', area: 'A2' } as NonNullable<OpView['deco']>[number]);
+    if (id === 'A7_08' && k >= 7 && !b8) deco.push({ k: 'husk', x: 20, y: 14, shape: 'frozen', area: 'A7' } as NonNullable<OpView['deco']>[number]);
+    if (id === 'A5_19') deco.push({ k: 'seats', x: 3, y: 14, n: 6 });               // 色影の舞台の空席
+    if (id === 'A2_02') {
+      const n = this.npcs.find((q) => q.id === 'suimon'), x = n ? n.x : 46 * TILE + 8, feet = n ? n.feet : 15 * TILE;
+      if (sv.unravel !== undefined) tale.push({ who: 'unravel', kind: 'suimonban', area: 'A2', x, yFeet: feet, u: sv.unravel, facing: -1 });
+      else if (this.has('st.a2')) {
+        tale.push({ who: 'husk', x, yFeet: feet, shape: 'reach', area: 'A2', facing: -1, seed: HUSK_SEED });
+        if (g.st.bosses.has('B2')) deco.push({ k: 'offering', x: 47.2, y: 14, area: 'A2' } as NonNullable<OpView['deco']>[number]);
+      }
+    }
+    if (id === 'A3_03') {
+      const base = 9 - (k >= 4 ? 2 : 0), gone = this.has('st.a3') || sv.tag !== undefined, n = base - (gone ? 1 : 0);
+      deco.push({ k: 'nameCloth', x: CLOTH.x, y: CLOTH.y, n });
+      if (sv.tag !== undefined) { const t = this.tagAt ? this.tagAt(CLOTH.x * TILE, CLOTH.y * TILE, base) : { x: CLOTH.x * TILE + 8, y: CLOTH.y * TILE + 6 }; tale.push({ who: 'tag', x: t.x, y: t.y, u: sv.tag }); }
+    }
+    if (sv.hand && (sv.hand.open ?? 0) > 0) { // ほどく者の手（窓の外の層。手は画面座標、取られた糸の先はワールド）
+      const hx = VIEW_W - 150, hy = 64;
+      tale.push({ who: 'hand', x: hx, y: hy, open: sv.hand.open ?? 0, grip: sv.hand.grip ?? 0, tx: g.cam.x + hx, ty: g.cam.y + hy });
+    }
+    if ((area === 'A7' || area === 'A8') && this.has('st.y7') && !b8) v.ret = { tension: 0 }; // 帰りの糸（A7_13 以降）
+    if (this.tugU >= 0 && this.tugU < 1) v.coreTug = { u: this.tugU, dir: -0.6 };
+    if (deco.length) v.deco = deco;
+    if (tale.length) v.tale = tale;
+  }
+  private actOf(n: NpcRT, ph: Phase): string { if (n.actIf && this.has(n.actIf[0])) return n.actIf[1]; return typeof n.act === 'string' ? n.act : n.act[ph] ?? n.act.chase ?? 'idle'; }
   capView(c: Cap): CaptionView {
     const g = this.g, inp = g.input;
     const lines = c.lines.map((l) => fillKeys(l, inp)); // 台詞の中の操作名も表記の差し込みに従う（DESIGN §3.1.4）
     const out = c.locked ? 0 : Math.max(0, (c.t - c.dur) / (c.kind === 'voice' ? 0.4 : 0.3));
     const cv: CaptionView = { kind: c.kind, lines, chars: c.full ? Infinity : Math.floor(c.t * 25), inT: c.t, outK: Math.min(1, out) };
+    if (c.emblem) cv.emblem = c.emblem; if (c.mem) cv.memory = c.mem; if (c.vs && c.vs > 1) cv.voiceStage = c.vs;
     if (c.kind === 'say') {
       const n = this.npcs.find((q) => q.id === c.who);
       cv.speaker = SPEAKER[n?.who ?? c.who ?? ''] ?? undefined;

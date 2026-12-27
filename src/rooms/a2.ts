@@ -65,7 +65,7 @@ export const ROOMS_A2: RoomDef[] = [
       {kind: "E3", x: 48, y: 14},
       {kind: "E2", x: 13, y: 9},
       {kind: "lore", x: 40, y: 14, props: {text: "橋の一部が落ちている。下で何かが光った。"}},
-      {kind: "npc", x: 46, y: 14, props: {id: "suimon", who: "hoshite", name: "水門番", act: "idle", cond: {notFlags: ["st.a2"]}}},
+      {kind: "npc", x: 46, y: 14, props: {id: "suimon", who: "suimonban", name: "水門番", act: "idle", cond: {notFlags: ["st.a2"]}}},
     ],
   },
   {
