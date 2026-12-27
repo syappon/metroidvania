@@ -436,9 +436,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ),
     /** 初めて敵を倒したときの手ほどき（CB-1 §3.5.2） */
     strike: T(
-      "{up}+{attack} \u3067\u4E0A\u3092\u65AC\u308B\uFF0F\u7A7A\u4E2D\u3067 {down}+{attack} \u3067\u4E0B\u7A81\u304D\uFF08\u6575\u3092\u7A81\u304F\u3068\u8DF3\u306D\u308B\uFF09",
-      "\u30B9\u30C6\u30A3\u30C3\u30AF\u4E0A+\u91DD \u3067\u4E0A\u3092\u65AC\u308B\uFF0F\u7A7A\u4E2D\u3067\u30B9\u30C6\u30A3\u30C3\u30AF\u4E0B+\u91DD \u3067\u4E0B\u7A81\u304D\uFF08\u6575\u3092\u7A81\u304F\u3068\u8DF3\u306D\u308B\uFF09",
-      "\u2191+X \u3067\u4E0A\u3092\u65AC\u308B\uFF0F\u7A7A\u4E2D\u3067 \u2193+X \u3067\u4E0B\u7A81\u304D\uFF08\u6575\u3092\u7A81\u304F\u3068\u8DF3\u306D\u308B\uFF09"
+      "{up}+{attack} \u3067\u4E0A\u3092\u65AC\u308B\uFF0F\u7A7A\u4E2D\u3067 {down}+{attack} \u3067\u4E0B\u7A81\u304D\uFF08\u7740\u5730\u306E\u76F4\u524D\u306B\u62BC\u3059\u3068\u6575\u3067\u8DF3\u306D\u308B\uFF09",
+      "\u30B9\u30C6\u30A3\u30C3\u30AF\u4E0A+\u91DD \u3067\u4E0A\u3092\u65AC\u308B\uFF0F\u7A7A\u4E2D\u3067\u30B9\u30C6\u30A3\u30C3\u30AF\u4E0B+\u91DD \u3067\u4E0B\u7A81\u304D\uFF08\u7740\u5730\u306E\u76F4\u524D\u306B\u62BC\u3059\u3068\u6575\u3067\u8DF3\u306D\u308B\uFF09",
+      "\u2191+X \u3067\u4E0A\u3092\u65AC\u308B\uFF0F\u7A7A\u4E2D\u3067 \u2193+X \u3067\u4E0B\u7A81\u304D\uFF08\u7740\u5730\u306E\u76F4\u524D\u306B\u62BC\u3059\u3068\u6575\u3067\u8DF3\u306D\u308B\uFF09"
     ),
     /** 「操作一覧」を閉じる */
     keysClose: T("{ok} / {pause} \u3067\u9589\u3058\u308B", "\u30BF\u30C3\u30D7\u3067\u9589\u3058\u308B", "A / Start \u3067\u9589\u3058\u308B"),
@@ -684,7 +684,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         { kind: "npc", x: 2, y: 14, props: { id: "yori2", who: "yori", lines: ["yk2a", "yk2b"], cond: { bosses: ["B1"], knots: [2, 2] } } },
         { kind: "npc", x: 2, y: 14, props: { id: "yori3", who: "yori", lines: ["yk3a", "yk3b"], cond: { bosses: ["B1"], knots: [3, 3] } } },
         { kind: "npc", x: 9, y: 14, props: { id: "crowd4", who: "crowd", n: 5, act: "cower", cond: { bosses: ["B1"], knots: [4, 7], notBosses: ["B8"] } } },
-        { kind: "npc", x: 31, y: 14, props: { id: "watashi", who: "watashimori", act: "lean", name: "\u6E21\u3057\u5B88", lines: ["wa1", "wa2"], auto: "wa1", autoAfter: true, cond: { bosses: ["B2"] } } }
+        { kind: "npc", x: 31, y: 14, props: { id: "watashi", who: "watashimori", act: "lean", name: "\u6E21\u3057\u5B88", lines: ["wa1", "wa2"], auto: "wa1", autoAfter: true, cond: { bosses: ["B2"], knots: [0, 3] } } },
+        { kind: "npc", x: 31, y: 14, props: { id: "watashi", who: "watashimori", act: "lean", name: "\u6E21\u3057\u5B88", lines: ["wa4", "wa2"], auto: "wa4", autoAfter: true, cond: { bosses: ["B2"], knots: [4, 7] } } }
       ],
       deco: [
         { k: "tree", x: 8, y: 14, h: 8 },
@@ -1401,7 +1402,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         { kind: "E3", x: 48, y: 14 },
         { kind: "E2", x: 13, y: 9 },
         { kind: "lore", x: 40, y: 14, props: { text: "\u6A4B\u306E\u4E00\u90E8\u304C\u843D\u3061\u3066\u3044\u308B\u3002\u4E0B\u3067\u4F55\u304B\u304C\u5149\u3063\u305F\u3002" } },
-        { kind: "npc", x: 46, y: 14, props: { id: "suimon", who: "suimonban", name: "\u6C34\u9580\u756A", act: "idle", cond: { notFlags: ["st.a2"] } } }
+        { kind: "npc", x: 42, y: 14, props: { id: "suimon", who: "suimonban", name: "\u6C34\u9580\u756A", act: "idle", cond: { notFlags: ["st.a2"] } } }
       ]
     },
     {
@@ -8001,7 +8002,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         { kind: "item", x: 40, y: 4, props: { id: "W06" } },
         { kind: "grains", x: 2, y: 14, props: { n: 6 } },
         { kind: "E10", x: 50, y: 10 },
-        { kind: "E2", x: 30, y: 6 },
+        { kind: "E2", x: 16, y: 6 },
         { kind: "lore", x: 16, y: 14, props: { text: "\u971C\u306E\u796D\u58C7\u3002\u4F9B\u3048\u3089\u308C\u305F\u91DD\u306F\u3001\u5929\u3078\u8DF3\u3079\u308B\u8005\u306B\u3060\u3051\u624B\u304C\u5C4A\u304F\u3002" } }
       ],
       deco: [
@@ -9236,7 +9237,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     g2.connect(master);
     s.start();
   }
+  var sfxCount = {};
   function sfx(name) {
+    sfxCount[name] = (sfxCount[name] ?? 0) + 1;
     if (!ctx || !soundOn) return;
     switch (name) {
       case "jump":
@@ -11937,7 +11940,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     guardB7: ["\u300C\u9580\u306F\u958B\u304F\u3002\u884C\u3051\u3001\u91DD\u306E\u5B50\u300D"],
     memory2: ["\u306F\u3058\u3081\u306B\u3001\u3072\u3068\u308A\u306E\u7E54\u308A\u624B\u3002", "\u5E03\u306F\u307F\u306A\u3001\u305D\u306E\u624B\u304B\u3089\u3002"],
     memory3: ["\u5E03\u5730\u3054\u3068\u306B\u3001\u5B88\u308A\u624B\u3092\u7F6E\u304D", "\u7D50\u3073\u76EE\u3067\u3001\u5E03\u3092\u7559\u3081\u3055\u305B\u305F\u3002"],
-    memory4: ["\u3084\u304C\u3066\u7E54\u308A\u624B\u306F\u3001\u5E03\u3092\u307B\u3069\u304F\u3002", "\u91DD\u306E\u5B50\u304C\u3001\u305D\u306E\u7CF8\u53E3\u3092\u65AD\u3063\u305F\u3002"],
+    memory4: ["\u3084\u304C\u3066\u7E54\u308A\u624B\u306F\u3001\u5E03\u3092\u307B\u3069\u304F\u3002", "\u6614\u306E\u91DD\u306E\u5B50\u304C\u3001\u7CF8\u53E3\u3092\u65AD\u3063\u305F\u3002"],
     memory5: ["\u91DD\u306E\u5B50\u306F\u3001\u7CF8\u53E3\u3092\u91CC\u3078\u904B\u3073", "\u67F1\u306B\u7D50\u3093\u3067\u3001\u8001\u3044\u3066\u3044\u3063\u305F\u3002"],
     memory6: ["\u8001\u3044\u305F\u624B\u306F\u3001\u7CF8\u53E3\u306E\u7CF8\u3067", "\u6B21\u306E\u91DD\u306E\u5B50\u3092\u3001\u7D21\u3044\u3060\u3002"],
     memory7: ["\u64E6\u308A\u5207\u308C\u305F\u5E03\u3092\u3001\u7E54\u308A\u624B\u306F", "\u7E54\u308A\u76F4\u3057\u305F\u304B\u3063\u305F\u306E\u3060\u3002"],
@@ -11948,8 +11951,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     voice5: ["\u304A\u307E\u3048\u306E\u7CF8\u3082\u3001\u6211\u304C\u7CF8"],
     voice6: ["\u64E6\u308A\u5207\u308C\u305F\u5E03\u3092\u3001\u306A\u305C\u7E55\u3046"],
     voice7: ["\u6765\u308B\u304C\u3044\u3044\u3002", "\u82AF\u3067\u3059\u3079\u3066\u3092\u3001\u7CF8\u306B\u9084\u3059"],
-    turn4: ["\u91CC\u306E\u8981\u304C\u3001\u307E\u305F\u9CF4\u308B\u3002"],
+    turn4: ["\u91CC\u306E\u8981\u304C\u3001\u307E\u305F\u9CF4\u308B\u3002", "\u9577\u8001\u306E\u59FF\u304C\u3001\u306A\u3044\u3002"],
+    turn4s: ["\u9577\u8001\u306E\u59FF\u304C\u3001\u306A\u3044\u3002"],
+    // ST-2 §15.2: 里の小窓付き（2 回目以降は 2 行目だけ）
     // §5.4 ★イベントの台詞
+    a2s: ["\u5F15\u304B\u308C\u308B\u2026\u2026\u9003\u3052\u306A"],
     a2a: ["\u307B\u3069\u3051\u305F\u7CF8\u306F\u3001\u82AF\u3078\u6D41\u308C\u305F\u3002"],
     a3a: ["\u307E\u305F\u4E00\u4EBA\u3001\u540D\u304C\u307B\u3069\u3051\u305F"],
     a3b1: ["\u5973\u5DE5\u306F\u307F\u306A\u3001\u82AF\u3078\u5F15\u304B\u308C\u305F"],
@@ -11971,6 +11977,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     m4b: ["\u9580\u3067\u5F85\u3064\u3001\u3068\u8A00\u3046\u305F"],
     wa1: ["\u6C34\u304C\u3001\u91CC\u3078\u623B\u3063\u3066\u304D\u305F"],
     wa2: ["\u53E4\u4E95\u6238\u306E\u5E95\u304C\u5149\u3063\u3068\u3063\u305F"],
+    wa4: ["\u9577\u8001\u3092\u3001\u6771\u306E\u9053\u3067\u898B\u305F"],
+    // wa4: k≥4 は wa1 の代わり（§15.4-1）
     oh1: ["\u540D\u3092\u7E2B\u3048\u3070\u3001\u5FD8\u308C\u305A\u306B\u3059\u3080"],
     oh2: ["\u9577\u8001\u306E\u8535\u306E\u9375\u306F\u3001\u5DE5\u623F\u306B"],
     oh5: ["\u9577\u8001\u306F\u3001\u9580\u3067\u5F85\u3064\u3068"],
@@ -11981,12 +11989,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     // §8 エンディングの 3 枚
     end1: ["\u7E54\u308A\u76F4\u3055\u305A\u3001\u7E55\u3046\u3002", "\u91DD\u306E\u5B50\u306F\u3001\u82AF\u3092\u7E2B\u3044\u7559\u3081\u305F\u3002"],
     end1v: ["\u2026\u2026\u7D99\u304E\u306F\u304E\u3082\u3001\u3088\u3044\u3082\u306E\u304B"],
-    end2: ["\u540D\u3092\u7E2B\u308F\u308C\u305F\u8005\u304B\u3089\u3001", "\u7CF8\u306F\u9084\u3063\u3066\u304D\u305F\u3002"],
+    end2: ["\u6D88\u3048\u305F\u8005\u305F\u3061\u306E\u7CF8\u304C\u3001", "\u5E03\u3078\u9084\u3063\u3066\u304D\u305F\u3002"],
     end3: ["\u5E03\u306F\u9589\u3058\u3001\u91CC\u306B\u671D\u304C\u6765\u305F\u3002"]
   });
   var VOICE_K = { 1: LINES.voice1, 2: LINES.voice2, 3: LINES.voice3, 4: LINES.voice4, 5: LINES.voice5, 6: LINES.voice6, 7: LINES.voice7 };
   var VOICE = { B1: LINES.voice1[0] };
-  var POST_DUR = { guard: 2, memory: 3.5, voice: 2.5, turn: 2.5 };
+  var POST_DUR = { guard: 2, memory: 3.5, voice: 2.5, turn: 3, turnShort: 1.5 };
   function stageOf(k, b8) {
     return b8 ? "ketsu" : k <= 0 ? "jo" : k <= 2 ? "ha1" : k === 3 ? "ha2" : k === 4 ? "ten" : k <= 6 ? "kyu" : "ketsuzen";
   }
@@ -12001,6 +12009,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   var KANAME_X = 46.5 * TILE;
   var FLOOR_02 = 15 * TILE;
   var CLOTH = { x: 7.2, y: 7.2 };
+  var SUIMON_X = 42;
   var HUSK_SEED = 1;
   function setHuskSeed(s) {
     HUSK_SEED = s;
@@ -12586,8 +12595,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       let last2 = "voice" + k;
       if (VOICE_K[k]) out.push({ t: "caption", kind: "voice", id: last2, s: POST_DUR.voice, beat: { id: last2, kind: "voice", k } });
       if (k === 4) {
-        last2 = "turn4";
-        out.push({ t: "caption", kind: "narr", id: last2, s: POST_DUR.turn, beat: { id: last2, kind: "turn", k } });
+        const again = this.seen("turn4");
+        last2 = again ? "turn4s" : "turn4";
+        out.push({ t: "caption", kind: "narr", id: last2, s: again ? POST_DUR.turnShort : POST_DUR.turn, pic: "sato4", onShow: { sfx: "rumble", shake: 0.2 }, beat: { id: "turn4", kind: "turn", k } });
+        this.markSeen("turn4");
       }
       out.push({ t: "waitCap", id: last2, s: 1.2 }, { t: "objective" });
       return out;
@@ -12605,7 +12616,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     /** 糸がほどけて芯の方角（東・上）へ流れる粒（当たり判定なし。g.particles に足すだけ） */
     threads(x, y, n, color, up = false) {
       const ps = this.g.particles;
-      for (let i = 0; i < n; i++) ps.push({ x: x + (Math.random() - 0.5) * 10, y: y - Math.random() * 16, vx: up ? (Math.random() - 0.5) * 20 : 50 + Math.random() * 70, vy: up ? -140 - Math.random() * 60 : -90 - Math.random() * 50, t: 0, life: 0.7 + Math.random() * 0.5, color });
+      for (let i = 0; i < n; i++) ps.push({ x: x + (Math.random() - 0.5) * 10, y: y - Math.random() * 16, vx: up ? Math.random() * 30 : 50 + Math.random() * 70, vy: up ? -140 - Math.random() * 60 : -90 - Math.random() * 50, t: 0, life: 0.7 + Math.random() * 0.5, color });
     }
     eventScript(id, first) {
       const g2 = this.g, fl = (a) => ({ t: "flag", name: STORY_EVENTS[a].flag });
@@ -12616,6 +12627,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
             { t: "lock" },
             { t: "cam", x: k.x, y: k.y - 70, s: 0.4 },
             { t: "npc", id: "suimon", pose: "reach", facing: -1 },
+            { t: "say", who: "suimon", id: "a2s", s: 0, free: true },
+            // 手を伸ばす 0.4 秒に一言（ロックは延ばさない。吹き出しは自分の時間で消える: §15.4-3）
             { t: "wait", s: 0.4 },
             { t: "sfx", name: "string" },
             { t: "npc", id: "suimon", gone: true },
@@ -12623,9 +12636,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
             { t: "set", key: "unravel", v: 0 },
             { t: "tween", key: "unravel", from: 0, to: 1, s: 1.2 },
             { t: "wait", s: 0.7 },
-            { t: "fn", f: (s) => s.threads(k.x + 6, k.y - 10, 8, "#3a4a78") },
+            { t: "fn", f: (s) => s.threads(k.x + 6, k.y - 10, 8, "#3a4a78", true) },
             { t: "sfx", name: "knot" },
-            // 1.1 糸が芯の方角へ流れる
+            // 1.1 糸が真上〜右上の空へ昇る（§15.4-3）
             { t: "wait", s: 0.5 },
             fl("a2"),
             { t: "camBack", s: 0.4 },
@@ -12876,7 +12889,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         for (const tw of sc.tweens) tw.set(tw.to);
       }
       this.scene = null;
-      this.caps = this.caps.filter((c) => c.scene !== sc.id || (!instant || why === "leave") && c.kind !== "say");
+      this.caps = this.caps.filter((c) => c.scene !== sc.id || (!instant || why === "leave") && (c.kind !== "say" || !!c.free && !instant));
+      if (instant) this.qSay = this.qSay.filter((c) => c.scene !== sc.id || !c.free);
       this.qTop = this.qTop.filter((c) => c.scene !== sc.id || !instant || why === "leave");
       const wasLocked = sc.locked;
       sc.locked = false;
@@ -12929,11 +12943,16 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           break;
         case "say":
           if (instant) break;
+          if (st.free) {
+            this.say(st.who, st.id, sayDur(LINES[st.id] ?? []), false, sc.id);
+            this.qSay[this.qSay.length - 1].free = true;
+            break;
+          }
           this.say(st.who, st.id, sc.locked ? sayDur(LINES[st.id] ?? []) : st.s, sc.locked, sc.id, st.lead);
           return "say";
         case "caption":
           if (instant && !leave) break;
-          this.caption(st.kind, st.id, st.lines ?? LINES[st.id] ?? [], st.s, sc.id, st.beat, sc.locked, { emblem: st.emblem, mem: st.mem, vs: st.vs });
+          this.caption(st.kind, st.id, st.lines ?? LINES[st.id] ?? [], st.s, sc.id, st.beat, sc.locked, { emblem: st.emblem, mem: st.mem, vs: st.vs, pic: st.pic, onShow: st.onShow });
           break;
         case "waitCap":
           break;
@@ -13079,14 +13098,18 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       return !this.qTop.some((x) => x.id === id && x.scene === scene);
     }
     /** 物語の拍の計測（STORY SW6・§11.1） */
-    beat(id, kind, k = this.shown().knots) {
-      this.g.tele.emit("storyBeat", { id, kind, k, room: this.g.room?.def.id ?? null });
+    beat(id, kind, k = this.shown().knots, extra) {
+      this.g.tele.emit("storyBeat", { id, kind, k, room: this.g.room?.def.id ?? null, ...extra });
     }
     showCap(c) {
       this.caps.push(c);
       c.shown = true;
       this.g.tele.emit("captionShown", { id: c.id });
-      if (c.beat) this.beat(c.beat.id, c.beat.kind, c.beat.k);
+      if (c.beat) this.beat(c.beat.id, c.beat.kind, c.beat.k, c.pic ? { scene: c.pic } : void 0);
+      if (c.onShow) {
+        if (c.onShow.sfx) sfx(c.onShow.sfx);
+        if (c.onShow.shake) this.g.shake(c.onShow.shake);
+      }
     }
     dropCap(c) {
       this.caps = this.caps.filter((x) => x !== c);
@@ -13378,11 +13401,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       if (id === "A7_08" && k >= 7 && !b8) deco.push({ k: "husk", x: 20, y: 14, shape: "frozen", area: "A7" });
       if (id === "A5_19") deco.push({ k: "seats", x: 3, y: 14, n: 6 });
       if (id === "A2_02") {
-        const n = this.npcs.find((q) => q.id === "suimon"), x = n ? n.x : 46 * TILE + 8, feet = n ? n.feet : 15 * TILE;
+        const n = this.npcs.find((q) => q.id === "suimon"), x = n ? n.x : SUIMON_X * TILE + 8, feet = n ? n.feet : 15 * TILE;
         if (sv.unravel !== void 0) tale.push({ who: "unravel", kind: "suimonban", area: "A2", x, yFeet: feet, u: sv.unravel, facing: -1 });
         else if (this.has("st.a2")) {
           tale.push({ who: "husk", x, yFeet: feet, shape: "reach", area: "A2", facing: -1, seed: HUSK_SEED });
-          if (g2.st.bosses.has("B2")) deco.push({ k: "offering", x: 47.2, y: 14, area: "A2" });
+          if (g2.st.bosses.has("B2")) deco.push({ k: "offering", x: SUIMON_X + 1.2, y: 14, area: "A2" });
         }
       }
       if (id === "A3_03") {
@@ -13413,6 +13436,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       const cv = { kind: c.kind, lines, chars: c.full ? Infinity : Math.floor(c.t * 25), inT: c.t, outK: Math.min(1, out) };
       if (c.emblem) cv.emblem = c.emblem;
       if (c.mem) cv.memory = c.mem;
+      if (c.pic) cv.scene = c.pic;
       if (c.vs && c.vs > 1) cv.voiceStage = c.vs;
       if (c.kind === "say") {
         const n = this.npcs.find((q) => q.id === c.who);
@@ -14066,7 +14090,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       const st = this.st;
       if (st.flags.has("strikeTaught") || this.story.locked || this.mode !== "play") return;
       st.flags.add("strikeTaught");
-      this.showHint("strike", 4);
+      this.showHint("strike", 5);
       writeSave(st);
     }
     /** 縫い留めた結び目の数（B1〜B7。B8 は数えない） */
@@ -21448,6 +21472,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     MEM_W: () => MEM_W,
     TALE_LINE: () => TALE_LINE,
     bakeMemory: () => bakeMemory,
+    bakeSato4: () => bakeSato4,
     drawCeilingCrack: () => drawCeilingCrack,
     drawCoreHole: () => drawCoreHole,
     drawCoreTug: () => drawCoreTug,
@@ -21460,6 +21485,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     drawOffering: () => drawOffering,
     drawRedLine: () => drawRedLine,
     drawReturnThread: () => drawReturnThread,
+    drawScene: () => drawScene,
     drawSeats: () => drawSeats,
     drawTagUnravel: () => drawTagUnravel,
     drawTakenThread: () => drawTakenThread,
@@ -21860,7 +21886,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ctx3.restore();
   }
   var PILLAR = M2(P.hiwada, 0.5);
-  function drawKaname(ctx3, x, yFloor, state, u, time2, pullK = 4) {
+  function drawKaname(ctx3, x, yFloor, state, u, time2, pullK = 4, thread = true) {
     const top = yFloor - 72, r = 4.5;
     ctx3.save();
     ctx3.lineJoin = "round";
@@ -21919,7 +21945,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       ctx3.rotate(10 * Math.PI / 180);
       drawKanameKnot(ctx3, 0, 0, 24, "whole", 0, time2, void 0, 40 * Math.PI / 180);
       ctx3.restore();
-      drawKanamePull(ctx3, x, ky, pullK, time2);
+      if (thread) drawKanamePull(ctx3, x, ky, pullK, time2);
     } else {
       ctx3.strokeStyle = P.kindei;
       ctx3.lineWidth = 0.5;
@@ -21950,8 +21976,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     ctx3.restore();
   }
-  function drawKanamePull(ctx3, x, y, k, time2) {
-    const w = k >= 7 ? 1.2 : k >= 5 ? 0.9 : 0.6, a = 45 * Math.PI / 180, L = 150, q = k >= 7 ? Math.sin(time2 * TAU2 * 8) * 0.5 : 0;
+  function drawKanamePull(ctx3, x, y, k, time2, shape) {
+    const w = k >= 7 ? 1.2 : k >= 5 ? 0.9 : 0.6, a = (shape?.deg ?? 45) * Math.PI / 180, L = shape?.len ?? 150, q = k >= 7 ? Math.sin(time2 * TAU2 * 8) * 0.5 : 0;
     const ux = Math.cos(a), uy = -Math.sin(a);
     ctx3.save();
     ctx3.strokeStyle = P.beni;
@@ -23197,1321 +23223,6 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ctx3.restore();
   }
 
-  // src/art/tale.ts
-  var TAU4 = Math.PI * 2;
-  var KURO2 = "#0c070c";
-  var D2R = Math.PI / 180;
-  var clamp01 = (v) => Math.max(0, Math.min(1, v));
-  var TALE_LINE = { A1: P.usuzumi, A2: P.gindei, A3: P.kinu, A4: P.byakuroku, A5: P.gindei, A6: P.usuzumi, A7: P.usuzumi, A8: P.gindei };
-  function bandTop(c, area, lo, hi) {
-    const L = toLab(c)[0];
-    return inBand(atL(c, Math.max(lo, Math.min(hi, L))), area);
-  }
-  var DECO_L = { A1: [64, 94], A2: [22, 30], A3: [22, 29], A4: [24, 32], A5: [18, 25], A6: [49, 79], A7: [70, 78], A8: [10, 17] };
-  function kasumiBar(x, cx, cy, len, h, color, alpha) {
-    const l = cx - len / 2, r = cx + len / 2, t = cy - h / 2, b = cy + h / 2, rad = h / 2;
-    x.save();
-    x.globalAlpha = alpha;
-    x.fillStyle = color;
-    x.beginPath();
-    x.moveTo(l + rad, t);
-    x.bezierCurveTo(l + len * 0.35, t - 0.8, l + len * 0.65, t + 0.8, r - rad, t);
-    x.arc(r - rad, t + rad, rad, -Math.PI / 2, Math.PI / 2);
-    const n = Math.max(2, Math.round(len / 14));
-    for (let i = 1; i <= n; i++) {
-      const px = r - rad - (len - 2 * rad) * (i / n);
-      x.quadraticCurveTo(px + len / n / 2, b + (i % 2 ? 1.2 : -0.4), px, b);
-    }
-    x.arc(l + rad, t + rad, rad, Math.PI / 2, Math.PI * 1.5);
-    x.closePath();
-    x.fill();
-    x.restore();
-  }
-  function line(x, pts, w, color = P.sumi) {
-    x.strokeStyle = color;
-    x.lineWidth = w;
-    x.beginPath();
-    pts.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]));
-    x.stroke();
-  }
-  function poly(x, pts, fill, stroke, w = 0.7) {
-    x.beginPath();
-    pts.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]));
-    x.closePath();
-    if (fill) {
-      x.fillStyle = fill;
-      x.fill();
-    }
-    if (stroke) {
-      x.strokeStyle = stroke;
-      x.lineWidth = w;
-      x.stroke();
-    }
-  }
-  var MEM_W = 120;
-  var MEM_H = 48;
-  function memPaper(k) {
-    return k >= 7 ? atL(P.kinu, 80) : k >= 4 ? atL(mix(P.torinoko, P.odo, 0.08), 82) : atL(P.torinoko, 86);
-  }
-  var wash = (c, k) => mix(c, memPaper(k), 0.65);
-  var memCache = /* @__PURE__ */ new Map();
-  function bakeMemory(k, s) {
-    const key = k + "@" + s;
-    const hit2 = memCache.get(key);
-    if (hit2) return hit2;
-    opBake.hit = true;
-    const W = MEM_W, H = MEM_H, b = bake(W + 6, H + 6, s), x = b.x, R = rng(hashStr("memory" + k));
-    x.translate(3, 3);
-    x.lineJoin = "round";
-    x.lineCap = "round";
-    const edge = new Path2D();
-    edge.moveTo(1.5, 1 + R());
-    for (let xx = 4; xx <= W - 2; xx += 3 + R() * 4) edge.lineTo(xx, 0.4 + R() * 1.6);
-    for (let yy = 2; yy <= H - 2; yy += 2 + R() * 3) edge.lineTo(W - 0.4 - R() * 2.6, yy);
-    for (let xx = W - 4; xx >= 2; xx -= 3 + R() * 4) edge.lineTo(xx, H - 0.4 - R() * 1.6);
-    for (let yy = H - 2; yy >= 2; yy -= 2 + R() * 3) edge.lineTo(0.4 + R() * 2.6, yy);
-    edge.closePath();
-    const paper = memPaper(k);
-    x.fillStyle = paper;
-    x.fill(edge);
-    x.save();
-    x.clip(edge);
-    x.lineWidth = 0.4;
-    for (let i = 0; i < 40; i++) {
-      const px = R() * W, py = R() * H, a = R() * Math.PI, l = 2 + R() * 4;
-      x.strokeStyle = rgba(R() < 0.5 ? "#fffaf0" : "#6a5030", 0.07);
-      x.beginPath();
-      x.moveTo(px, py);
-      x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l);
-      x.stroke();
-    }
-    if (k >= 4 && k <= 6) {
-      for (let i = 0; i < 3; i++) {
-        const sx = i === 1 ? W - 6 - R() * 6 : 4 + R() * 10, sy = i === 2 ? H - 5 - R() * 3 : 4 + R() * 6;
-        x.fillStyle = rgba(P.usuzumi, 0.12);
-        x.beginPath();
-        x.ellipse(sx, sy, 2 + R() * 2.5, 1.4 + R() * 1.6, R(), 0, TAU4);
-        x.fill();
-      }
-    }
-    MEM_ART[k](x, R, k);
-    if (k === 7) {
-      for (const [hx, hy, hr] of [[9, 9, 2.6], [108, 38, 3.4], [62, 4, 2]]) {
-        const p = new Path2D();
-        for (let i = 0; i <= 10; i++) {
-          const a = i / 10 * TAU4, rr = hr * (0.75 + R() * 0.4);
-          i ? p.lineTo(hx + Math.cos(a) * rr, hy + Math.sin(a) * rr) : p.moveTo(hx + Math.cos(a) * rr, hy + Math.sin(a) * rr);
-        }
-        p.closePath();
-        x.save();
-        x.clip(p);
-        x.fillStyle = atL(SILK, 66);
-        x.fillRect(hx - 5, hy - 5, 10, 10);
-        x.strokeStyle = rgba(P.beni, 0.35);
-        x.lineWidth = 0.5;
-        x.beginPath();
-        for (let q = -4; q <= 4; q += 1.6) {
-          x.moveTo(hx + q, hy - 5);
-          x.lineTo(hx + q, hy + 5);
-          x.moveTo(hx - 5, hy + q);
-          x.lineTo(hx + 5, hy + q);
-        }
-        x.stroke();
-        x.restore();
-        x.strokeStyle = rgba(P.usuzumi, 0.8);
-        x.lineWidth = 0.4;
-        x.stroke(p);
-      }
-    }
-    x.restore();
-    x.strokeStyle = P.kindei;
-    x.lineWidth = 0.6;
-    x.beginPath();
-    x.moveTo(3, 2.6);
-    x.lineTo(W - 3, 2.4);
-    x.moveTo(3, H - 2.5);
-    x.lineTo(W - 3, H - 2.7);
-    x.stroke();
-    x.strokeStyle = P.sumi;
-    x.lineWidth = 0.5;
-    x.stroke(edge);
-    memCache.set(key, b);
-    if (memCache.size > 16) memCache.delete(memCache.keys().next().value);
-    return b;
-  }
-  function drawMemory(ctx3, k, x, y, open2 = 1) {
-    const b = bakeMemory(k, scaleOf(ctx3)), o = clamp01(open2);
-    if (o <= 0) return;
-    if (o >= 1) {
-      put(ctx3, b, x - 3, y - 3);
-      return;
-    }
-    const w = (MEM_W + 6) * o;
-    putPart(ctx3, b, MEM_W + 6 - w, 0, w, MEM_H + 6, x - 3 + MEM_W + 6 - w, y - 3);
-    const ex = x - 3 + MEM_W + 6 - w;
-    ctx3.save();
-    ctx3.fillStyle = memPaper(k);
-    ctx3.fillRect(ex - 1.6, y - 1, 1.6, MEM_H + 2);
-    ctx3.strokeStyle = P.sumi;
-    ctx3.lineWidth = 0.6;
-    ctx3.strokeRect(ex - 1.6, y - 1, 1.6, MEM_H + 2);
-    ctx3.restore();
-  }
-  function weaverPath(x0, yFeet, h = 36, hold = false) {
-    const s = h / 36, p = new Path2D();
-    const X = (v) => x0 + v * s, Y = (v) => yFeet - v * s;
-    p.moveTo(X(-1.5), Y(36));
-    p.bezierCurveTo(X(-5.5), Y(36), X(-6), Y(30.5), X(-3.5), Y(29));
-    p.bezierCurveTo(X(-8), Y(26), X(hold ? -9 : -8), Y(16), X(-12), Y(4));
-    p.quadraticCurveTo(X(-15), Y(0.5), X(-17), Y(0));
-    p.lineTo(X(12), Y(0));
-    p.quadraticCurveTo(X(9), Y(6), X(7), Y(14));
-    if (hold) {
-      p.lineTo(X(11), Y(20));
-      p.lineTo(X(9), Y(23));
-    }
-    p.bezierCurveTo(X(5), Y(22), X(4), Y(27), X(2), Y(29));
-    p.bezierCurveTo(X(4), Y(31), X(3), Y(36), X(-1.5), Y(36));
-    p.closePath();
-    return p;
-  }
-  function weaver(x, x0, yFeet, k, hold = false) {
-    const p = weaverPath(x0, yFeet, 36, hold);
-    x.fillStyle = wash(P.usuzumi, k);
-    x.fill(p);
-    x.save();
-    x.clip(p);
-    for (const [dy, c] of [[2.2, P.kinu], [4.2, P.torinoko], [6.2, P.usuzumi]]) {
-      x.strokeStyle = wash(c, k);
-      x.lineWidth = 1.6;
-      x.beginPath();
-      x.moveTo(x0 - 18, yFeet - dy + 1);
-      x.quadraticCurveTo(x0, yFeet - dy - 1.2, x0 + 13, yFeet - dy);
-      x.stroke();
-    }
-    x.fillStyle = mix(P.sumi, memPaper(k), 0.45);
-    x.beginPath();
-    x.ellipse(x0 - 2, yFeet - 31.5, 4.2, 4.6, 0, 0, TAU4);
-    x.fill();
-    x.strokeStyle = rgba(P.sumi, 0.5);
-    x.lineWidth = 0.5;
-    x.beginPath();
-    x.moveTo(x0 - 3, yFeet - 28);
-    x.quadraticCurveTo(x0 - 6, yFeet - 16, x0 - 9, yFeet - 4);
-    x.stroke();
-    x.restore();
-    x.strokeStyle = P.sumi;
-    x.lineWidth = 0.7;
-    x.stroke(p);
-    x.strokeStyle = rgba(P.sumi, 0.6);
-    x.lineWidth = 0.5;
-    x.beginPath();
-    x.moveTo(x0 + 1, yFeet - 22);
-    x.quadraticCurveTo(x0 + 2, yFeet - 12, x0 + 0, yFeet - 1);
-    x.moveTo(x0 - 5, yFeet - 18);
-    x.quadraticCurveTo(x0 - 6, yFeet - 9, x0 - 8, yFeet - 1);
-    x.stroke();
-  }
-  function needleChild(x, cx, yFeet, k, opt = {}) {
-    const h = opt.h ?? 15, s = h / 15, bend = opt.bend ?? 0;
-    x.save();
-    x.translate(cx, yFeet);
-    x.scale(s, s);
-    x.save();
-    x.rotate(bend * 0.6);
-    poly(x, [[-3.4, 0], [3.2, 0], [2, -7.5], [-2.2, -7.5]], wash(P.kinu, k), P.sumi, 0.7 / s);
-    x.translate(0, -7.5);
-    x.rotate(bend);
-    x.fillStyle = wash(P.torinoko, k);
-    x.beginPath();
-    x.ellipse(0.6, -2.2, 2.1, 2, 0, 0, TAU4);
-    x.fill();
-    x.strokeStyle = P.sumi;
-    x.lineWidth = 0.6 / s;
-    x.stroke();
-    x.fillStyle = opt.hair ?? P.sumi;
-    x.fillRect(-2.2, -7.4, 4.4, 2.8);
-    x.strokeStyle = P.sumi;
-    x.lineWidth = 0.5 / s;
-    x.strokeRect(-2.2, -7.4, 4.4, 2.8);
-    x.fillStyle = wash(P.hiwada, k);
-    for (const yy of [-8.2, -4.8]) {
-      x.fillRect(-2.9, yy, 5.8, 0.9);
-      x.strokeRect(-2.9, yy, 5.8, 0.9);
-    }
-    x.restore();
-    if (opt.raise) {
-      line(x, [[1.5, -6], [4, -9], [5.2, -12]], 0.8 / s);
-      line(x, [[5.2, -12], [6.6, -16]], 0.6 / s, P.gindei);
-    }
-    x.restore();
-  }
-  var MEM_ART = {
-    // k1 大きな古い糸巻きの手が柱に結び目を結ぶ（柱 x70、手と袖だけが左から入る。結び目は §11.5 の縮小 直径 12、金泥）
-    1: (x, R, k) => {
-      poly(x, [[66, 50], [66, -2], [74, -2], [74, 50]], wash(P.hiwada, k), P.sumi, 0.8);
-      line(x, [[68, 2], [68.4, 46]], 0.4, rgba(P.sumi, 0.45));
-      line(x, [[71.6, 0], [71.2, 46]], 0.4, rgba(P.sumi, 0.45));
-      poly(x, [[-2, 16], [30, 14], [48, 18], [58, 22], [56, 30], [40, 34], [18, 38], [-2, 40]], wash(P.hiwada, k), P.sumi, 0.8);
-      line(x, [[48, 19], [54, 29], [42, 33]], 1.3, wash(P.torinoko, k));
-      line(x, [[10, 18], [12, 36]], 0.5, rgba(P.sumi, 0.5));
-      line(x, [[26, 16], [30, 35]], 0.5, rgba(P.sumi, 0.5));
-      poly(x, [[56, 22], [62, 20.5], [65.5, 22.5], [64, 26.5], [58, 28]], wash(P.torinoko, k), P.sumi, 0.7);
-      const kx = 70, ky = 20;
-      for (let i = 0; i < 8; i++) {
-        const a = i / 8 * TAU4 - Math.PI / 2, L = i % 2 ? 5 : 5.8;
-        x.save();
-        x.translate(kx, ky);
-        x.rotate(a);
-        poly(x, [[1, -0.8], [L * 0.6, -2], [L, 0], [L * 0.6, 2], [1, 0.8]], P.kindei, P.sumi, 0.5);
-        x.restore();
-      }
-      x.beginPath();
-      x.arc(kx, ky, 1.4, 0, TAU4);
-      x.fillStyle = P.kindei;
-      x.fill();
-      x.strokeStyle = P.sumi;
-      x.lineWidth = 0.5;
-      x.stroke();
-      line(x, [[kx - 0.8, ky + 1.5], [kx - 1.6, ky + 9]], 0.9, P.kindei);
-      line(x, [[kx + 0.8, ky + 1.5], [kx + 1.8, ky + 9]], 0.9, P.kindei);
-      kasumiBar(x, 22, 9, 46, 6, P.gofun, 0.8);
-      kasumiBar(x, 100, 40, 36, 5, P.gofun, 0.8);
-    },
-    // k2 大きな機と、織り手の後ろ姿（機は吹抜屋台の線描 x10〜70、織り手 x78〜100）。機の上に反物が流れ出て右端へ
-    2: (x, R, k) => {
-      const L = (pts, w = 0.7) => line(x, pts, w);
-      L([[12, 46], [16, 8]]);
-      L([[62, 46], [66, 8]]);
-      L([[16, 8], [66, 8]]);
-      L([[16, 8], [26, 3], [76, 3], [66, 8]], 0.5);
-      L([[76, 3], [76, 40]], 0.5);
-      L([[10, 30], [64, 30]]);
-      L([[12, 38], [64, 38]], 0.5);
-      x.strokeStyle = wash(P.kindei, k);
-      x.lineWidth = 0.4;
-      x.beginPath();
-      for (let q = 20; q < 62; q += 2.4) {
-        x.moveTo(q, 9);
-        x.lineTo(q - 1, 29.5);
-      }
-      x.stroke();
-      poly(x, [[18, 30], [62, 30], [64, 34], [16, 34]], wash(P.kinu, k), P.sumi, 0.5);
-      x.fillStyle = wash(P.kinu, k);
-      x.beginPath();
-      x.moveTo(62, 31);
-      x.bezierCurveTo(90, 26, 98, 40, 122, 36);
-      x.lineTo(122, 41);
-      x.bezierCurveTo(98, 45, 90, 31, 63, 35);
-      x.closePath();
-      x.fill();
-      x.strokeStyle = P.sumi;
-      x.lineWidth = 0.6;
-      x.stroke();
-      x.strokeStyle = P.kindei;
-      x.lineWidth = 0.4;
-      x.beginPath();
-      x.moveTo(64, 33);
-      x.bezierCurveTo(90, 28.5, 98, 42.5, 122, 38.5);
-      x.stroke();
-      weaver(x, 90, 46, k);
-      kasumiBar(x, 88, 13, 34, 5.5, P.gofun, 0.8);
-      kasumiBar(x, 30, 44, 40, 5, P.gofun, 0.7);
-    },
-    // k3 七つの布地に七つの影が結び目を結ぶ（横に 7 つの色紙形、各 14×20。影は d の印と同じ形の薄墨の切り絵、金泥の小さな結び目）
-    3: (x, R, k) => {
-      const cols = ["A1", "A2", "A3", "A4", "A5", "A6", "A7"].map((a) => wash(AREA_ART[a].body, k));
-      const who = ["kaname", "B2", "B3", "B4", "B5", "B6", "B7"];
-      for (let i = 0; i < 7; i++) {
-        const x0 = 5 + i * 16, y0 = 14 + i % 2 * 2;
-        poly(x, [[x0, y0 + 0.6], [x0 + 14, y0], [x0 + 14, y0 + 20], [x0, y0 + 20.4]], cols[i], P.sumi, 0.5);
-        x.save();
-        x.translate(x0 + 1, y0 + 4);
-        emblemShape(x, who[i], mix(P.usuzumi, memPaper(k), 0.15), null, 1);
-        x.restore();
-        const kx = x0 + 11, ky = y0 + 4;
-        x.fillStyle = P.kindei;
-        for (let j = 0; j < 4; j++) {
-          const a = j / 4 * TAU4 + 0.4;
-          x.beginPath();
-          x.ellipse(kx + Math.cos(a) * 1.4, ky + Math.sin(a) * 1.4, 1.1, 0.6, a, 0, TAU4);
-          x.fill();
-        }
-        x.strokeStyle = P.sumi;
-        x.lineWidth = 0.3;
-        x.beginPath();
-        x.arc(kx, ky, 0.7, 0, TAU4);
-        x.stroke();
-      }
-      kasumiBar(x, 30, 8, 50, 5, P.gofun, 0.8);
-      kasumiBar(x, 92, 42, 46, 5, P.gofun, 0.8);
-    },
-    // k4 芯で、針の子が針で糸を断つ（芯の渦 直径 20: 紅 0.6 の渦線＋紅の結び玉 3px、右上へ 1 本の太い墨の糸、切れ目に墨の払い 2 本と金泥の糸くず 3 本）
-    4: (x, R, k) => {
-      const cx = 64, cy = 26;
-      x.beginPath();
-      x.arc(cx, cy, 10, 0, TAU4);
-      x.fillStyle = wash(P.murasaki, k);
-      x.fill();
-      x.strokeStyle = rgba(P.sumi, 0.6);
-      x.lineWidth = 0.5;
-      x.stroke();
-      x.strokeStyle = P.beni;
-      x.lineWidth = 0.6;
-      x.beginPath();
-      for (let i = 0; i <= 84; i++) {
-        const t = i / 84, a = t * 3 * TAU4, rr = 1.6 + 7.6 * t;
-        i ? x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.92) : x.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.92);
-      }
-      x.stroke();
-      x.beginPath();
-      x.arc(cx, cy, 1.5, 0, TAU4);
-      x.fillStyle = P.beni;
-      x.fill();
-      x.fillStyle = P.sumi;
-      brush(x, [[cx + 8, cy - 5], [84, 14], [92, 10]], (t) => 1.6 - t * 0.2);
-      brush(x, [[97, 7.6], [108, 3], [122, 0]], (t) => 1.4 + t * 0.2);
-      brush(x, [[92, 14], [97, 4]], harai(1));
-      brush(x, [[95, 15], [100, 5.5]], harai(0.8));
-      x.strokeStyle = P.kindei;
-      x.lineWidth = 0.5;
-      for (let i = 0; i < 3; i++) {
-        const px = 90 + i * 3.5, py = 18 + i * 2.5;
-        x.beginPath();
-        x.moveTo(px, py);
-        x.quadraticCurveTo(px + 1.5, py + 1, px + 2.2, py + 2.6);
-        x.stroke();
-      }
-      needleChild(x, 30, 46, k, { raise: true, h: 16 });
-      line(x, [[36.4, 25], [90, 11.5]], 0.4, rgba(P.sumi, 0.35));
-      kasumiBar(x, 26, 10, 40, 5, P.gofun, 0.8);
-      kasumiBar(x, 100, 40, 40, 5, P.gofun, 0.8);
-    },
-    // k5 柱に結ぶ人形の糸巻きが白くなっていく（同じ柱と人形を 3 つ。異時同図法。右へ行くほど背が丸く、糸が 墨→薄墨→銀泥）
-    5: (x, R, k) => {
-      const hairs = [P.sumi, P.usuzumi, P.gindei];
-      [20, 55, 90].forEach((px, i) => {
-        poly(x, [[px + 7, 50], [px + 7, -2], [px + 12, -2], [px + 12, 50]], wash(P.hiwada, k), P.sumi, 0.7);
-        x.strokeStyle = P.kindei;
-        x.lineWidth = 0.6;
-        x.beginPath();
-        x.arc(px + 9.5, 18, 2.2, 0, TAU4);
-        x.stroke();
-        needleChild(x, px, 46, k, { bend: 0.15 + i * 0.32, hair: hairs[i], h: 16 - i * 0.6 });
-        line(x, [[px + 1.5, 36], [px + 7, 19]], 0.6, rgba(P.sumi, 0.7));
-      });
-      kasumiBar(x, 38, 6, 56, 5, P.gofun, 0.8);
-      kasumiBar(x, 86, 44, 50, 5, P.gofun, 0.7);
-    },
-    // k6 糸車で小さな人形を紡ぐ老いた手（糸車は白描の淡彩で檜皮、老いた手と袖、銀泥の髪の垂れ 1 本、糸の先にツムギの形の人形＝ここだけ金泥の鍔と胡粉の衣）
-    6: (x, R, k) => {
-      const wx = 26, wy = 22;
-      x.beginPath();
-      x.arc(wx, wy, 14, 0, TAU4);
-      x.strokeStyle = P.sumi;
-      x.lineWidth = 0.7;
-      x.stroke();
-      x.fillStyle = wash(P.hiwada, k);
-      x.globalAlpha = 0.5;
-      x.fill();
-      x.globalAlpha = 1;
-      x.lineWidth = 0.5;
-      x.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const a = i / 8 * TAU4;
-        x.moveTo(wx, wy);
-        x.lineTo(wx + Math.cos(a) * 14, wy + Math.sin(a) * 14);
-      }
-      x.stroke();
-      line(x, [[wx - 10, 48], [wx, wy], [wx + 10, 48]], 0.7);
-      line(x, [[wx + 12, 44], [62, 44]], 0.6);
-      poly(x, [[70, -2], [92, -2], [84, 14], [70, 22], [58, 24], [56, 18], [64, 10]], wash(P.hiwada, k), P.sumi, 0.7);
-      poly(x, [[56, 19], [52, 21], [50, 25], [55, 26.5], [59, 24]], wash(P.torinoko, k), P.sumi, 0.6);
-      line(x, [[52, 22.5], [55, 23.5]], 0.4, rgba(P.sumi, 0.5));
-      line(x, [[51, 24], [54.5, 25]], 0.4, rgba(P.sumi, 0.5));
-      x.strokeStyle = P.gindei;
-      x.lineWidth = 0.6;
-      x.beginPath();
-      x.moveTo(84, -2);
-      x.quadraticCurveTo(80, 12, 86, 26);
-      x.stroke();
-      line(x, [[wx + 14, wy - 2], [52, 23], [86, 34]], 0.5, P.sumi);
-      tinyTsumugi(x, 96, 46);
-      kasumiBar(x, 104, 10, 30, 5, P.gofun, 0.8);
-    },
-    // k7 穴だらけの布を抱く織り手の後ろ姿（k2 と同じ形・向き）。布は小窓の幅の 2/3、穴 5〜6、穴の縁が紅 0.5px
-    7: (x, R, k) => {
-      const cl = new Path2D();
-      cl.moveTo(6, 14);
-      cl.bezierCurveTo(30, 8, 60, 16, 86, 12);
-      cl.lineTo(88, 40);
-      cl.bezierCurveTo(60, 44, 34, 38, 8, 44);
-      cl.closePath();
-      x.fillStyle = wash(P.kinu, k);
-      x.fill(cl);
-      x.save();
-      x.clip(cl);
-      x.strokeStyle = rgba(P.kindei, 0.35);
-      x.lineWidth = 0.35;
-      x.beginPath();
-      for (let q = 6; q < 90; q += 3) {
-        x.moveTo(q, 8);
-        x.lineTo(q, 46);
-      }
-      x.stroke();
-      x.restore();
-      x.strokeStyle = P.sumi;
-      x.lineWidth = 0.7;
-      x.stroke(cl);
-      for (const [hx, hy, hr] of [[18, 24, 3.6], [34, 32, 2.6], [46, 20, 4.2], [62, 33, 3], [74, 22, 2.4], [26, 38, 1.8]]) {
-        const p = new Path2D();
-        for (let i = 0; i <= 9; i++) {
-          const a = i / 9 * TAU4, rr = hr * (0.7 + R() * 0.45);
-          i ? p.lineTo(hx + Math.cos(a) * rr, hy + Math.sin(a) * rr) : p.moveTo(hx + Math.cos(a) * rr, hy + Math.sin(a) * rr);
-        }
-        p.closePath();
-        x.fillStyle = memPaper(k);
-        x.fill(p);
-        x.strokeStyle = P.beni;
-        x.lineWidth = 0.5;
-        x.stroke(p);
-      }
-      weaver(x, 98, 47, k, true);
-      kasumiBar(x, 98, 13, 30, 5.5, P.gofun, 0.8);
-    }
-  };
-  function tinyTsumugi(x, cx, yFeet) {
-    x.save();
-    x.translate(cx, yFeet);
-    poly(x, [[-3.6, 0], [3.4, 0], [1.8, -6], [-2, -6]], P.gofun, P.sumi, 0.6);
-    line(x, [[-3, -2.4], [2.8, -2.6]], 0.5, P.kinu);
-    x.fillStyle = P.torinoko;
-    x.beginPath();
-    x.ellipse(0.4, -7.6, 1.8, 1.7, 0, 0, TAU4);
-    x.fill();
-    x.strokeStyle = P.sumi;
-    x.lineWidth = 0.5;
-    x.stroke();
-    x.fillStyle = P.sumi;
-    x.fillRect(-1.8, -12, 3.6, 2.4);
-    x.fillStyle = P.kindei;
-    for (const yy of [-12.6, -9.8]) {
-      x.fillRect(-2.5, yy, 5, 0.8);
-    }
-    x.strokeStyle = P.sumi;
-    x.lineWidth = 0.3;
-    x.strokeRect(-2.5, -12.6, 5, 0.8);
-    x.strokeRect(-2.5, -9.8, 5, 0.8);
-    x.restore();
-  }
-  var GUARDS = ["B2", "B3", "B4", "B5", "B6", "B7", "loom"];
-  var EMB_TINT = { B2: P.gunjo, B3: P.taisha, B4: P.byakuroku, B5: P.nibi, B6: P.odo, B7: P.byakugun, loom: P.hiwada, kaname: P.hiwada };
-  function emblemShape(x, who, fill, stroke, sc = 1) {
-    x.save();
-    x.scale(sc, sc);
-    x.lineJoin = "round";
-    x.lineCap = "round";
-    const F = (p2) => {
-      if (fill) {
-        x.fillStyle = fill;
-        x.fill(p2);
-      }
-      if (stroke) {
-        x.strokeStyle = stroke;
-        x.lineWidth = 0.6 / sc;
-        x.stroke(p2);
-      }
-    };
-    const L = (pts) => {
-      if (!stroke) return;
-      x.strokeStyle = stroke;
-      x.lineWidth = 0.5 / sc;
-      x.beginPath();
-      pts.forEach((p2, i) => i ? x.lineTo(p2[0], p2[1]) : x.moveTo(p2[0], p2[1]));
-      x.stroke();
-    };
-    const p = new Path2D();
-    switch (who) {
-      case "B2":
-        p.moveTo(1, 6.5);
-        p.bezierCurveTo(1, 3.6, 5, 3.4, 7.5, 5);
-        p.bezierCurveTo(9.5, 6, 10.5, 4.5, 11.5, 3.5);
-        p.lineTo(11, 7);
-        p.bezierCurveTo(9.6, 7.6, 7, 9.6, 3.5, 9);
-        p.bezierCurveTo(1.8, 8.6, 1, 7.6, 1, 6.5);
-        F(p);
-        L([[1.6, 7], [0, 9.5]]);
-        L([[2, 6.4], [0.2, 4.2]]);
-        if (stroke) {
-          x.fillStyle = stroke;
-          x.fillRect(2.6, 5.8, 0.6, 0.6);
-        }
-        break;
-      case "B3":
-        p.moveTo(0.5, 7.5);
-        p.quadraticCurveTo(6, 3.5, 11.5, 4.5);
-        p.quadraticCurveTo(6, 8.5, 0.5, 7.5);
-        F(p);
-        L([[3, 6.5], [9, 5.4]]);
-        L([[6, 6], [6.5, 11.5]]);
-        break;
-      case "B4":
-        p.ellipse(4, 6.5, 3, 2.2, -0.4, 0, TAU4);
-        p.moveTo(11, 5.5);
-        p.ellipse(8.4, 5.5, 2.6, 2, 0.3, 0, TAU4);
-        F(p);
-        L([[4, 8.6], [5, 11.5]]);
-        L([[2.4, 5.6], [5.4, 7.6]]);
-        break;
-      case "B5":
-        p.moveTo(2, 11);
-        p.quadraticCurveTo(0.5, 6, 3.5, 3);
-        p.lineTo(10.5, 1);
-        p.lineTo(5, 4.4);
-        p.quadraticCurveTo(3.4, 7, 4, 11);
-        p.closePath();
-        F(p);
-        L([[3.5, 3], [11, 2.4]]);
-        L([[2.4, 9.5], [3.6, 9.4]]);
-        break;
-      case "B6":
-        p.moveTo(6, 0.6);
-        p.lineTo(10.6, 4.4);
-        p.lineTo(6, 8.8);
-        p.lineTo(1.4, 4.4);
-        p.closePath();
-        F(p);
-        L([[6, 0.6], [6, 8.8]]);
-        L([[1.4, 4.4], [10.6, 4.4]]);
-        L([[6, 8.8], [5, 10.4], [7, 11.6]]);
-        break;
-      case "B7":
-        p.moveTo(3, 5.5);
-        p.quadraticCurveTo(3.4, 2, 5.6, 1.4);
-        p.quadraticCurveTo(6.6, 1.2, 6.2, 2.6);
-        p.quadraticCurveTo(5, 4, 6.4, 5.6);
-        p.bezierCurveTo(10, 6, 11.2, 8, 9.8, 8.6);
-        p.bezierCurveTo(7, 9.6, 3.4, 9, 3, 5.5);
-        F(p);
-        L([[6.4, 1.8], [8.6, 2.2]]);
-        L([[7, 9.2], [7, 11.8]]);
-        break;
-      case "loom":
-        L([[1.5, 11.5], [2.5, 1.5]]);
-        L([[10.5, 11.5], [9.5, 1.5]]);
-        L([[2.4, 2], [9.6, 2.2]]);
-        L([[1, 8], [11, 8.4]]);
-        p.rect(3, 4, 6, 3);
-        F(p);
-        L([[4, 2.2], [4, 8]]);
-        L([[6, 2.2], [6, 8]]);
-        L([[8, 2.2], [8, 8]]);
-        break;
-      case "kaname":
-        p.rect(4.6, 1, 2.8, 11);
-        F(p);
-        p.moveTo(9, 4);
-        p.arc(6, 4, 2.4, 0, TAU4);
-        F(p);
-        break;
-    }
-    x.restore();
-  }
-  function drawGuardEmblem(ctx3, who, x, y, paper = P.torinoko) {
-    ctx3.save();
-    ctx3.translate(x, y);
-    emblemShape(ctx3, who, mix(EMB_TINT[who], paper, 0.62), P.sumi, 1);
-    ctx3.restore();
-  }
-  function drawHusk(ctx3, x, yFeet, shape, area, facing = 1, seed = 1, flip = false) {
-    const t = tailorOf(area), bg = (AREA_ART[area] ?? AREA_ART.A1).bg, [lo, hi] = DECO_L[area] ?? DECO_L.A1;
-    const top = Math.min(hi, lo + (hi - lo) * 0.85);
-    const cA = bandTop(atL(mix(t.a, bg, 0.45), top), area, lo, hi), cB = bandTop(atL(mix(t.b, bg, 0.45), top - 2), area, lo, hi), cD = bandTop(atL(mix(t.dark, bg, 0.45), top - 4), area, lo, hi);
-    const ln = TALE_LINE[area] ?? P.usuzumi, R = rng(hashStr("husk" + shape) ^ seed);
-    ctx3.save();
-    ctx3.translate(x, yFeet);
-    ctx3.scale(facing, 1);
-    ctx3.lineJoin = "round";
-    ctx3.lineCap = "round";
-    if (shape !== "frozen") ctx3.scale(0.92, 0.9);
-    const patch = (pts, c) => {
-      poly(ctx3, pts, c, rgba(ln, 0.7), 0.5);
-    };
-    const seam = (pts) => {
-      ctx3.setLineDash([1, 1]);
-      line(ctx3, pts, 0.5, ln);
-      ctx3.setLineDash([]);
-    };
-    if (shape === "lie") {
-      ctx3.rotate(-8 * D2R);
-      patch([[-8.5, 0], [-2.5, 0], [-2.8, -2.6], [-8.2, -2]], cB);
-      patch([[-3.2, 0], [3.6, 0], [3.2, -3.6], [-2.8, -2.6]], cA);
-      patch([[3, 0], [8, 0], [7.4, -1.8], [3.4, -2.9]], cD);
-      seam([[-2.8, -0.2], [-2.9, -2.4]]);
-      seam([[3.3, -0.2], [3.3, -3.2]]);
-      line(ctx3, [[7.6, -1.6], [9, -3]], 0.6, ln);
-      line(ctx3, [[7.9, -0.8], [9.6, -1.4]], 0.6, ln);
-    } else if (shape === "sit") {
-      patch([[-6, 0], [1, 0], [0, -6.5], [-3.4, -8], [-5.4, -5]], cA);
-      patch([[0.6, 0], [6, 0], [5.2, -1.6], [2, -4.6], [0, -5.4]], cB);
-      patch([[-3.6, -7.8], [-0.4, -6.6], [-1.6, -4.2], [-4.6, -5.2]], cD);
-      seam([[0.4, -0.2], [0.2, -5.6]]);
-      line(ctx3, [[5.4, -1.2], [6.6, -0.2]], 0.5, ln);
-    } else if (shape === "reach") {
-      patch([[-9, 0], [-1.5, 0], [-2, -4.2], [-7.8, -3.4]], cB);
-      patch([[-2.2, 0], [3, 0], [2.6, -5], [-2, -4.2]], cA);
-      patch([[2.4, -0.4], [9, -1.2], [8.8, -2.8], [2.8, -3.4]], cD);
-      seam([[-1.8, -0.2], [-2, -4]]);
-      seam([[2.7, -0.6], [2.7, -3.4]]);
-      line(ctx3, [[-8.2, -3.2], [-9.4, -4.6]], 0.6, ln);
-      line(ctx3, [[-7.4, -3.4], [-8, -5]], 0.6, ln);
-    } else {
-      if (flip) ctx3.scale(-1, 1);
-      const body2 = [[-4.5, 0], [3.5, 0], [3, -8.5], [6.2, -11.6], [5.4, -12.6], [1.6, -10.4], [1.6, -12], [-0.6, -14], [-2.8, -12.4], [-2.4, -9.6], [-5.4, -6]];
-      poly(ctx3, body2.map(([a, b]) => [a + 1.4, b - 0.6]), cD, null);
-      poly(ctx3, body2, cA, rgba(ln, 0.8), 0.5);
-      ctx3.save();
-      ctx3.beginPath();
-      body2.forEach((p, i) => i ? ctx3.lineTo(p[0], p[1]) : ctx3.moveTo(p[0], p[1]));
-      ctx3.closePath();
-      ctx3.clip();
-      ctx3.fillStyle = cB;
-      ctx3.fillRect(-6, -6.5, 12, 7);
-      ctx3.restore();
-      seam([[-5.2, -6.2], [3, -6.6]]);
-      line(ctx3, [[-2.8, -12.4], [-0.6, -14], [1.6, -12], [1.6, -10.4], [5.4, -12.6], [6.2, -11.6]], 0.5, P.byakugun);
-      ctx3.fillStyle = P.gofun;
-      for (const [px, py] of flip ? [[-0.6, -13.4], [5.2, -12], [-2.2, -11.6]] : [[-0.6, -13.4], [5.2, -12], [-2.2, -11.6], [2.4, -9.8], [-4.6, -5.8]]) ctx3.fillRect(px - 0.5, py - 0.5, 1, 1);
-    }
-    void R;
-    ctx3.restore();
-  }
-  function drawRedLine(ctx3, x, yTop, yEnd, u) {
-    const k = clamp01(u);
-    if (k <= 0) return;
-    ctx3.save();
-    ctx3.strokeStyle = P.beni;
-    ctx3.lineWidth = 0.5;
-    ctx3.lineCap = "butt";
-    ctx3.beginPath();
-    ctx3.moveTo(x, yTop);
-    ctx3.lineTo(x, yTop + (yEnd - yTop) * k);
-    ctx3.stroke();
-    ctx3.restore();
-  }
-  function drawUnravel(ctx3, x, yFeet, kind, area, u, facing, time2, yTop = yFeet - 200) {
-    const H = headTop2(kind), headY = yFeet - H + 1.5, seed = hashStr("unravel" + kind);
-    if (u >= 0.85) {
-      const q = (u - 0.85) / 0.15, d = q < 0.6 ? -4 * (1 - (q / 0.6) ** 2) : -1 * Math.sin(Math.PI * (q - 0.6) / 0.4);
-      drawHusk(ctx3, x, yFeet + d, "reach", area, facing, seed);
-    }
-    const rise = clamp01((u - 0.2) / 0.5), cl = yFeet - H * 0.85 * rise;
-    if (u < 0.85) {
-      ctx3.save();
-      ctx3.beginPath();
-      ctx3.rect(x - 40, yFeet - 60, 80, cl - (yFeet - 60));
-      ctx3.clip();
-      drawFolk(ctx3, x, yFeet, kind, "reach", facing, time2, seed, area, "no");
-      ctx3.restore();
-      drawFolk(ctx3, x, yFeet, kind, "reach", facing, time2, seed, area, "only");
-    }
-    if (u > 0.2) {
-      const t = tailorOf(area), light = atL(t.a, Math.max(60, toLab(t.a)[0])), R = rng(seed ^ 7);
-      for (let i = 0; i < 6; i++) {
-        const fx = x - 3.6 + i * 1.45 + (R() - 0.5) * 0.4, L = 24 + R() * 24, w = 0.5 + R() * 0.3, delay = R() * 0.08;
-        const flow = clamp01((u - 0.24 - delay) / 0.6), gone = clamp01((u - 0.7) / 0.3);
-        const vy0 = Math.max(cl, yFeet - H * 0.85), ink2 = i % 2 === 0;
-        const pts = [];
-        if (u < 0.85) for (let yy = vy0; yy <= yFeet - 0.5; yy += 2) pts.push([fx + Math.sin((yy - vy0) * 0.08 + i) * 0.4, yy]);
-        const n = 10, ext = L * flow;
-        for (let k = 1; k <= n; k++) {
-          const s2 = k / n, px = fx + ext * s2, py = yFeet - 0.5 - Math.sin(Math.PI * s2) * (1.5 + i * 0.3) * flow + s2 * 0.6;
-          pts.push([px, py]);
-        }
-        const al = 1 - gone;
-        if (al <= 0) continue;
-        const seg = (a, b, alpha) => {
-          const q = pts.slice(Math.floor(a * (pts.length - 1)), Math.ceil(b * (pts.length - 1)) + 1);
-          if (q.length < 2) return;
-          ctx3.globalAlpha = alpha * al;
-          line(ctx3, q, w, ink2 ? P.sumi : light);
-          if (ink2) line(ctx3, q, 0.3, P.gindei);
-        };
-        ctx3.save();
-        seg(0, 0.6, 1);
-        seg(0.6, 0.8, 0.55);
-        seg(0.8, 1, 0.25);
-        ctx3.restore();
-      }
-    }
-    if (u < 0.85) {
-      const down = clamp01(u / 0.2), up = clamp01((u - 0.7) / 0.15);
-      if (up <= 0) drawRedLine(ctx3, x + 0.4 * facing, yTop, headY, down);
-      else {
-        ctx3.save();
-        ctx3.strokeStyle = P.beni;
-        ctx3.lineWidth = 0.5;
-        ctx3.beginPath();
-        ctx3.moveTo(x + 0.4 * facing, yTop);
-        ctx3.lineTo(x + 0.4 * facing, headY - (headY - yTop) * up);
-        ctx3.stroke();
-        ctx3.restore();
-      }
-    }
-  }
-  var TAG_ORDER = [4, 7, 1, 8, 2, 6, 0, 5, 3];
-  var tagSlot = (i) => [7 + i % 3 * 11, 6 + Math.floor(i / 3) * 9.5];
-  function drawNameCloth(ctx3, x, y, n, seed = 1) {
-    const area = "A3", bg = AREA_ART.A3.bg, R = rng(hashStr("nameCloth") ^ seed);
-    const face = inBand(atL(mix(tailorOf(area).b, bg, 0.5), 26), area);
-    ctx3.save();
-    ctx3.translate(x, y);
-    ctx3.lineJoin = "round";
-    ctx3.lineCap = "round";
-    line(ctx3, [[-3, 0.6], [46, -0.8]], 0.8, rgba(P.hiwada, 1));
-    line(ctx3, [[-3, 0.6], [46, -0.8]], 0.4, rgba(P.kinu, 0.35));
-    const cloth = [[2, 0.4], [42, -0.6], [42.4, 22], [30, 26.5], [16, 28.5], [2.6, 31]];
-    poly(ctx3, cloth, face, rgba(P.kinu, 0.55), 0.5);
-    line(ctx3, [[8, 0.2], [8.6, 30]], 0.4, rgba(P.kinu, 0.2));
-    line(ctx3, [[30, -0.3], [30.4, 26]], 0.4, rgba(P.kinu, 0.2));
-    const missing = new Set(TAG_ORDER.slice(0, Math.max(0, 9 - Math.round(n))));
-    for (let i = 0; i < 9; i++) {
-      const [tx, ty] = tagSlot(i);
-      if (missing.has(i)) {
-        line(ctx3, [[tx + 1.4, ty + 0.4], [tx + 1.2, ty + 2.4]], 0.4, P.kinu);
-        line(ctx3, [[tx + 2.8, ty + 0.4], [tx + 3.2, ty + 2.3]], 0.4, P.kinu);
-        continue;
-      }
-      nameTag(ctx3, tx, ty, R);
-    }
-    ctx3.restore();
-  }
-  function nameTag(ctx3, tx, ty, R) {
-    ctx3.strokeStyle = P.kinu;
-    ctx3.lineWidth = 0.5;
-    ctx3.strokeRect(tx, ty, 4, 9);
-    ctx3.strokeStyle = rgba(P.sumi, 0.9);
-    ctx3.lineWidth = 0.4;
-    ctx3.beginPath();
-    const n = 2 + Math.floor(R() * 2);
-    for (let k = 0; k < n; k++) {
-      const yy = ty + 1.8 + k * 2.4;
-      ctx3.moveTo(tx + 1 + R() * 0.6, yy);
-      ctx3.quadraticCurveTo(tx + 2, yy + 0.8, tx + 3.1, yy + 0.2 + R() * 0.8);
-    }
-    ctx3.stroke();
-    ctx3.strokeStyle = rgba(P.kinu, 0.6);
-    ctx3.lineWidth = 0.4;
-    ctx3.beginPath();
-    ctx3.moveTo(tx + 1.2, ty);
-    ctx3.lineTo(tx + 1.2, ty - 1);
-    ctx3.moveTo(tx + 2.8, ty);
-    ctx3.lineTo(tx + 2.8, ty - 1);
-    ctx3.stroke();
-  }
-  function nameTagAt(x, y, n) {
-    const i = TAG_ORDER[Math.max(0, Math.min(8, 9 - Math.round(n)))];
-    const [tx, ty] = tagSlot(i);
-    return { x: x + tx, y: y + ty };
-  }
-  function drawTagUnravel(ctx3, x, y, u, time2 = 0) {
-    const t = clamp01(u), R = rng(hashStr("tagfly"));
-    ctx3.save();
-    ctx3.lineJoin = "round";
-    ctx3.lineCap = "round";
-    if (t < 0.43) {
-      const j = Math.sin(time2 * TAU4 * 12) * 0.5;
-      nameTag(ctx3, x + j, y, rng(7));
-      ctx3.restore();
-      return;
-    }
-    const k = (t - 0.43) / 0.57;
-    if (k < 0.7) {
-      ctx3.save();
-      ctx3.beginPath();
-      ctx3.rect(x - 1, y + 9 * (k / 0.7), 6, 10);
-      ctx3.clip();
-      nameTag(ctx3, x, y, rng(7));
-      ctx3.restore();
-    }
-    for (let i = 0; i < 3; i++) {
-      const L = 40 + R() * 20, sx = x + 1 + i * 1.2, sy = y + 9 * Math.min(1, k / 0.7), ex = sx + L * 0.55 * k, ey = sy - L * k;
-      ctx3.globalAlpha = Math.max(0, 1 - k * 1.1);
-      line(ctx3, [[sx, sy], [(sx + ex) / 2 + 3 * Math.sin(i + k * 3), (sy + ey) / 2], [ex, ey]], 0.5, i === 1 ? P.sumi : P.kinu);
-    }
-    ctx3.restore();
-  }
-  function drawTreeUnravel(ctx3, x, yFloor, u, time2 = 0) {
-    if (u >= 1) return;
-    const area = "A4", bg = AREA_ART.A4.bg, trunkC = inBand(mix(bg, P.hiwada, 0.3), area), crownC = inBand(mix(bg, P.rokusho, 0.35), area), moss = inBand(mix(bg, P.rokusho, 0.5), area);
-    const H = 150, w = 22, top = yFloor - H, cl = yFloor - (H + 30) * clamp01(u);
-    const R = rng(hashStr("a4tree"));
-    const crowns = [];
-    for (let i = 0; i < 7; i++) crowns.push([x + (R() - 0.5) * 70, top + 10 + R() * 40, 16 + R() * 12, 9 + R() * 6]);
-    ctx3.save();
-    ctx3.lineJoin = "round";
-    ctx3.lineCap = "round";
-    ctx3.save();
-    ctx3.beginPath();
-    ctx3.rect(x - 120, yFloor - 260, 240, cl - (yFloor - 260));
-    ctx3.clip();
-    ctx3.fillStyle = trunkC;
-    ctx3.beginPath();
-    ctx3.moveTo(x - w * 0.8, yFloor);
-    ctx3.bezierCurveTo(x - w * 0.5, yFloor - 20, x - w * 0.45, top + 40, x - w * 0.3, top);
-    ctx3.lineTo(x + w * 0.35, top);
-    ctx3.bezierCurveTo(x + w * 0.5, top + 40, x + w * 0.5, yFloor - 20, x + w * 0.85, yFloor);
-    ctx3.closePath();
-    ctx3.fill();
-    ctx3.strokeStyle = rgba(P.kindei, 0.38);
-    ctx3.lineWidth = 0.6;
-    ctx3.stroke();
-    ctx3.fillStyle = moss;
-    for (let k = 0; k < 5; k++) {
-      ctx3.beginPath();
-      ctx3.ellipse(x + (R() - 0.5) * w * 0.5, yFloor - H * (0.15 + R() * 0.6), w * 0.22, 2 + R() * 3, 0, 0, TAU4);
-      ctx3.fill();
-    }
-    ctx3.fillStyle = trunkC;
-    brush(ctx3, [[x, top + 30], [x - 24, top + 18], [x - 46, top + 22]], (t) => 3.6 * (1 - t) + 0.6);
-    brush(ctx3, [[x, top + 22], [x + 26, top + 10], [x + 50, top + 16]], (t) => 3.6 * (1 - t) + 0.6);
-    for (const [cx0, cy0, rx, ry] of crowns) {
-      ctx3.beginPath();
-      ctx3.ellipse(cx0, cy0, rx * (1 - 0.6 * clamp01(u * 1.4)), ry * (1 - 0.6 * clamp01(u * 1.4)), 0, 0, TAU4);
-      ctx3.fillStyle = crownC;
-      ctx3.fill();
-      ctx3.strokeStyle = rgba(P.kindei, 0.3);
-      ctx3.lineWidth = 0.5;
-      ctx3.stroke();
-    }
-    ctx3.restore();
-    if (u > 0) {
-      const th = inBand(atL(mix(P.byakuroku, bg, 0.3), 31), area);
-      for (let b = 0; b < 3; b++) {
-        const bx = x - w * 0.4 + b * w * 0.4, k = clamp01(u * 1.3 - b * 0.08);
-        ctx3.globalAlpha = 1 - clamp01((u - 0.7) / 0.3);
-        for (let j = 0; j < 4; j++) {
-          const sx = bx + j * 1.6, pts = [];
-          for (let q = 0; q <= 16; q++) {
-            const s2 = q / 16, yy = yFloor - (yFloor - cl) * 0.2 - s2 * (H + 60) * k, xx = sx + s2 * s2 * 140 * k + Math.sin(s2 * Math.PI * 1.2 + b) * 6 * s2;
-            pts.push([xx, yy]);
-          }
-          line(ctx3, pts, 0.5 + j % 2 * 0.3, j % 2 ? rgba(P.usuzumi, 0.8) : th);
-        }
-      }
-      ctx3.fillStyle = crownC;
-      const D = rng(hashStr("a4leaf"));
-      for (let i = 0; i < 60; i++) {
-        const c = crowns[i % crowns.length], a = D() * TAU4, k = clamp01(u * 1.5 - D() * 0.5);
-        const px = c[0] + Math.cos(a) * c[2] + k * (90 + D() * 60), py = c[1] + Math.sin(a) * c[3] - k * (50 + D() * 40);
-        ctx3.globalAlpha = 1 - k;
-        ctx3.fillRect(px, py, 1, 1);
-      }
-    }
-    ctx3.restore();
-    void time2;
-  }
-  function drawCoreHole(ctx3, x, y, state, area = "A4") {
-    const big = state !== "small", W = big ? 80 : 56, H = big ? 56 : 40, R = rng(hashStr("a4hole"));
-    const pts = [];
-    for (let i = 0; i < 22; i++) {
-      const a = i / 22 * TAU4 + 0.3, rr = 0.82 + R() * 0.2;
-      pts.push([x + Math.cos(a) * W / 2 * rr, y + Math.sin(a) * H / 2 * rr + Math.cos(a * 2) * 2]);
-    }
-    const bg = (AREA_ART[area] ?? AREA_ART.A4).bg, [lo, hi] = DECO_L[area] ?? DECO_L.A4;
-    ctx3.save();
-    ctx3.lineJoin = "round";
-    if (state === "patched") {
-      const big2 = pts.map(([px, py]) => [x + (px - x) * ((W / 2 + 4) / (W / 2)), y + (py - y) * ((H / 2 + 4) / (H / 2))]);
-      poly(ctx3, big2, inBand(atL(mix(P.rokusho, bg, 0.4), 28), area), rgba(P.usuzumi, 0.8), 0.5);
-      ctx3.strokeStyle = P.kindei;
-      ctx3.lineWidth = 0.6;
-      ctx3.beginPath();
-      let acc2 = 0;
-      for (let i = 0; i < big2.length; i++) {
-        const [ax, ay] = big2[i], [bx, by] = big2[(i + 1) % big2.length], L = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / L, ny = (bx - ax) / L, ux = (bx - ax) / L, uy = (by - ay) / L;
-        for (let d = (6 - acc2 % 6) % 6; d < L; d += 6) {
-          const px = ax + ux * d, py = ay + uy * d;
-          ctx3.moveTo(px - ux * 1.8 - nx * 2.2, py - uy * 1.8 - ny * 2.2);
-          ctx3.lineTo(px + ux * 1.8 + nx * 2.2, py + uy * 1.8 + ny * 2.2);
-          ctx3.moveTo(px + ux * 1.8 - nx * 2.2, py + uy * 1.8 - ny * 2.2);
-          ctx3.lineTo(px - ux * 1.8 + nx * 2.2, py - uy * 1.8 + ny * 2.2);
-        }
-        acc2 += L;
-      }
-      ctx3.stroke();
-      ctx3.restore();
-      return;
-    }
-    ctx3.beginPath();
-    pts.forEach((p, i) => i ? ctx3.lineTo(p[0], p[1]) : ctx3.moveTo(p[0], p[1]));
-    ctx3.closePath();
-    ctx3.save();
-    ctx3.clip();
-    ctx3.fillStyle = inBand(atL(mix(P.murasaki, bg, 0.5), hi - 2), area);
-    ctx3.fillRect(x - W, y - H, W * 2, H * 2);
-    ctx3.strokeStyle = rgba(P.murasaki, 0.7);
-    ctx3.lineWidth = 0.5;
-    ctx3.beginPath();
-    for (let q = -W; q <= W; q += 3) {
-      ctx3.moveTo(x + q, y - H);
-      ctx3.lineTo(x + q, y + H);
-      ctx3.moveTo(x - W, y + q);
-      ctx3.lineTo(x + W, y + q);
-    }
-    ctx3.stroke();
-    const cx = x + W * 0.12, cy = y - H * 0.08;
-    ctx3.strokeStyle = P.beni;
-    ctx3.lineWidth = 0.6;
-    ctx3.beginPath();
-    for (let i = 0; i <= 56; i++) {
-      const t = i / 56, a = t * 2 * TAU4, rr = 1 + 3 * t;
-      i ? ctx3.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.92) : ctx3.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.92);
-    }
-    ctx3.stroke();
-    ctx3.fillStyle = P.beni;
-    ctx3.beginPath();
-    ctx3.arc(cx, cy, 1, 0, TAU4);
-    ctx3.fill();
-    ctx3.restore();
-    ctx3.beginPath();
-    pts.forEach((p, i) => i ? ctx3.lineTo(p[0], p[1]) : ctx3.moveTo(p[0], p[1]));
-    ctx3.closePath();
-    ctx3.strokeStyle = rgba(P.usuzumi, 0.95);
-    ctx3.lineWidth = 0.6;
-    ctx3.stroke();
-    ctx3.strokeStyle = rgba(TALE_LINE[area] ?? P.gindei, 0.4);
-    ctx3.lineWidth = 0.4;
-    ctx3.stroke();
-    ctx3.restore();
-    void lo;
-  }
-  function drawUnmakerHand(ctx3, x, y, open2, grip) {
-    const o = clamp01(open2);
-    if (o <= 0) return;
-    const g2 = Math.floor(clamp01(grip) * 3 + 1e-3) / 3, R = rng(hashStr("unmaker-hand"));
-    const ang = -38 * D2R, ux = Math.cos(ang), uy = Math.sin(ang), nx = -uy, ny = ux;
-    const shape = new Path2D();
-    const P2 = (a, b) => [x + ux * a + nx * b, y + uy * a + ny * b];
-    let first = true;
-    const add = (pts) => pts.forEach((p) => {
-      if (first) {
-        shape.moveTo(p[0], p[1]);
-        first = false;
-      } else shape.lineTo(p[0], p[1]);
-    });
-    add([P2(150, -16), P2(60, -14), P2(14, -11), P2(8, -15), P2(-8, -15), P2(-18, -12)]);
-    for (let i = 0; i < 4; i++) {
-      const b = -10 + i * 6.6, L = 18 - Math.abs(i - 1.5) * 2.4, bend = g2 * (1.1 + i * 0.05);
-      const k1 = [-18, b], k2 = [-18 - L * 0.5 * Math.cos(bend * 0.6), b + L * 0.5 * Math.sin(bend * 0.6)], k3 = [k2[0] - L * 0.5 * Math.cos(bend * 1.5), k2[1] + L * 0.5 * Math.sin(bend * 1.5)];
-      add([P2(k1[0], k1[1] - 2.4), P2(k2[0], k2[1] - 2.2), P2(k3[0] - 0.8, k3[1] - 1.6), P2(k3[0] + 0.6, k3[1] + 0.4), P2(k3[0] - 0.2, k3[1] + 1.8), P2(k2[0], k2[1] + 2.4), P2(k1[0], k1[1] + 2.6)]);
-    }
-    add([P2(-16, 14), P2(-6, 15), P2(-4 - 6 * Math.cos(g2), 22 - 4 * g2), P2(-10 - 4 * g2, 24 - 6 * g2), P2(-6, 26 - 8 * g2), P2(2, 17), P2(14, 12), P2(60, 14), P2(150, 16)]);
-    shape.closePath();
-    ctx3.save();
-    ctx3.lineJoin = "round";
-    ctx3.lineCap = "round";
-    const sc = 0.15 + 0.85 * o;
-    ctx3.translate(x, y);
-    ctx3.scale(sc, sc);
-    ctx3.translate(-x, -y);
-    ctx3.fillStyle = KURO2;
-    ctx3.fill(shape);
-    ctx3.save();
-    ctx3.clip(shape);
-    ctx3.strokeStyle = rgba(P.murasaki, 0.5);
-    ctx3.lineWidth = 0.5;
-    ctx3.beginPath();
-    for (let k = -60; k <= 160; k += 2.5) {
-      ctx3.moveTo(x + k, y - 120);
-      ctx3.lineTo(x + k, y + 60);
-    }
-    for (let k = -120; k <= 60; k += 2.5) {
-      ctx3.moveTo(x - 60, y + k);
-      ctx3.lineTo(x + 160, y + k);
-    }
-    ctx3.stroke();
-    ctx3.restore();
-    ctx3.strokeStyle = P.sumi;
-    ctx3.lineWidth = 2;
-    ctx3.stroke(shape);
-    ctx3.strokeStyle = P.beni;
-    ctx3.lineWidth = 1;
-    ctx3.stroke(shape);
-    ctx3.strokeStyle = rgba(P.usuzumi, 0.6);
-    ctx3.lineWidth = 0.4;
-    ctx3.beginPath();
-    for (let i = 0; i < 40; i++) {
-      const a = R() * 150 - 20, sd = R() < 0.5 ? -1 : 1, [px, py] = P2(a, sd * (a > 10 ? 15 + a * 0.01 : 15));
-      ctx3.moveTo(px, py);
-      ctx3.lineTo(px + nx * sd * (2 + R()), py + ny * sd * (2 + R()));
-    }
-    ctx3.stroke();
-    ctx3.restore();
-  }
-  function drawTakenThread(ctx3, sx, sy, hx, hy, cut = 0) {
-    const L0 = Math.hypot(hx - sx, hy - sy) || 1, L = L0 * (1 - clamp01(cut));
-    if (L < 1) return;
-    const ux = (hx - sx) / L0, uy = (hy - sy) / L0, mx = sx + ux * L * 0.5, my = sy + uy * L * 0.5 + 2 * (1 - clamp01(cut));
-    ctx3.save();
-    ctx3.lineCap = "butt";
-    ctx3.strokeStyle = P.sumi;
-    ctx3.lineWidth = 0.7;
-    const red = cut > 0 ? 0 : Math.min(16, L), ex = sx + ux * L, ey = sy + uy * L;
-    const q = (t) => {
-      const v = 1 - t;
-      return [v * v * sx + 2 * v * t * mx + t * t * ex, v * v * sy + 2 * v * t * my + t * t * ey];
-    };
-    const split = 1 - red / L;
-    ctx3.beginPath();
-    for (let i = 0; i <= 20; i++) {
-      const [px, py] = q(split * i / 20);
-      i ? ctx3.lineTo(px, py) : ctx3.moveTo(px, py);
-    }
-    ctx3.stroke();
-    if (red > 0) {
-      ctx3.strokeStyle = P.beni;
-      ctx3.beginPath();
-      for (let i = 0; i <= 6; i++) {
-        const [px, py] = q(split + (1 - split) * i / 6);
-        i ? ctx3.lineTo(px, py) : ctx3.moveTo(px, py);
-      }
-      ctx3.stroke();
-    }
-    ctx3.restore();
-  }
-  function drawReturnThread(ctx3, sx, sy, tension, area, time2, view2) {
-    const a = 16 * D2R, dx = -Math.cos(a), dy = -Math.sin(a), ten = clamp01(tension);
-    const len = view2 ? Math.max(24, Math.min((sx - view2.x) / Math.cos(a), (sy - view2.y) / Math.sin(a))) : 220;
-    const sag = (1 + 2 * Math.min(1, len / 200)) * (1 - ten), sw2 = Math.sin(time2 * TAU4 / 1.8) * (1 - ten);
-    const ex = sx + dx * len, ey = sy + dy * len, mx = (sx + ex) / 2 - dy * sw2, my = (sy + ey) / 2 + sag + dx * sw2;
-    const inv = area === "A8", k = Math.min(1, 24 / len);
-    const at = (t) => {
-      const v = 1 - t;
-      return [v * v * sx + 2 * v * t * mx + t * t * ex, v * v * sy + 2 * v * t * my + t * t * ey];
-    };
-    const sub = (t0, t1) => {
-      const p0 = at(t0), p2 = at(t1), pm = at((t0 + t1) / 2);
-      return [p0, [2 * pm[0] - (p0[0] + p2[0]) / 2, 2 * pm[1] - (p0[1] + p2[1]) / 2], p2];
-    };
-    twisted(ctx3, sub(0, k), inv, 1);
-    if (k < 1) twisted(ctx3, sub(k, 1), inv, 0.4);
-    ctx3.save();
-    ctx3.fillStyle = inv ? P.gindei : P.sumi;
-    ctx3.beginPath();
-    ctx3.arc(sx, sy, 1, 0, TAU4);
-    ctx3.fill();
-    ctx3.restore();
-  }
-  function drawCoreTug(ctx3, sx, sy, u, dir) {
-    if (u <= 0 || u >= 1) return;
-    const L = 18 * Math.sin(Math.PI * u), ux = Math.cos(dir), uy = Math.sin(dir);
-    ctx3.save();
-    ctx3.strokeStyle = P.sumi;
-    ctx3.lineWidth = 0.7;
-    ctx3.lineCap = "butt";
-    const seg = (a, b, al) => {
-      ctx3.globalAlpha = al;
-      ctx3.beginPath();
-      ctx3.moveTo(sx + ux * L * a, sy + uy * L * a + Math.sin(Math.PI * a) * 0.8);
-      ctx3.lineTo(sx + ux * L * b, sy + uy * L * b + Math.sin(Math.PI * b) * 0.8);
-      ctx3.stroke();
-    };
-    seg(0, 0.6, 1);
-    seg(0.6, 0.85, 0.5);
-    seg(0.85, 1, 0.2);
-    ctx3.restore();
-  }
-  function drawYoriStaff(ctx3, x, yFloor, time2, area = "A1") {
-    const a = 12 * D2R, tx = x + Math.sin(a) * 20, ty = yFloor - Math.cos(a) * 20;
-    ctx3.save();
-    ctx3.lineJoin = "round";
-    ctx3.lineCap = "round";
-    ctx3.strokeStyle = P.sumi;
-    ctx3.lineWidth = 2;
-    ctx3.beginPath();
-    ctx3.moveTo(x, yFloor + 1);
-    ctx3.quadraticCurveTo((x + tx) / 2 + 1, (yFloor + ty) / 2, tx, ty);
-    ctx3.stroke();
-    ctx3.strokeStyle = P.hiwada;
-    ctx3.lineWidth = 1;
-    ctx3.stroke();
-    const sw2 = Math.sin(time2 * TAU4 / 2.4), fa = -40 * D2R + sw2 * 0.06;
-    ctx3.save();
-    ctx3.translate(tx + 1.5, ty - 2);
-    ctx3.rotate(fa);
-    poly(ctx3, [[0, -1.6], [6, -2.2 + sw2 * 0.5], [5.6, 1.8 + sw2 * 0.5], [0, 1.4]], inBand(mix(P.torinoko, (AREA_ART[area] ?? AREA_ART.A1).bg, 0.25), area), P.sumi, 0.5);
-    ctx3.restore();
-    ctx3.save();
-    ctx3.translate(tx, ty - 2.6);
-    ctx3.rotate(a);
-    ctx3.fillStyle = P.kinu;
-    ctx3.fillRect(-1.6, -1.6, 3.2, 3.2);
-    ctx3.strokeStyle = P.usuzumi;
-    ctx3.lineWidth = 0.4;
-    ctx3.beginPath();
-    for (let k = -1; k <= 1; k += 0.8) {
-      ctx3.moveTo(-1.6, k);
-      ctx3.lineTo(1.6, k);
-    }
-    ctx3.stroke();
-    ctx3.strokeStyle = P.sumi;
-    ctx3.lineWidth = 0.8;
-    ctx3.strokeRect(-2, -2, 4, 4);
-    ctx3.restore();
-    ctx3.restore();
-  }
-  function drawLamp(ctx3, x, yFloor, time2) {
-    const top = yFloor - 22, fy = top - 1.2, sw2 = Math.sin(time2 * TAU4 * 1.3) * 0.5;
-    ctx3.save();
-    ctx3.lineJoin = "round";
-    ctx3.lineCap = "round";
-    ctx3.fillStyle = rgba(P.gofun, 0.06);
-    ctx3.beginPath();
-    ctx3.ellipse(x, fy, 44, 34, 0, 0, TAU4);
-    ctx3.fill();
-    ctx3.fillStyle = rgba(P.gofun, 0.1);
-    ctx3.beginPath();
-    ctx3.ellipse(x, fy, 28, 22, 0, 0, TAU4);
-    ctx3.fill();
-    line(ctx3, [[x, yFloor], [x, top]], 1, P.hiwada);
-    line(ctx3, [[x - 2.5, yFloor], [x + 2.5, yFloor]], 0.8, P.hiwada);
-    ctx3.strokeStyle = P.sumi;
-    ctx3.lineWidth = 0.6;
-    ctx3.beginPath();
-    ctx3.moveTo(x - 3, top - 0.6);
-    ctx3.quadraticCurveTo(x, top + 1.6, x + 3, top - 0.6);
-    ctx3.stroke();
-    ctx3.fillStyle = P.ni;
-    ctx3.beginPath();
-    ctx3.moveTo(x - 2, fy);
-    ctx3.quadraticCurveTo(x - 2.1, fy - 3, x + sw2 * 0.6, fy - 6);
-    ctx3.quadraticCurveTo(x + 2.1, fy - 3, x + 2, fy);
-    ctx3.quadraticCurveTo(x, fy + 1.4, x - 2, fy);
-    ctx3.fill();
-    ctx3.fillStyle = P.gofun;
-    ctx3.fillRect(x - 0.5, fy - 2.2, 1, 1.4);
-    ctx3.restore();
-  }
-  function drawOffering(ctx3, x, yFloor, area = "A2") {
-    const [lo, hi] = DECO_L[area] ?? DECO_L.A2, stem = bandTop(P.byakuroku, area, lo, hi), fl = bandTop(P.torinoko, area, lo, hi);
-    ctx3.save();
-    for (const [dx, h, bend] of [[-1.2, 5.6, -0.8], [0, 6, 0.3], [1.3, 5, 1]]) line(ctx3, [[x + dx * 0.4, yFloor], [x + dx + bend, yFloor - h]], 0.5, stem);
-    ctx3.fillStyle = fl;
-    for (const [dx, dy] of [[-2, -5.6], [0.3, -6], [2.3, -5], [1, -4]]) {
-      ctx3.beginPath();
-      ctx3.arc(x + dx, yFloor + dy, 0.75, 0, TAU4);
-      ctx3.fill();
-    }
-    ctx3.restore();
-  }
-  function drawSeats(ctx3, x, yFloor, n = 6, opt = {}) {
-    const area = "A5", fill = inBand(atL(mix(P.nibi, AREA_ART.A5.bg, 0.4), 20), area), pos = [];
-    const front = Math.ceil(n / 2);
-    for (let i = 0; i < n; i++) {
-      const back = i >= front, j = back ? i - front : i;
-      pos.push([x + j * 18 + (back ? 6 : 0), yFloor - (back ? 4 : 0) - 1.5]);
-    }
-    ctx3.save();
-    ctx3.lineJoin = "round";
-    for (const i of pos.map((_, i2) => i2).sort((a, b) => pos[a][1] - pos[b][1])) {
-      const [cx, cy] = pos[i];
-      ctx3.beginPath();
-      ctx3.ellipse(cx, cy, 6, 2, 0, 0, TAU4);
-      ctx3.fillStyle = fill;
-      ctx3.fill();
-      ctx3.strokeStyle = rgba(P.gindei, 0.75);
-      ctx3.lineWidth = 0.5;
-      ctx3.stroke();
-      ctx3.strokeStyle = rgba(P.gindei, 0.4);
-      ctx3.lineWidth = 0.4;
-      ctx3.beginPath();
-      ctx3.ellipse(cx, cy, 3.6, 1.1, 0, 0, TAU4);
-      ctx3.stroke();
-      if (opt.huskAt === i) drawHusk(ctx3, cx, cy + 1, "reach", "A5", -1, 3);
-      else if (opt.ghosts) {
-        ctx3.strokeStyle = rgba(P.gindei, 0.8);
-        ctx3.lineWidth = 0.5;
-        ctx3.beginPath();
-        ctx3.moveTo(cx - 4.5, cy);
-        ctx3.quadraticCurveTo(cx - 5, cy - 6, cx - 1.6, cy - 8);
-        ctx3.quadraticCurveTo(cx - 3, cy - 11.5, cx + 0.4, cy - 12);
-        ctx3.quadraticCurveTo(cx + 3, cy - 11.4, cx + 1.8, cy - 8);
-        ctx3.quadraticCurveTo(cx + 5, cy - 6, cx + 4.5, cy);
-        ctx3.stroke();
-      }
-    }
-    ctx3.restore();
-  }
-  function drawFarCore(ctx3, x, y, d, area) {
-    const r = d / 2, R = rng(hashStr("farcore" + area)), bg = (AREA_ART[area] ?? AREA_ART.A1).bg;
-    ctx3.save();
-    ctx3.lineJoin = "round";
-    ctx3.lineCap = "round";
-    if (area === "A3") line(ctx3, [[x, y - r], [x + 4, y - r - 30], [x + 2, y - r - 60]], 0.5, P.sumi);
-    ctx3.beginPath();
-    ctx3.arc(x, y, r, 0, TAU4);
-    ctx3.fillStyle = inBand(mix(P.murasaki, bg, 0.5), area);
-    ctx3.fill();
-    ctx3.strokeStyle = P.beni;
-    ctx3.lineWidth = d >= 20 ? 0.7 : 0.5;
-    ctx3.beginPath();
-    const turns = d >= 20 ? 4 : d >= 10 ? 3 : 2, N = turns * 24, ball = Math.max(0.6, d * 0.07);
-    for (let i = 0; i <= N; i++) {
-      const t = i / N, a = t * turns * TAU4, rr = ball + (r - ball - 0.4) * t;
-      i ? ctx3.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.92) : ctx3.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.92);
-    }
-    ctx3.stroke();
-    ctx3.fillStyle = P.beni;
-    ctx3.beginPath();
-    ctx3.arc(x, y, ball, 0, TAU4);
-    ctx3.fill();
-    if (area === "A6") {
-      ctx3.strokeStyle = P.beni;
-      ctx3.lineWidth = 0.5;
-      ctx3.beginPath();
-      for (let i = 0; i < 4; i++) {
-        const a = i / 4 * TAU4 + 0.5, l1 = r + 12 + R() * 10;
-        ctx3.moveTo(x + Math.cos(a) * (r + 1), y + Math.sin(a) * (r + 1));
-        ctx3.lineTo(x + Math.cos(a) * l1, y + Math.sin(a) * l1);
-      }
-      ctx3.stroke();
-    }
-    for (let i = 0; i < Math.max(4, d * 0.6); i++) {
-      const a = R() * TAU4, dd = r + 1.5 + R() * Math.max(3, r * 0.4);
-      ctx3.fillStyle = R() < 0.6 ? P.kinpaku : P.kindei;
-      ctx3.globalAlpha = 0.85;
-      ctx3.fillRect(x + Math.cos(a) * dd, y + Math.sin(a) * dd, 0.7, 0.7);
-    }
-    ctx3.globalAlpha = 1;
-    if (area === "A7") {
-      const p = weaverPath(x - r * 0.35, y + r * 0.75, 24);
-      ctx3.fillStyle = KURO2;
-      ctx3.fill(p);
-      ctx3.strokeStyle = P.beni;
-      ctx3.lineWidth = 0.8;
-      ctx3.stroke(p);
-    }
-    ctx3.restore();
-  }
-  function drawCeilingCrack(ctx3, x, yCeil, len) {
-    ctx3.save();
-    line(ctx3, [[x - 15, yCeil + 1], [x - 8, yCeil + 2.6], [x - 2, yCeil + 1.4], [x + 5, yCeil + 3.2], [x + 15, yCeil + 1.6]], 0.6, rgba(P.usuzumi, 0.9));
-    ctx3.strokeStyle = P.beni;
-    ctx3.lineCap = "butt";
-    ctx3.lineWidth = 0.5;
-    ctx3.beginPath();
-    ctx3.moveTo(x - 2, yCeil + 1.6);
-    ctx3.lineTo(x - 2, yCeil + len * 0.8);
-    ctx3.stroke();
-    ctx3.lineWidth = 0.3;
-    ctx3.beginPath();
-    ctx3.moveTo(x - 2, yCeil + len * 0.8);
-    ctx3.lineTo(x - 2, yCeil + len);
-    ctx3.stroke();
-    ctx3.restore();
-  }
-
   // src/art/props.ts
   var BG3 = "#d6c296";
   var LINE = P.sumi;
@@ -24537,6 +23248,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   var WOOD2 = soft(P.hiwada, 0.25);
   var WOOD_L = soft(P.taisha, 0.3);
   var LN = 0.75;
+  function decoAreaNow() {
+    return decoArea;
+  }
   function setDecoArea(area) {
     if (area === decoArea) return;
     decoArea = area;
@@ -25574,7 +24288,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         break;
     }
   }
-  var TAU5 = Math.PI * 2;
+  var TAU4 = Math.PI * 2;
   function fallenK(d) {
     const v = d.fallen ?? getOpView()?.fallen;
     return v === true ? 1 : typeof v === "number" ? Math.max(0, Math.min(1, v)) : 0;
@@ -25644,7 +24358,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ctx3.fill();
     inkStroke(ctx3);
     ctx3.beginPath();
-    ctx3.ellipse(cx, cy, 1.8, R, 0, 0, TAU5);
+    ctx3.ellipse(cx, cy, 1.8, R, 0, 0, TAU4);
     ctx3.fillStyle = soft(P.hiwada, 0.2);
     ctx3.fill();
     inkStroke(ctx3, 0.6);
@@ -25662,7 +24376,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ctx3.lineWidth = 0.5;
     for (let i = 0; i < n; i++) {
       const sx = x + R() * w * 0.4, sy = y + R() * h, a = (10 + R() * 15) * Math.PI / 180, L = w * (0.5 + R() * 0.5), ex = sx + Math.cos(a) * L, ey = sy - Math.sin(a) * L;
-      const sw2 = Math.sin(time2 * TAU5 / 2.4 + i) * 0.8;
+      const sw2 = Math.sin(time2 * TAU4 / 2.4 + i) * 0.8;
       ctx3.beginPath();
       ctx3.moveTo(sx, sy);
       ctx3.quadraticCurveTo((sx + ex) / 2, (sy + ey) / 2 + 1.5 + sw2, ex, ey);
@@ -25732,7 +24446,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         const n = Math.max(3, Math.min(5, Math.round((x1 - x0) / 13))), cols = [P.kinu, P.byakuroku, P.odo, P.taisha];
         for (let i = 0; i < n; i++) {
           const t = (i + 0.6) / (n + 0.2), [ax, ay] = rope(t), cw = 8 + R() * 6, ch = 8 + R() * 6, col2 = soft(cols[(i + Math.floor(R() * 4)) % 4], 0.3);
-          const ang = st === "pulled" ? -(50 + R() * 15) * Math.PI / 180 : st === "limp" ? 0 : Math.sin(time2 * TAU5 / 2.4 + i) * 0.08;
+          const ang = st === "pulled" ? -(50 + R() * 15) * Math.PI / 180 : st === "limp" ? 0 : Math.sin(time2 * TAU4 / 2.4 + i) * 0.08;
           ctx3.save();
           ctx3.translate(ax, ay);
           ctx3.rotate(ang);
@@ -25799,7 +24513,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         ctx3.stroke();
         patchBody(ctx3, cx, top + 9, 10, 11);
         ctx3.beginPath();
-        ctx3.ellipse(cx, top + 5, 3.4, 3.2, 0, 0, TAU5);
+        ctx3.ellipse(cx, top + 5, 3.4, 3.2, 0, 0, TAU4);
         ctx3.fillStyle = soft(P.torinoko, 0.1);
         ctx3.fill();
         ctx3.strokeStyle = LINE;
@@ -25815,7 +24529,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           ctx3.strokeStyle = rgba(P.usuzumi, 0.9);
           ctx3.lineWidth = 0.45;
           for (let i = 0; i < 3; i++) {
-            const sy = top + 12 + i * 3, sw2 = Math.sin(time2 * TAU5 / 2.4 + i) * 1.2;
+            const sy = top + 12 + i * 3, sw2 = Math.sin(time2 * TAU4 / 2.4 + i) * 1.2;
             ctx3.beginPath();
             ctx3.moveTo(cx + 4, sy);
             ctx3.quadraticCurveTo(cx + 8, sy - 1 + sw2 * 0.5, cx + 12 + i, sy - 2.5 + sw2);
@@ -25847,9 +24561,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         if (d.state !== "bare") {
           ctx3.fillStyle = band(P.torinoko);
           for (let i = 0; i < 9; i++) {
-            const a = R() * TAU5, rr = Math.sqrt(R());
+            const a = R() * TAU4, rr = Math.sqrt(R());
             ctx3.beginPath();
-            ctx3.arc(cx + Math.cos(a) * rx * 0.8 * rr, cy - ry * 0.3 + Math.sin(a) * ry * 0.7 * rr, 1 + R() * 0.5, 0, TAU5);
+            ctx3.arc(cx + Math.cos(a) * rx * 0.8 * rr, cy - ry * 0.3 + Math.sin(a) * ry * 0.7 * rr, 1 + R() * 0.5, 0, TAU4);
             ctx3.fill();
           }
         }
@@ -25864,11 +24578,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         ctx3.lineTo(cx + 10, ty - 1.6);
         ctx3.stroke();
         ctx3.beginPath();
-        ctx3.arc(cx, ty + 4, 3, 0, TAU5);
+        ctx3.arc(cx, ty + 4, 3, 0, TAU4);
         ctx3.lineWidth = 0.7;
         ctx3.stroke();
         ctx3.beginPath();
-        ctx3.arc(cx, ty + 4, 0.7, 0, TAU5);
+        ctx3.arc(cx, ty + 4, 0.7, 0, TAU4);
         ctx3.stroke();
         ctx3.lineWidth = 0.6;
         ctx3.beginPath();
@@ -25911,7 +24625,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         const big = d.size === "L" || d.size === "large", D = big ? 48 + R() * 16 : 24 + R() * 8, cx = x + w / 2, cy = y + h / 2;
         const p = new Path2D(), n = 18, rot = 0.5 + R() * 0.6;
         for (let i = 0; i <= n; i++) {
-          const a = i / n * TAU5, rr = D / 2 * (0.62 + 0.3 * Math.sin(a * 2 + rot) * 0.6 + R() * 0.18) * (Math.abs(Math.sin(a + rot)) * 0.35 + 0.75);
+          const a = i / n * TAU4, rr = D / 2 * (0.62 + 0.3 * Math.sin(a * 2 + rot) * 0.6 + R() * 0.18) * (Math.abs(Math.sin(a + rot)) * 0.35 + 0.75);
           const px = cx + Math.cos(a + rot) * rr * 1.25, py = cy + Math.sin(a + rot) * rr * 0.85;
           i ? p.lineTo(px, py) : p.moveTo(px, py);
         }
@@ -25990,7 +24704,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         }
         ctx3.stroke();
         ctx3.beginPath();
-        ctx3.ellipse(x + w / 2, base - 18, w * 0.32, 1.4, 0.06, 0, TAU5);
+        ctx3.ellipse(x + w / 2, base - 18, w * 0.32, 1.4, 0.06, 0, TAU4);
         ctx3.fillStyle = soft(P.kinu, 0.15);
         ctx3.fill();
         inkLine(ctx3, 0.5);
@@ -26778,6 +25492,1423 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ctx3.moveTo(x - 1, y - 0.5);
     ctx3.lineTo(x + 1, y + 0.3);
     ctx3.stroke();
+  }
+
+  // src/art/tale.ts
+  var TAU5 = Math.PI * 2;
+  var KURO2 = "#0c070c";
+  var D2R = Math.PI / 180;
+  var clamp01 = (v) => Math.max(0, Math.min(1, v));
+  var TALE_LINE = { A1: P.usuzumi, A2: P.gindei, A3: P.kinu, A4: P.byakuroku, A5: P.gindei, A6: P.usuzumi, A7: P.usuzumi, A8: P.gindei };
+  function bandTop(c, area, lo, hi) {
+    const L = toLab(c)[0];
+    return inBand(atL(c, Math.max(lo, Math.min(hi, L))), area);
+  }
+  var DECO_L = { A1: [64, 94], A2: [22, 30], A3: [22, 29], A4: [24, 32], A5: [18, 25], A6: [49, 79], A7: [70, 78], A8: [10, 17] };
+  function kasumiBar(x, cx, cy, len, h, color, alpha) {
+    const l = cx - len / 2, r = cx + len / 2, t = cy - h / 2, b = cy + h / 2, rad = h / 2;
+    x.save();
+    x.globalAlpha = alpha;
+    x.fillStyle = color;
+    x.beginPath();
+    x.moveTo(l + rad, t);
+    x.bezierCurveTo(l + len * 0.35, t - 0.8, l + len * 0.65, t + 0.8, r - rad, t);
+    x.arc(r - rad, t + rad, rad, -Math.PI / 2, Math.PI / 2);
+    const n = Math.max(2, Math.round(len / 14));
+    for (let i = 1; i <= n; i++) {
+      const px = r - rad - (len - 2 * rad) * (i / n);
+      x.quadraticCurveTo(px + len / n / 2, b + (i % 2 ? 1.2 : -0.4), px, b);
+    }
+    x.arc(l + rad, t + rad, rad, Math.PI / 2, Math.PI * 1.5);
+    x.closePath();
+    x.fill();
+    x.restore();
+  }
+  function line(x, pts, w, color = P.sumi) {
+    x.strokeStyle = color;
+    x.lineWidth = w;
+    x.beginPath();
+    pts.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]));
+    x.stroke();
+  }
+  function poly(x, pts, fill, stroke, w = 0.7) {
+    x.beginPath();
+    pts.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1]));
+    x.closePath();
+    if (fill) {
+      x.fillStyle = fill;
+      x.fill();
+    }
+    if (stroke) {
+      x.strokeStyle = stroke;
+      x.lineWidth = w;
+      x.stroke();
+    }
+  }
+  var MEM_W = 120;
+  var MEM_H = 48;
+  function memPaper(k) {
+    return k >= 7 ? atL(P.kinu, 80) : k >= 4 ? atL(mix(P.torinoko, P.odo, 0.08), 82) : atL(P.torinoko, 86);
+  }
+  var wash = (c, k) => mix(c, memPaper(k), 0.65);
+  var memCache = /* @__PURE__ */ new Map();
+  function bakeMemory(k, s) {
+    const key = k + "@" + s;
+    const hit2 = memCache.get(key);
+    if (hit2) return hit2;
+    opBake.hit = true;
+    const W = MEM_W, H = MEM_H, b = bake(W + 6, H + 6, s), x = b.x, R = rng(hashStr("memory" + k));
+    x.translate(3, 3);
+    x.lineJoin = "round";
+    x.lineCap = "round";
+    const edge = new Path2D();
+    edge.moveTo(1.5, 1 + R());
+    for (let xx = 4; xx <= W - 2; xx += 3 + R() * 4) edge.lineTo(xx, 0.4 + R() * 1.6);
+    for (let yy = 2; yy <= H - 2; yy += 2 + R() * 3) edge.lineTo(W - 0.4 - R() * 2.6, yy);
+    for (let xx = W - 4; xx >= 2; xx -= 3 + R() * 4) edge.lineTo(xx, H - 0.4 - R() * 1.6);
+    for (let yy = H - 2; yy >= 2; yy -= 2 + R() * 3) edge.lineTo(0.4 + R() * 2.6, yy);
+    edge.closePath();
+    const paper = memPaper(k);
+    x.fillStyle = paper;
+    x.fill(edge);
+    x.save();
+    x.clip(edge);
+    x.lineWidth = 0.4;
+    for (let i = 0; i < 40; i++) {
+      const px = R() * W, py = R() * H, a = R() * Math.PI, l = 2 + R() * 4;
+      x.strokeStyle = rgba(R() < 0.5 ? "#fffaf0" : "#6a5030", 0.07);
+      x.beginPath();
+      x.moveTo(px, py);
+      x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l);
+      x.stroke();
+    }
+    if (k >= 4 && k <= 6) {
+      for (let i = 0; i < 3; i++) {
+        const sx = i === 1 ? W - 6 - R() * 6 : 4 + R() * 10, sy = i === 2 ? H - 5 - R() * 3 : 4 + R() * 6;
+        x.fillStyle = rgba(P.usuzumi, 0.12);
+        x.beginPath();
+        x.ellipse(sx, sy, 2 + R() * 2.5, 1.4 + R() * 1.6, R(), 0, TAU5);
+        x.fill();
+      }
+    }
+    MEM_ART[k](x, R, k);
+    if (k === 7) {
+      for (const [hx, hy, hr] of [[9, 9, 2.6], [108, 38, 3.4], [62, 4, 2]]) {
+        const p = new Path2D();
+        for (let i = 0; i <= 10; i++) {
+          const a = i / 10 * TAU5, rr = hr * (0.75 + R() * 0.4);
+          i ? p.lineTo(hx + Math.cos(a) * rr, hy + Math.sin(a) * rr) : p.moveTo(hx + Math.cos(a) * rr, hy + Math.sin(a) * rr);
+        }
+        p.closePath();
+        x.save();
+        x.clip(p);
+        x.fillStyle = atL(SILK, 66);
+        x.fillRect(hx - 5, hy - 5, 10, 10);
+        x.strokeStyle = rgba(P.beni, 0.35);
+        x.lineWidth = 0.5;
+        x.beginPath();
+        for (let q = -4; q <= 4; q += 1.6) {
+          x.moveTo(hx + q, hy - 5);
+          x.lineTo(hx + q, hy + 5);
+          x.moveTo(hx - 5, hy + q);
+          x.lineTo(hx + 5, hy + q);
+        }
+        x.stroke();
+        x.restore();
+        x.strokeStyle = rgba(P.usuzumi, 0.8);
+        x.lineWidth = 0.4;
+        x.stroke(p);
+      }
+    }
+    x.restore();
+    x.strokeStyle = P.kindei;
+    x.lineWidth = 0.6;
+    x.beginPath();
+    x.moveTo(3, 2.6);
+    x.lineTo(W - 3, 2.4);
+    x.moveTo(3, H - 2.5);
+    x.lineTo(W - 3, H - 2.7);
+    x.stroke();
+    x.strokeStyle = P.sumi;
+    x.lineWidth = 0.5;
+    x.stroke(edge);
+    memCache.set(key, b);
+    if (memCache.size > 16) memCache.delete(memCache.keys().next().value);
+    return b;
+  }
+  function drawMemory(ctx3, k, x, y, open2 = 1) {
+    const b = bakeMemory(k, scaleOf(ctx3)), o = clamp01(open2);
+    if (o <= 0) return;
+    if (o >= 1) {
+      put(ctx3, b, x - 3, y - 3);
+      return;
+    }
+    const w = (MEM_W + 6) * o;
+    putPart(ctx3, b, MEM_W + 6 - w, 0, w, MEM_H + 6, x - 3 + MEM_W + 6 - w, y - 3);
+    const ex = x - 3 + MEM_W + 6 - w;
+    ctx3.save();
+    ctx3.fillStyle = memPaper(k);
+    ctx3.fillRect(ex - 1.6, y - 1, 1.6, MEM_H + 2);
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 0.6;
+    ctx3.strokeRect(ex - 1.6, y - 1, 1.6, MEM_H + 2);
+    ctx3.restore();
+  }
+  var sceneCache = /* @__PURE__ */ new Map();
+  function bakeSato4(s) {
+    const key = "sato4@" + s;
+    const hit2 = sceneCache.get(key);
+    if (hit2) return hit2;
+    opBake.hit = true;
+    const W = MEM_W, H = MEM_H, b = bake(W + 6, H + 6, s), x = b.x, R = rng(hashStr("sato4"));
+    x.translate(3, 3);
+    x.lineJoin = "round";
+    x.lineCap = "round";
+    const edge = new Path2D();
+    edge.moveTo(1.5, 1 + R());
+    for (let xx = 4; xx <= W - 2; xx += 3 + R() * 4) edge.lineTo(xx, 0.4 + R() * 1.6);
+    for (let yy = 2; yy <= H - 2; yy += 2 + R() * 3) edge.lineTo(W - 0.4 - R() * 2.6, yy);
+    for (let xx = W - 4; xx >= 2; xx -= 3 + R() * 4) edge.lineTo(xx, H - 0.4 - R() * 1.6);
+    for (let yy = H - 2; yy >= 2; yy -= 2 + R() * 3) edge.lineTo(0.4 + R() * 2.6, yy);
+    edge.closePath();
+    const AR = "A1s2", sky = skyBg(2), T0 = 2.6, G = 40;
+    x.fillStyle = P.torinoko;
+    x.fill(edge);
+    x.save();
+    x.clip(edge);
+    x.fillStyle = sky;
+    x.fillRect(0, T0, W, H - 2 * T0);
+    const kc = inBand(atL(mix(AREA_ART.A1.bg, P.ni, 0.3), 66), AR);
+    kasumiBar(x, 34, 8, 54, 5, kc, 0.9);
+    kasumiBar(x, 92, 15, 46, 4.5, kc, 0.9);
+    x.strokeStyle = P.kindei;
+    x.lineWidth = 0.5;
+    x.beginPath();
+    x.moveTo(72, 17.4);
+    x.quadraticCurveTo(92, 18.6, 113, 17.2);
+    x.stroke();
+    x.fillStyle = inBand(atL(mix(P.usuzumi, P.taisha, 0.25), 67), AR);
+    x.beginPath();
+    x.moveTo(0, G);
+    for (let xx = 0; xx <= W; xx += 6) x.lineTo(xx, G - 4 - Math.abs(Math.sin(xx * 0.06 + 1.1)) * 5 - R() * 1.2);
+    x.lineTo(W, G);
+    x.closePath();
+    x.fill();
+    x.fillStyle = inBand(atL(mix(sky, P.taisha, 0.35), 62), AR);
+    x.fillRect(0, G, W, H - G);
+    x.fillStyle = P.sumi;
+    brush(x, [[0, G + 0.2], [W * 0.4, G - 0.2], [W, G + 0.3]], hiso(0.7));
+    const kx = 17, ks = 0.3, kf = G - 0.5;
+    x.save();
+    x.translate(kx, kf);
+    x.scale(ks, ks);
+    drawKaname(x, 0, 0, "pulled", 0, 0, 4, false);
+    x.restore();
+    drawYoriStaff(x, 31, G + 1.5, 0);
+    const prev2 = decoAreaNow(), ls = 0.55;
+    setDecoArea("A1");
+    x.save();
+    x.translate(45, G + 1 - 16 * ls);
+    x.scale(ls, ls);
+    drawDecoArt(x, { k: "laundry", x: 0, y: 0, w: 4.2, h: 2.6, state: "pulled" }, 0, false);
+    x.restore();
+    setDecoArea(prev2);
+    x.save();
+    x.translate(73, H - 3.2);
+    x.scale(0.75, 0.75);
+    drawCrowd(x, 0, 0, 30, 4, "cower", 0, 4);
+    x.restore();
+    drawKanamePull(x, kx, kf - 78 * ks, 4, 0, { deg: 7, len: 104 });
+    sunago(x, R, 0, 0, 9, H, 3, 0.9);
+    sunago(x, R, W - 9, 0, 9, H, 3, 0.9);
+    x.restore();
+    x.strokeStyle = P.kindei;
+    x.lineWidth = 0.6;
+    x.beginPath();
+    x.moveTo(3, 2.6);
+    x.lineTo(W - 3, 2.4);
+    x.moveTo(3, H - 2.5);
+    x.lineTo(W - 3, H - 2.7);
+    x.stroke();
+    x.strokeStyle = P.sumi;
+    x.lineWidth = 0.5;
+    x.stroke(edge);
+    sceneCache.set(key, b);
+    if (sceneCache.size > 4) sceneCache.delete(sceneCache.keys().next().value);
+    return b;
+  }
+  function drawScene(ctx3, id, x, y, open2 = 1) {
+    void id;
+    const b = bakeSato4(scaleOf(ctx3)), o = clamp01(open2);
+    if (o <= 0) return;
+    if (o >= 1) {
+      put(ctx3, b, x - 3, y - 3);
+      return;
+    }
+    const w = (MEM_W + 6) * o;
+    putPart(ctx3, b, MEM_W + 6 - w, 0, w, MEM_H + 6, x - 3 + MEM_W + 6 - w, y - 3);
+    const ex = x - 3 + MEM_W + 6 - w;
+    ctx3.save();
+    ctx3.fillStyle = P.torinoko;
+    ctx3.fillRect(ex - 1.6, y - 1, 1.6, MEM_H + 2);
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 0.6;
+    ctx3.strokeRect(ex - 1.6, y - 1, 1.6, MEM_H + 2);
+    ctx3.restore();
+  }
+  function weaverPath(x0, yFeet, h = 36, hold = false) {
+    const s = h / 36, p = new Path2D();
+    const X = (v) => x0 + v * s, Y = (v) => yFeet - v * s;
+    p.moveTo(X(-1.5), Y(36));
+    p.bezierCurveTo(X(-5.5), Y(36), X(-6), Y(30.5), X(-3.5), Y(29));
+    p.bezierCurveTo(X(-8), Y(26), X(hold ? -9 : -8), Y(16), X(-12), Y(4));
+    p.quadraticCurveTo(X(-15), Y(0.5), X(-17), Y(0));
+    p.lineTo(X(12), Y(0));
+    p.quadraticCurveTo(X(9), Y(6), X(7), Y(14));
+    if (hold) {
+      p.lineTo(X(11), Y(20));
+      p.lineTo(X(9), Y(23));
+    }
+    p.bezierCurveTo(X(5), Y(22), X(4), Y(27), X(2), Y(29));
+    p.bezierCurveTo(X(4), Y(31), X(3), Y(36), X(-1.5), Y(36));
+    p.closePath();
+    return p;
+  }
+  function weaver(x, x0, yFeet, k, hold = false) {
+    const p = weaverPath(x0, yFeet, 36, hold);
+    x.fillStyle = wash(P.usuzumi, k);
+    x.fill(p);
+    x.save();
+    x.clip(p);
+    for (const [dy, c] of [[2.2, P.kinu], [4.2, P.torinoko], [6.2, P.usuzumi]]) {
+      x.strokeStyle = wash(c, k);
+      x.lineWidth = 1.6;
+      x.beginPath();
+      x.moveTo(x0 - 18, yFeet - dy + 1);
+      x.quadraticCurveTo(x0, yFeet - dy - 1.2, x0 + 13, yFeet - dy);
+      x.stroke();
+    }
+    x.fillStyle = mix(P.sumi, memPaper(k), 0.45);
+    x.beginPath();
+    x.ellipse(x0 - 2, yFeet - 31.5, 4.2, 4.6, 0, 0, TAU5);
+    x.fill();
+    x.strokeStyle = rgba(P.sumi, 0.5);
+    x.lineWidth = 0.5;
+    x.beginPath();
+    x.moveTo(x0 - 3, yFeet - 28);
+    x.quadraticCurveTo(x0 - 6, yFeet - 16, x0 - 9, yFeet - 4);
+    x.stroke();
+    x.restore();
+    x.strokeStyle = P.sumi;
+    x.lineWidth = 0.7;
+    x.stroke(p);
+    x.strokeStyle = rgba(P.sumi, 0.6);
+    x.lineWidth = 0.5;
+    x.beginPath();
+    x.moveTo(x0 + 1, yFeet - 22);
+    x.quadraticCurveTo(x0 + 2, yFeet - 12, x0 + 0, yFeet - 1);
+    x.moveTo(x0 - 5, yFeet - 18);
+    x.quadraticCurveTo(x0 - 6, yFeet - 9, x0 - 8, yFeet - 1);
+    x.stroke();
+  }
+  function needleChild(x, cx, yFeet, k, opt = {}) {
+    const h = opt.h ?? 15, s = h / 15, bend = opt.bend ?? 0;
+    x.save();
+    x.translate(cx, yFeet);
+    x.scale(s, s);
+    x.save();
+    x.rotate(bend * 0.6);
+    poly(x, [[-3.4, 0], [3.2, 0], [2, -7.5], [-2.2, -7.5]], wash(P.kinu, k), P.sumi, 0.7 / s);
+    x.translate(0, -7.5);
+    x.rotate(bend);
+    x.fillStyle = wash(P.torinoko, k);
+    x.beginPath();
+    x.ellipse(0.6, -2.2, 2.1, 2, 0, 0, TAU5);
+    x.fill();
+    x.strokeStyle = P.sumi;
+    x.lineWidth = 0.6 / s;
+    x.stroke();
+    x.fillStyle = opt.hair ?? P.sumi;
+    x.fillRect(-2.2, -7.4, 4.4, 2.8);
+    x.strokeStyle = P.sumi;
+    x.lineWidth = 0.5 / s;
+    x.strokeRect(-2.2, -7.4, 4.4, 2.8);
+    x.fillStyle = wash(P.hiwada, k);
+    for (const yy of [-8.2, -4.8]) {
+      x.fillRect(-2.9, yy, 5.8, 0.9);
+      x.strokeRect(-2.9, yy, 5.8, 0.9);
+    }
+    x.restore();
+    if (opt.raise) {
+      line(x, [[1.5, -6], [4, -9], [5.2, -12]], 0.8 / s);
+      line(x, [[5.2, -12], [6.6, -16]], 0.6 / s, P.gindei);
+    }
+    x.restore();
+  }
+  var MEM_ART = {
+    // k1 大きな古い糸巻きの手が柱に結び目を結ぶ（柱 x70、手と袖だけが左から入る。結び目は §11.5 の縮小 直径 12、金泥）
+    1: (x, R, k) => {
+      poly(x, [[66, 50], [66, -2], [74, -2], [74, 50]], wash(P.hiwada, k), P.sumi, 0.8);
+      line(x, [[68, 2], [68.4, 46]], 0.4, rgba(P.sumi, 0.45));
+      line(x, [[71.6, 0], [71.2, 46]], 0.4, rgba(P.sumi, 0.45));
+      poly(x, [[-2, 16], [30, 14], [48, 18], [58, 22], [56, 30], [40, 34], [18, 38], [-2, 40]], wash(P.hiwada, k), P.sumi, 0.8);
+      line(x, [[48, 19], [54, 29], [42, 33]], 1.3, wash(P.torinoko, k));
+      line(x, [[10, 18], [12, 36]], 0.5, rgba(P.sumi, 0.5));
+      line(x, [[26, 16], [30, 35]], 0.5, rgba(P.sumi, 0.5));
+      poly(x, [[56, 22], [62, 20.5], [65.5, 22.5], [64, 26.5], [58, 28]], wash(P.torinoko, k), P.sumi, 0.7);
+      const kx = 70, ky = 20;
+      for (let i = 0; i < 8; i++) {
+        const a = i / 8 * TAU5 - Math.PI / 2, L = i % 2 ? 5 : 5.8;
+        x.save();
+        x.translate(kx, ky);
+        x.rotate(a);
+        poly(x, [[1, -0.8], [L * 0.6, -2], [L, 0], [L * 0.6, 2], [1, 0.8]], P.kindei, P.sumi, 0.5);
+        x.restore();
+      }
+      x.beginPath();
+      x.arc(kx, ky, 1.4, 0, TAU5);
+      x.fillStyle = P.kindei;
+      x.fill();
+      x.strokeStyle = P.sumi;
+      x.lineWidth = 0.5;
+      x.stroke();
+      line(x, [[kx - 0.8, ky + 1.5], [kx - 1.6, ky + 9]], 0.9, P.kindei);
+      line(x, [[kx + 0.8, ky + 1.5], [kx + 1.8, ky + 9]], 0.9, P.kindei);
+      kasumiBar(x, 22, 9, 46, 6, P.gofun, 0.8);
+      kasumiBar(x, 100, 40, 36, 5, P.gofun, 0.8);
+    },
+    // k2 大きな機と、織り手の後ろ姿（機は吹抜屋台の線描 x10〜70、織り手 x78〜100）。機の上に反物が流れ出て右端へ
+    2: (x, R, k) => {
+      const L = (pts, w = 0.7) => line(x, pts, w);
+      L([[12, 46], [16, 8]]);
+      L([[62, 46], [66, 8]]);
+      L([[16, 8], [66, 8]]);
+      L([[16, 8], [26, 3], [76, 3], [66, 8]], 0.5);
+      L([[76, 3], [76, 40]], 0.5);
+      L([[10, 30], [64, 30]]);
+      L([[12, 38], [64, 38]], 0.5);
+      x.strokeStyle = wash(P.kindei, k);
+      x.lineWidth = 0.4;
+      x.beginPath();
+      for (let q = 20; q < 62; q += 2.4) {
+        x.moveTo(q, 9);
+        x.lineTo(q - 1, 29.5);
+      }
+      x.stroke();
+      poly(x, [[18, 30], [62, 30], [64, 34], [16, 34]], wash(P.kinu, k), P.sumi, 0.5);
+      x.fillStyle = wash(P.kinu, k);
+      x.beginPath();
+      x.moveTo(62, 31);
+      x.bezierCurveTo(90, 26, 98, 40, 122, 36);
+      x.lineTo(122, 41);
+      x.bezierCurveTo(98, 45, 90, 31, 63, 35);
+      x.closePath();
+      x.fill();
+      x.strokeStyle = P.sumi;
+      x.lineWidth = 0.6;
+      x.stroke();
+      x.strokeStyle = P.kindei;
+      x.lineWidth = 0.4;
+      x.beginPath();
+      x.moveTo(64, 33);
+      x.bezierCurveTo(90, 28.5, 98, 42.5, 122, 38.5);
+      x.stroke();
+      weaver(x, 90, 46, k);
+      kasumiBar(x, 88, 13, 34, 5.5, P.gofun, 0.8);
+      kasumiBar(x, 30, 44, 40, 5, P.gofun, 0.7);
+    },
+    // k3 七つの布地に七つの影が結び目を結ぶ（横に 7 つの色紙形、各 14×20。影は d の印と同じ形の薄墨の切り絵、金泥の小さな結び目）
+    3: (x, R, k) => {
+      const cols = ["A1", "A2", "A3", "A4", "A5", "A6", "A7"].map((a) => wash(AREA_ART[a].body, k));
+      const who = ["kaname", "B2", "B3", "B4", "B5", "B6", "B7"];
+      for (let i = 0; i < 7; i++) {
+        const x0 = 5 + i * 16, y0 = 14 + i % 2 * 2;
+        poly(x, [[x0, y0 + 0.6], [x0 + 14, y0], [x0 + 14, y0 + 20], [x0, y0 + 20.4]], cols[i], P.sumi, 0.5);
+        x.save();
+        x.translate(x0 + 1, y0 + 4);
+        emblemShape(x, who[i], mix(P.usuzumi, memPaper(k), 0.15), null, 1);
+        x.restore();
+        const kx = x0 + 11, ky = y0 + 4;
+        x.fillStyle = P.kindei;
+        for (let j = 0; j < 4; j++) {
+          const a = j / 4 * TAU5 + 0.4;
+          x.beginPath();
+          x.ellipse(kx + Math.cos(a) * 1.4, ky + Math.sin(a) * 1.4, 1.1, 0.6, a, 0, TAU5);
+          x.fill();
+        }
+        x.strokeStyle = P.sumi;
+        x.lineWidth = 0.3;
+        x.beginPath();
+        x.arc(kx, ky, 0.7, 0, TAU5);
+        x.stroke();
+      }
+      kasumiBar(x, 30, 8, 50, 5, P.gofun, 0.8);
+      kasumiBar(x, 92, 42, 46, 5, P.gofun, 0.8);
+    },
+    // k4 芯で、針の子が針で糸を断つ（芯の渦 直径 20: 紅 0.6 の渦線＋紅の結び玉 3px、右上へ 1 本の太い墨の糸、切れ目に墨の払い 2 本と金泥の糸くず 3 本）
+    4: (x, R, k) => {
+      const cx = 64, cy = 26;
+      x.beginPath();
+      x.arc(cx, cy, 10, 0, TAU5);
+      x.fillStyle = wash(P.murasaki, k);
+      x.fill();
+      x.strokeStyle = rgba(P.sumi, 0.6);
+      x.lineWidth = 0.5;
+      x.stroke();
+      x.strokeStyle = P.beni;
+      x.lineWidth = 0.6;
+      x.beginPath();
+      for (let i = 0; i <= 84; i++) {
+        const t = i / 84, a = t * 3 * TAU5, rr = 1.6 + 7.6 * t;
+        i ? x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.92) : x.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.92);
+      }
+      x.stroke();
+      x.beginPath();
+      x.arc(cx, cy, 1.5, 0, TAU5);
+      x.fillStyle = P.beni;
+      x.fill();
+      x.fillStyle = P.sumi;
+      brush(x, [[cx + 8, cy - 5], [84, 14], [92, 10]], (t) => 1.6 - t * 0.2);
+      brush(x, [[97, 7.6], [108, 3], [122, 0]], (t) => 1.4 + t * 0.2);
+      brush(x, [[92, 14], [97, 4]], harai(1));
+      brush(x, [[95, 15], [100, 5.5]], harai(0.8));
+      x.strokeStyle = P.kindei;
+      x.lineWidth = 0.5;
+      for (let i = 0; i < 3; i++) {
+        const px = 90 + i * 3.5, py = 18 + i * 2.5;
+        x.beginPath();
+        x.moveTo(px, py);
+        x.quadraticCurveTo(px + 1.5, py + 1, px + 2.2, py + 2.6);
+        x.stroke();
+      }
+      needleChild(x, 30, 46, k, { raise: true, h: 16 });
+      line(x, [[36.4, 25], [90, 11.5]], 0.4, rgba(P.sumi, 0.35));
+      kasumiBar(x, 26, 10, 40, 5, P.gofun, 0.8);
+      kasumiBar(x, 100, 40, 40, 5, P.gofun, 0.8);
+    },
+    // k5 柱に結ぶ人形の糸巻きが白くなっていく（同じ柱と人形を 3 つ。異時同図法。右へ行くほど背が丸く、糸が 墨→薄墨→銀泥）
+    5: (x, R, k) => {
+      const hairs = [P.sumi, P.usuzumi, P.gindei];
+      [20, 55, 90].forEach((px, i) => {
+        poly(x, [[px + 7, 50], [px + 7, -2], [px + 12, -2], [px + 12, 50]], wash(P.hiwada, k), P.sumi, 0.7);
+        x.strokeStyle = P.kindei;
+        x.lineWidth = 0.6;
+        x.beginPath();
+        x.arc(px + 9.5, 18, 2.2, 0, TAU5);
+        x.stroke();
+        needleChild(x, px, 46, k, { bend: 0.15 + i * 0.32, hair: hairs[i], h: 16 - i * 0.6 });
+        line(x, [[px + 1.5, 36], [px + 7, 19]], 0.6, rgba(P.sumi, 0.7));
+      });
+      kasumiBar(x, 38, 6, 56, 5, P.gofun, 0.8);
+      kasumiBar(x, 86, 44, 50, 5, P.gofun, 0.7);
+    },
+    // k6 糸車で小さな人形を紡ぐ老いた手（糸車は白描の淡彩で檜皮、老いた手と袖、銀泥の髪の垂れ 1 本、糸の先にツムギの形の人形＝ここだけ金泥の鍔と胡粉の衣）
+    6: (x, R, k) => {
+      const wx = 26, wy = 22;
+      x.beginPath();
+      x.arc(wx, wy, 14, 0, TAU5);
+      x.strokeStyle = P.sumi;
+      x.lineWidth = 0.7;
+      x.stroke();
+      x.fillStyle = wash(P.hiwada, k);
+      x.globalAlpha = 0.5;
+      x.fill();
+      x.globalAlpha = 1;
+      x.lineWidth = 0.5;
+      x.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = i / 8 * TAU5;
+        x.moveTo(wx, wy);
+        x.lineTo(wx + Math.cos(a) * 14, wy + Math.sin(a) * 14);
+      }
+      x.stroke();
+      line(x, [[wx - 10, 48], [wx, wy], [wx + 10, 48]], 0.7);
+      line(x, [[wx + 12, 44], [62, 44]], 0.6);
+      poly(x, [[70, -2], [92, -2], [84, 14], [70, 22], [58, 24], [56, 18], [64, 10]], wash(P.hiwada, k), P.sumi, 0.7);
+      poly(x, [[56, 19], [52, 21], [50, 25], [55, 26.5], [59, 24]], wash(P.torinoko, k), P.sumi, 0.6);
+      line(x, [[52, 22.5], [55, 23.5]], 0.4, rgba(P.sumi, 0.5));
+      line(x, [[51, 24], [54.5, 25]], 0.4, rgba(P.sumi, 0.5));
+      x.strokeStyle = P.gindei;
+      x.lineWidth = 0.6;
+      x.beginPath();
+      x.moveTo(84, -2);
+      x.quadraticCurveTo(80, 12, 86, 26);
+      x.stroke();
+      line(x, [[wx + 14, wy - 2], [52, 23], [86, 34]], 0.5, P.sumi);
+      tinyTsumugi(x, 96, 46);
+      kasumiBar(x, 104, 10, 30, 5, P.gofun, 0.8);
+    },
+    // k7 穴だらけの布を抱く織り手の後ろ姿（k2 と同じ形・向き）。布は小窓の幅の 2/3、穴 5〜6、穴の縁が紅 0.5px
+    7: (x, R, k) => {
+      const cl = new Path2D();
+      cl.moveTo(6, 14);
+      cl.bezierCurveTo(30, 8, 60, 16, 86, 12);
+      cl.lineTo(88, 40);
+      cl.bezierCurveTo(60, 44, 34, 38, 8, 44);
+      cl.closePath();
+      x.fillStyle = wash(P.kinu, k);
+      x.fill(cl);
+      x.save();
+      x.clip(cl);
+      x.strokeStyle = rgba(P.kindei, 0.35);
+      x.lineWidth = 0.35;
+      x.beginPath();
+      for (let q = 6; q < 90; q += 3) {
+        x.moveTo(q, 8);
+        x.lineTo(q, 46);
+      }
+      x.stroke();
+      x.restore();
+      x.strokeStyle = P.sumi;
+      x.lineWidth = 0.7;
+      x.stroke(cl);
+      for (const [hx, hy, hr] of [[18, 24, 3.6], [34, 32, 2.6], [46, 20, 4.2], [62, 33, 3], [74, 22, 2.4], [26, 38, 1.8]]) {
+        const p = new Path2D();
+        for (let i = 0; i <= 9; i++) {
+          const a = i / 9 * TAU5, rr = hr * (0.7 + R() * 0.45);
+          i ? p.lineTo(hx + Math.cos(a) * rr, hy + Math.sin(a) * rr) : p.moveTo(hx + Math.cos(a) * rr, hy + Math.sin(a) * rr);
+        }
+        p.closePath();
+        x.fillStyle = memPaper(k);
+        x.fill(p);
+        x.strokeStyle = P.beni;
+        x.lineWidth = 0.5;
+        x.stroke(p);
+      }
+      weaver(x, 98, 47, k, true);
+      kasumiBar(x, 98, 13, 30, 5.5, P.gofun, 0.8);
+    }
+  };
+  function tinyTsumugi(x, cx, yFeet) {
+    x.save();
+    x.translate(cx, yFeet);
+    poly(x, [[-3.6, 0], [3.4, 0], [1.8, -6], [-2, -6]], P.gofun, P.sumi, 0.6);
+    line(x, [[-3, -2.4], [2.8, -2.6]], 0.5, P.kinu);
+    x.fillStyle = P.torinoko;
+    x.beginPath();
+    x.ellipse(0.4, -7.6, 1.8, 1.7, 0, 0, TAU5);
+    x.fill();
+    x.strokeStyle = P.sumi;
+    x.lineWidth = 0.5;
+    x.stroke();
+    x.fillStyle = P.sumi;
+    x.fillRect(-1.8, -12, 3.6, 2.4);
+    x.fillStyle = P.kindei;
+    for (const yy of [-12.6, -9.8]) {
+      x.fillRect(-2.5, yy, 5, 0.8);
+    }
+    x.strokeStyle = P.sumi;
+    x.lineWidth = 0.3;
+    x.strokeRect(-2.5, -12.6, 5, 0.8);
+    x.strokeRect(-2.5, -9.8, 5, 0.8);
+    x.restore();
+  }
+  var GUARDS = ["B2", "B3", "B4", "B5", "B6", "B7", "loom"];
+  var EMB_TINT = { B2: P.gunjo, B3: P.taisha, B4: P.byakuroku, B5: P.nibi, B6: P.odo, B7: P.byakugun, loom: P.hiwada, kaname: P.hiwada };
+  function emblemShape(x, who, fill, stroke, sc = 1) {
+    x.save();
+    x.scale(sc, sc);
+    x.lineJoin = "round";
+    x.lineCap = "round";
+    const F = (p2) => {
+      if (fill) {
+        x.fillStyle = fill;
+        x.fill(p2);
+      }
+      if (stroke) {
+        x.strokeStyle = stroke;
+        x.lineWidth = 0.6 / sc;
+        x.stroke(p2);
+      }
+    };
+    const L = (pts) => {
+      if (!stroke) return;
+      x.strokeStyle = stroke;
+      x.lineWidth = 0.5 / sc;
+      x.beginPath();
+      pts.forEach((p2, i) => i ? x.lineTo(p2[0], p2[1]) : x.moveTo(p2[0], p2[1]));
+      x.stroke();
+    };
+    const p = new Path2D();
+    switch (who) {
+      case "B2":
+        p.moveTo(1, 6.5);
+        p.bezierCurveTo(1, 3.6, 5, 3.4, 7.5, 5);
+        p.bezierCurveTo(9.5, 6, 10.5, 4.5, 11.5, 3.5);
+        p.lineTo(11, 7);
+        p.bezierCurveTo(9.6, 7.6, 7, 9.6, 3.5, 9);
+        p.bezierCurveTo(1.8, 8.6, 1, 7.6, 1, 6.5);
+        F(p);
+        L([[1.6, 7], [0, 9.5]]);
+        L([[2, 6.4], [0.2, 4.2]]);
+        if (stroke) {
+          x.fillStyle = stroke;
+          x.fillRect(2.6, 5.8, 0.6, 0.6);
+        }
+        break;
+      case "B3":
+        p.moveTo(0.5, 7.5);
+        p.quadraticCurveTo(6, 3.5, 11.5, 4.5);
+        p.quadraticCurveTo(6, 8.5, 0.5, 7.5);
+        F(p);
+        L([[3, 6.5], [9, 5.4]]);
+        L([[6, 6], [6.5, 11.5]]);
+        break;
+      case "B4":
+        p.ellipse(4, 6.5, 3, 2.2, -0.4, 0, TAU5);
+        p.moveTo(11, 5.5);
+        p.ellipse(8.4, 5.5, 2.6, 2, 0.3, 0, TAU5);
+        F(p);
+        L([[4, 8.6], [5, 11.5]]);
+        L([[2.4, 5.6], [5.4, 7.6]]);
+        break;
+      case "B5":
+        p.moveTo(2, 11);
+        p.quadraticCurveTo(0.5, 6, 3.5, 3);
+        p.lineTo(10.5, 1);
+        p.lineTo(5, 4.4);
+        p.quadraticCurveTo(3.4, 7, 4, 11);
+        p.closePath();
+        F(p);
+        L([[3.5, 3], [11, 2.4]]);
+        L([[2.4, 9.5], [3.6, 9.4]]);
+        break;
+      case "B6":
+        p.moveTo(6, 0.6);
+        p.lineTo(10.6, 4.4);
+        p.lineTo(6, 8.8);
+        p.lineTo(1.4, 4.4);
+        p.closePath();
+        F(p);
+        L([[6, 0.6], [6, 8.8]]);
+        L([[1.4, 4.4], [10.6, 4.4]]);
+        L([[6, 8.8], [5, 10.4], [7, 11.6]]);
+        break;
+      case "B7":
+        p.moveTo(3, 5.5);
+        p.quadraticCurveTo(3.4, 2, 5.6, 1.4);
+        p.quadraticCurveTo(6.6, 1.2, 6.2, 2.6);
+        p.quadraticCurveTo(5, 4, 6.4, 5.6);
+        p.bezierCurveTo(10, 6, 11.2, 8, 9.8, 8.6);
+        p.bezierCurveTo(7, 9.6, 3.4, 9, 3, 5.5);
+        F(p);
+        L([[6.4, 1.8], [8.6, 2.2]]);
+        L([[7, 9.2], [7, 11.8]]);
+        break;
+      case "loom":
+        L([[1.5, 11.5], [2.5, 1.5]]);
+        L([[10.5, 11.5], [9.5, 1.5]]);
+        L([[2.4, 2], [9.6, 2.2]]);
+        L([[1, 8], [11, 8.4]]);
+        p.rect(3, 4, 6, 3);
+        F(p);
+        L([[4, 2.2], [4, 8]]);
+        L([[6, 2.2], [6, 8]]);
+        L([[8, 2.2], [8, 8]]);
+        break;
+      case "kaname":
+        p.rect(4.6, 1, 2.8, 11);
+        F(p);
+        p.moveTo(9, 4);
+        p.arc(6, 4, 2.4, 0, TAU5);
+        F(p);
+        break;
+    }
+    x.restore();
+  }
+  function drawGuardEmblem(ctx3, who, x, y, paper = P.torinoko) {
+    ctx3.save();
+    ctx3.translate(x, y);
+    emblemShape(ctx3, who, mix(EMB_TINT[who], paper, 0.62), P.sumi, 1);
+    ctx3.restore();
+  }
+  function drawHusk(ctx3, x, yFeet, shape, area, facing = 1, seed = 1, flip = false) {
+    const t = tailorOf(area), bg = (AREA_ART[area] ?? AREA_ART.A1).bg, [lo, hi] = DECO_L[area] ?? DECO_L.A1;
+    const top = Math.min(hi, lo + (hi - lo) * 0.85);
+    const cA = bandTop(atL(mix(t.a, bg, 0.45), top), area, lo, hi), cB = bandTop(atL(mix(t.b, bg, 0.45), top - 2), area, lo, hi), cD = bandTop(atL(mix(t.dark, bg, 0.45), top - 4), area, lo, hi);
+    const ln = TALE_LINE[area] ?? P.usuzumi, R = rng(hashStr("husk" + shape) ^ seed);
+    ctx3.save();
+    ctx3.translate(x, yFeet);
+    ctx3.scale(facing, 1);
+    ctx3.lineJoin = "round";
+    ctx3.lineCap = "round";
+    if (shape !== "frozen") ctx3.scale(0.92, 0.9);
+    const patch = (pts, c) => {
+      poly(ctx3, pts, c, rgba(ln, 0.7), 0.5);
+    };
+    const seam = (pts) => {
+      ctx3.setLineDash([1, 1]);
+      line(ctx3, pts, 0.5, ln);
+      ctx3.setLineDash([]);
+    };
+    if (shape === "lie") {
+      ctx3.rotate(-8 * D2R);
+      patch([[-8.5, 0], [-2.5, 0], [-2.8, -2.6], [-8.2, -2]], cB);
+      patch([[-3.2, 0], [3.6, 0], [3.2, -3.6], [-2.8, -2.6]], cA);
+      patch([[3, 0], [8, 0], [7.4, -1.8], [3.4, -2.9]], cD);
+      seam([[-2.8, -0.2], [-2.9, -2.4]]);
+      seam([[3.3, -0.2], [3.3, -3.2]]);
+      line(ctx3, [[7.6, -1.6], [9, -3]], 0.6, ln);
+      line(ctx3, [[7.9, -0.8], [9.6, -1.4]], 0.6, ln);
+    } else if (shape === "sit") {
+      patch([[-6, 0], [1, 0], [0, -6.5], [-3.4, -8], [-5.4, -5]], cA);
+      patch([[0.6, 0], [6, 0], [5.2, -1.6], [2, -4.6], [0, -5.4]], cB);
+      patch([[-3.6, -7.8], [-0.4, -6.6], [-1.6, -4.2], [-4.6, -5.2]], cD);
+      seam([[0.4, -0.2], [0.2, -5.6]]);
+      line(ctx3, [[5.4, -1.2], [6.6, -0.2]], 0.5, ln);
+    } else if (shape === "reach") {
+      patch([[-9, 0], [-1.5, 0], [-2, -4.2], [-7.8, -3.4]], cB);
+      patch([[-2.2, 0], [3, 0], [2.6, -5], [-2, -4.2]], cA);
+      patch([[2.4, -0.4], [9, -1.2], [8.8, -2.8], [2.8, -3.4]], cD);
+      seam([[-1.8, -0.2], [-2, -4]]);
+      seam([[2.7, -0.6], [2.7, -3.4]]);
+      line(ctx3, [[-8.2, -3.2], [-9.4, -4.6]], 0.6, ln);
+      line(ctx3, [[-7.4, -3.4], [-8, -5]], 0.6, ln);
+    } else {
+      if (flip) ctx3.scale(-1, 1);
+      const body2 = [[-4.5, 0], [3.5, 0], [3, -8.5], [6.2, -11.6], [5.4, -12.6], [1.6, -10.4], [1.6, -12], [-0.6, -14], [-2.8, -12.4], [-2.4, -9.6], [-5.4, -6]];
+      poly(ctx3, body2.map(([a, b]) => [a + 1.4, b - 0.6]), cD, null);
+      poly(ctx3, body2, cA, rgba(ln, 0.8), 0.5);
+      ctx3.save();
+      ctx3.beginPath();
+      body2.forEach((p, i) => i ? ctx3.lineTo(p[0], p[1]) : ctx3.moveTo(p[0], p[1]));
+      ctx3.closePath();
+      ctx3.clip();
+      ctx3.fillStyle = cB;
+      ctx3.fillRect(-6, -6.5, 12, 7);
+      ctx3.restore();
+      seam([[-5.2, -6.2], [3, -6.6]]);
+      line(ctx3, [[-2.8, -12.4], [-0.6, -14], [1.6, -12], [1.6, -10.4], [5.4, -12.6], [6.2, -11.6]], 0.5, P.byakugun);
+      ctx3.fillStyle = P.gofun;
+      for (const [px, py] of flip ? [[-0.6, -13.4], [5.2, -12], [-2.2, -11.6]] : [[-0.6, -13.4], [5.2, -12], [-2.2, -11.6], [2.4, -9.8], [-4.6, -5.8]]) ctx3.fillRect(px - 0.5, py - 0.5, 1, 1);
+    }
+    void R;
+    ctx3.restore();
+  }
+  function drawRedLine(ctx3, x, yTop, yEnd, u) {
+    const k = clamp01(u);
+    if (k <= 0) return;
+    ctx3.save();
+    ctx3.strokeStyle = P.beni;
+    ctx3.lineWidth = 0.5;
+    ctx3.lineCap = "butt";
+    ctx3.beginPath();
+    ctx3.moveTo(x, yTop);
+    ctx3.lineTo(x, yTop + (yEnd - yTop) * k);
+    ctx3.stroke();
+    ctx3.restore();
+  }
+  function drawUnravel(ctx3, x, yFeet, kind, area, u, facing, time2, yTop = yFeet - 200) {
+    const H = headTop2(kind), headY = yFeet - H + 1.5, seed = hashStr("unravel" + kind);
+    if (u >= 0.85) {
+      const q = (u - 0.85) / 0.15, d = q < 0.6 ? -4 * (1 - (q / 0.6) ** 2) : -1 * Math.sin(Math.PI * (q - 0.6) / 0.4);
+      drawHusk(ctx3, x, yFeet + d, "reach", area, facing, seed);
+    }
+    const rise = clamp01((u - 0.2) / 0.5), cl = yFeet - H * 0.85 * rise;
+    if (u < 0.85) {
+      ctx3.save();
+      ctx3.beginPath();
+      ctx3.rect(x - 40, yFeet - 60, 80, cl - (yFeet - 60));
+      ctx3.clip();
+      drawFolk(ctx3, x, yFeet, kind, "reach", facing, time2, seed, area, "no");
+      ctx3.restore();
+      drawFolk(ctx3, x, yFeet, kind, "reach", facing, time2, seed, area, "only");
+    }
+    if (u > 0.2) {
+      const t = tailorOf(area), light = atL(t.a, Math.max(60, toLab(t.a)[0])), R = rng(seed ^ 7);
+      for (let i = 0; i < 6; i++) {
+        const fx = x - 3.6 + i * 1.45 + (R() - 0.5) * 0.4, L = 24 + R() * 24, w = 0.5 + R() * 0.3, delay = R() * 0.08;
+        const flow = clamp01((u - 0.24 - delay) / 0.6), gone = clamp01((u - 0.7) / 0.3);
+        const vy0 = Math.max(cl, yFeet - H * 0.85), ink2 = i % 2 === 0;
+        const pts = [];
+        if (u < 0.85) for (let yy = vy0; yy <= yFeet - 0.5; yy += 2) pts.push([fx + Math.sin((yy - vy0) * 0.08 + i) * 0.4, yy]);
+        const n = 10, ext = L * flow;
+        for (let k = 1; k <= n; k++) {
+          const s2 = k / n, px = fx + ext * s2, py = yFeet - 0.5 - Math.sin(Math.PI * s2) * (1.5 + i * 0.3) * flow + s2 * 0.6;
+          pts.push([px, py]);
+        }
+        const al = 1 - gone;
+        if (al <= 0) continue;
+        const seg = (a, b, alpha) => {
+          const q = pts.slice(Math.floor(a * (pts.length - 1)), Math.ceil(b * (pts.length - 1)) + 1);
+          if (q.length < 2) return;
+          ctx3.globalAlpha = alpha * al;
+          line(ctx3, q, w, ink2 ? P.sumi : light);
+          if (ink2) line(ctx3, q, 0.3, P.gindei);
+        };
+        ctx3.save();
+        seg(0, 0.6, 1);
+        seg(0.6, 0.8, 0.55);
+        seg(0.8, 1, 0.25);
+        ctx3.restore();
+      }
+    }
+    if (u < 0.85) {
+      const down = clamp01(u / 0.2), up = clamp01((u - 0.7) / 0.15);
+      if (up <= 0) drawRedLine(ctx3, x + 0.4 * facing, yTop, headY, down);
+      else {
+        ctx3.save();
+        ctx3.strokeStyle = P.beni;
+        ctx3.lineWidth = 0.5;
+        ctx3.beginPath();
+        ctx3.moveTo(x + 0.4 * facing, yTop);
+        ctx3.lineTo(x + 0.4 * facing, headY - (headY - yTop) * up);
+        ctx3.stroke();
+        ctx3.restore();
+      }
+    }
+  }
+  var TAG_ORDER = [4, 7, 1, 8, 2, 6, 0, 5, 3];
+  var tagSlot = (i) => [7 + i % 3 * 11, 6 + Math.floor(i / 3) * 9.5];
+  function drawNameCloth(ctx3, x, y, n, seed = 1) {
+    const area = "A3", bg = AREA_ART.A3.bg, R = rng(hashStr("nameCloth") ^ seed);
+    const face = inBand(atL(mix(tailorOf(area).b, bg, 0.5), 26), area);
+    ctx3.save();
+    ctx3.translate(x, y);
+    ctx3.lineJoin = "round";
+    ctx3.lineCap = "round";
+    line(ctx3, [[-3, 0.6], [46, -0.8]], 0.8, rgba(P.hiwada, 1));
+    line(ctx3, [[-3, 0.6], [46, -0.8]], 0.4, rgba(P.kinu, 0.35));
+    const cloth = [[2, 0.4], [42, -0.6], [42.4, 22], [30, 26.5], [16, 28.5], [2.6, 31]];
+    poly(ctx3, cloth, face, rgba(P.kinu, 0.55), 0.5);
+    line(ctx3, [[8, 0.2], [8.6, 30]], 0.4, rgba(P.kinu, 0.2));
+    line(ctx3, [[30, -0.3], [30.4, 26]], 0.4, rgba(P.kinu, 0.2));
+    const missing = new Set(TAG_ORDER.slice(0, Math.max(0, 9 - Math.round(n))));
+    for (let i = 0; i < 9; i++) {
+      const [tx, ty] = tagSlot(i);
+      if (missing.has(i)) {
+        line(ctx3, [[tx + 1.4, ty + 0.4], [tx + 1.2, ty + 2.4]], 0.4, P.kinu);
+        line(ctx3, [[tx + 2.8, ty + 0.4], [tx + 3.2, ty + 2.3]], 0.4, P.kinu);
+        continue;
+      }
+      nameTag(ctx3, tx, ty, R);
+    }
+    ctx3.restore();
+  }
+  function nameTag(ctx3, tx, ty, R) {
+    ctx3.strokeStyle = P.kinu;
+    ctx3.lineWidth = 0.5;
+    ctx3.strokeRect(tx, ty, 4, 9);
+    ctx3.strokeStyle = rgba(P.sumi, 0.9);
+    ctx3.lineWidth = 0.4;
+    ctx3.beginPath();
+    const n = 2 + Math.floor(R() * 2);
+    for (let k = 0; k < n; k++) {
+      const yy = ty + 1.8 + k * 2.4;
+      ctx3.moveTo(tx + 1 + R() * 0.6, yy);
+      ctx3.quadraticCurveTo(tx + 2, yy + 0.8, tx + 3.1, yy + 0.2 + R() * 0.8);
+    }
+    ctx3.stroke();
+    ctx3.strokeStyle = rgba(P.kinu, 0.6);
+    ctx3.lineWidth = 0.4;
+    ctx3.beginPath();
+    ctx3.moveTo(tx + 1.2, ty);
+    ctx3.lineTo(tx + 1.2, ty - 1);
+    ctx3.moveTo(tx + 2.8, ty);
+    ctx3.lineTo(tx + 2.8, ty - 1);
+    ctx3.stroke();
+  }
+  function nameTagAt(x, y, n) {
+    const i = TAG_ORDER[Math.max(0, Math.min(8, 9 - Math.round(n)))];
+    const [tx, ty] = tagSlot(i);
+    return { x: x + tx, y: y + ty };
+  }
+  function drawTagUnravel(ctx3, x, y, u, time2 = 0) {
+    const t = clamp01(u), R = rng(hashStr("tagfly"));
+    ctx3.save();
+    ctx3.lineJoin = "round";
+    ctx3.lineCap = "round";
+    if (t < 0.43) {
+      const j = Math.sin(time2 * TAU5 * 12) * 0.5;
+      nameTag(ctx3, x + j, y, rng(7));
+      ctx3.restore();
+      return;
+    }
+    const k = (t - 0.43) / 0.57;
+    if (k < 0.7) {
+      ctx3.save();
+      ctx3.beginPath();
+      ctx3.rect(x - 1, y + 9 * (k / 0.7), 6, 10);
+      ctx3.clip();
+      nameTag(ctx3, x, y, rng(7));
+      ctx3.restore();
+    }
+    for (let i = 0; i < 3; i++) {
+      const L = 40 + R() * 20, sx = x + 1 + i * 1.2, sy = y + 9 * Math.min(1, k / 0.7), ex = sx + L * 0.55 * k, ey = sy - L * k;
+      ctx3.globalAlpha = Math.max(0, 1 - k * 1.1);
+      line(ctx3, [[sx, sy], [(sx + ex) / 2 + 3 * Math.sin(i + k * 3), (sy + ey) / 2], [ex, ey]], 0.5, i === 1 ? P.sumi : P.kinu);
+    }
+    ctx3.restore();
+  }
+  function drawTreeUnravel(ctx3, x, yFloor, u, time2 = 0) {
+    if (u >= 1) return;
+    const area = "A4", bg = AREA_ART.A4.bg, trunkC = inBand(mix(bg, P.hiwada, 0.3), area), crownC = inBand(mix(bg, P.rokusho, 0.35), area), moss = inBand(mix(bg, P.rokusho, 0.5), area);
+    const H = 150, w = 22, top = yFloor - H, cl = yFloor - (H + 30) * clamp01(u);
+    const R = rng(hashStr("a4tree"));
+    const crowns = [];
+    for (let i = 0; i < 7; i++) crowns.push([x + (R() - 0.5) * 70, top + 10 + R() * 40, 16 + R() * 12, 9 + R() * 6]);
+    ctx3.save();
+    ctx3.lineJoin = "round";
+    ctx3.lineCap = "round";
+    ctx3.save();
+    ctx3.beginPath();
+    ctx3.rect(x - 120, yFloor - 260, 240, cl - (yFloor - 260));
+    ctx3.clip();
+    ctx3.fillStyle = trunkC;
+    ctx3.beginPath();
+    ctx3.moveTo(x - w * 0.8, yFloor);
+    ctx3.bezierCurveTo(x - w * 0.5, yFloor - 20, x - w * 0.45, top + 40, x - w * 0.3, top);
+    ctx3.lineTo(x + w * 0.35, top);
+    ctx3.bezierCurveTo(x + w * 0.5, top + 40, x + w * 0.5, yFloor - 20, x + w * 0.85, yFloor);
+    ctx3.closePath();
+    ctx3.fill();
+    ctx3.strokeStyle = rgba(P.kindei, 0.38);
+    ctx3.lineWidth = 0.6;
+    ctx3.stroke();
+    ctx3.fillStyle = moss;
+    for (let k = 0; k < 5; k++) {
+      ctx3.beginPath();
+      ctx3.ellipse(x + (R() - 0.5) * w * 0.5, yFloor - H * (0.15 + R() * 0.6), w * 0.22, 2 + R() * 3, 0, 0, TAU5);
+      ctx3.fill();
+    }
+    ctx3.fillStyle = trunkC;
+    brush(ctx3, [[x, top + 30], [x - 24, top + 18], [x - 46, top + 22]], (t) => 3.6 * (1 - t) + 0.6);
+    brush(ctx3, [[x, top + 22], [x + 26, top + 10], [x + 50, top + 16]], (t) => 3.6 * (1 - t) + 0.6);
+    for (const [cx0, cy0, rx, ry] of crowns) {
+      ctx3.beginPath();
+      ctx3.ellipse(cx0, cy0, rx * (1 - 0.6 * clamp01(u * 1.4)), ry * (1 - 0.6 * clamp01(u * 1.4)), 0, 0, TAU5);
+      ctx3.fillStyle = crownC;
+      ctx3.fill();
+      ctx3.strokeStyle = rgba(P.kindei, 0.3);
+      ctx3.lineWidth = 0.5;
+      ctx3.stroke();
+    }
+    ctx3.restore();
+    if (u > 0) {
+      const th = inBand(atL(mix(P.byakuroku, bg, 0.3), 31), area);
+      for (let b = 0; b < 3; b++) {
+        const bx = x - w * 0.4 + b * w * 0.4, k = clamp01(u * 1.3 - b * 0.08);
+        ctx3.globalAlpha = 1 - clamp01((u - 0.7) / 0.3);
+        for (let j = 0; j < 4; j++) {
+          const sx = bx + j * 1.6, pts = [];
+          for (let q = 0; q <= 16; q++) {
+            const s2 = q / 16, yy = yFloor - (yFloor - cl) * 0.2 - s2 * (H + 60) * k, xx = sx + s2 * s2 * 140 * k + Math.sin(s2 * Math.PI * 1.2 + b) * 6 * s2;
+            pts.push([xx, yy]);
+          }
+          line(ctx3, pts, 0.5 + j % 2 * 0.3, j % 2 ? rgba(P.usuzumi, 0.8) : th);
+        }
+      }
+      ctx3.fillStyle = crownC;
+      const D = rng(hashStr("a4leaf"));
+      for (let i = 0; i < 60; i++) {
+        const c = crowns[i % crowns.length], a = D() * TAU5, k = clamp01(u * 1.5 - D() * 0.5);
+        const px = c[0] + Math.cos(a) * c[2] + k * (90 + D() * 60), py = c[1] + Math.sin(a) * c[3] - k * (50 + D() * 40);
+        ctx3.globalAlpha = 1 - k;
+        ctx3.fillRect(px, py, 1, 1);
+      }
+    }
+    ctx3.restore();
+    void time2;
+  }
+  function drawCoreHole(ctx3, x, y, state, area = "A4") {
+    const big = state !== "small", W = big ? 80 : 56, H = big ? 56 : 40, R = rng(hashStr("a4hole"));
+    const pts = [];
+    for (let i = 0; i < 22; i++) {
+      const a = i / 22 * TAU5 + 0.3, rr = 0.82 + R() * 0.2;
+      pts.push([x + Math.cos(a) * W / 2 * rr, y + Math.sin(a) * H / 2 * rr + Math.cos(a * 2) * 2]);
+    }
+    const bg = (AREA_ART[area] ?? AREA_ART.A4).bg, [lo, hi] = DECO_L[area] ?? DECO_L.A4;
+    ctx3.save();
+    ctx3.lineJoin = "round";
+    if (state === "patched") {
+      const big2 = pts.map(([px, py]) => [x + (px - x) * ((W / 2 + 4) / (W / 2)), y + (py - y) * ((H / 2 + 4) / (H / 2))]);
+      poly(ctx3, big2, inBand(atL(mix(P.rokusho, bg, 0.4), 28), area), rgba(P.usuzumi, 0.8), 0.5);
+      ctx3.strokeStyle = P.kindei;
+      ctx3.lineWidth = 0.6;
+      ctx3.beginPath();
+      let acc2 = 0;
+      for (let i = 0; i < big2.length; i++) {
+        const [ax, ay] = big2[i], [bx, by] = big2[(i + 1) % big2.length], L = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / L, ny = (bx - ax) / L, ux = (bx - ax) / L, uy = (by - ay) / L;
+        for (let d = (6 - acc2 % 6) % 6; d < L; d += 6) {
+          const px = ax + ux * d, py = ay + uy * d;
+          ctx3.moveTo(px - ux * 1.8 - nx * 2.2, py - uy * 1.8 - ny * 2.2);
+          ctx3.lineTo(px + ux * 1.8 + nx * 2.2, py + uy * 1.8 + ny * 2.2);
+          ctx3.moveTo(px + ux * 1.8 - nx * 2.2, py + uy * 1.8 - ny * 2.2);
+          ctx3.lineTo(px - ux * 1.8 + nx * 2.2, py - uy * 1.8 + ny * 2.2);
+        }
+        acc2 += L;
+      }
+      ctx3.stroke();
+      ctx3.restore();
+      return;
+    }
+    ctx3.beginPath();
+    pts.forEach((p, i) => i ? ctx3.lineTo(p[0], p[1]) : ctx3.moveTo(p[0], p[1]));
+    ctx3.closePath();
+    ctx3.save();
+    ctx3.clip();
+    ctx3.fillStyle = inBand(atL(mix(P.murasaki, bg, 0.5), hi - 2), area);
+    ctx3.fillRect(x - W, y - H, W * 2, H * 2);
+    ctx3.strokeStyle = rgba(P.murasaki, 0.7);
+    ctx3.lineWidth = 0.5;
+    ctx3.beginPath();
+    for (let q = -W; q <= W; q += 3) {
+      ctx3.moveTo(x + q, y - H);
+      ctx3.lineTo(x + q, y + H);
+      ctx3.moveTo(x - W, y + q);
+      ctx3.lineTo(x + W, y + q);
+    }
+    ctx3.stroke();
+    const cx = x + W * 0.12, cy = y - H * 0.08;
+    ctx3.strokeStyle = P.beni;
+    ctx3.lineWidth = 0.6;
+    ctx3.beginPath();
+    for (let i = 0; i <= 56; i++) {
+      const t = i / 56, a = t * 2 * TAU5, rr = 1 + 3 * t;
+      i ? ctx3.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.92) : ctx3.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * 0.92);
+    }
+    ctx3.stroke();
+    ctx3.fillStyle = P.beni;
+    ctx3.beginPath();
+    ctx3.arc(cx, cy, 1, 0, TAU5);
+    ctx3.fill();
+    ctx3.restore();
+    ctx3.beginPath();
+    pts.forEach((p, i) => i ? ctx3.lineTo(p[0], p[1]) : ctx3.moveTo(p[0], p[1]));
+    ctx3.closePath();
+    ctx3.strokeStyle = rgba(P.usuzumi, 0.95);
+    ctx3.lineWidth = 0.6;
+    ctx3.stroke();
+    ctx3.strokeStyle = rgba(TALE_LINE[area] ?? P.gindei, 0.4);
+    ctx3.lineWidth = 0.4;
+    ctx3.stroke();
+    ctx3.restore();
+    void lo;
+  }
+  function drawUnmakerHand(ctx3, x, y, open2, grip) {
+    const o = clamp01(open2);
+    if (o <= 0) return;
+    const g2 = Math.floor(clamp01(grip) * 3 + 1e-3) / 3, R = rng(hashStr("unmaker-hand"));
+    const ang = -38 * D2R, ux = Math.cos(ang), uy = Math.sin(ang), nx = -uy, ny = ux;
+    const shape = new Path2D();
+    const P2 = (a, b) => [x + ux * a + nx * b, y + uy * a + ny * b];
+    let first = true;
+    const add = (pts) => pts.forEach((p) => {
+      if (first) {
+        shape.moveTo(p[0], p[1]);
+        first = false;
+      } else shape.lineTo(p[0], p[1]);
+    });
+    add([P2(150, -16), P2(60, -14), P2(14, -11), P2(8, -15), P2(-8, -15), P2(-18, -12)]);
+    for (let i = 0; i < 4; i++) {
+      const b = -10 + i * 6.6, L = 18 - Math.abs(i - 1.5) * 2.4, bend = g2 * (1.1 + i * 0.05);
+      const k1 = [-18, b], k2 = [-18 - L * 0.5 * Math.cos(bend * 0.6), b + L * 0.5 * Math.sin(bend * 0.6)], k3 = [k2[0] - L * 0.5 * Math.cos(bend * 1.5), k2[1] + L * 0.5 * Math.sin(bend * 1.5)];
+      add([P2(k1[0], k1[1] - 2.4), P2(k2[0], k2[1] - 2.2), P2(k3[0] - 0.8, k3[1] - 1.6), P2(k3[0] + 0.6, k3[1] + 0.4), P2(k3[0] - 0.2, k3[1] + 1.8), P2(k2[0], k2[1] + 2.4), P2(k1[0], k1[1] + 2.6)]);
+    }
+    add([P2(-16, 14), P2(-6, 15), P2(-4 - 6 * Math.cos(g2), 22 - 4 * g2), P2(-10 - 4 * g2, 24 - 6 * g2), P2(-6, 26 - 8 * g2), P2(2, 17), P2(14, 12), P2(60, 14), P2(150, 16)]);
+    shape.closePath();
+    ctx3.save();
+    ctx3.lineJoin = "round";
+    ctx3.lineCap = "round";
+    const sc = 0.15 + 0.85 * o;
+    ctx3.translate(x, y);
+    ctx3.scale(sc, sc);
+    ctx3.translate(-x, -y);
+    ctx3.fillStyle = KURO2;
+    ctx3.fill(shape);
+    ctx3.save();
+    ctx3.clip(shape);
+    ctx3.strokeStyle = rgba(P.murasaki, 0.5);
+    ctx3.lineWidth = 0.5;
+    ctx3.beginPath();
+    for (let k = -60; k <= 160; k += 2.5) {
+      ctx3.moveTo(x + k, y - 120);
+      ctx3.lineTo(x + k, y + 60);
+    }
+    for (let k = -120; k <= 60; k += 2.5) {
+      ctx3.moveTo(x - 60, y + k);
+      ctx3.lineTo(x + 160, y + k);
+    }
+    ctx3.stroke();
+    ctx3.restore();
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 2;
+    ctx3.stroke(shape);
+    ctx3.strokeStyle = P.beni;
+    ctx3.lineWidth = 1;
+    ctx3.stroke(shape);
+    ctx3.strokeStyle = rgba(P.usuzumi, 0.6);
+    ctx3.lineWidth = 0.4;
+    ctx3.beginPath();
+    for (let i = 0; i < 40; i++) {
+      const a = R() * 150 - 20, sd = R() < 0.5 ? -1 : 1, [px, py] = P2(a, sd * (a > 10 ? 15 + a * 0.01 : 15));
+      ctx3.moveTo(px, py);
+      ctx3.lineTo(px + nx * sd * (2 + R()), py + ny * sd * (2 + R()));
+    }
+    ctx3.stroke();
+    ctx3.restore();
+  }
+  function drawTakenThread(ctx3, sx, sy, hx, hy, cut = 0) {
+    const L0 = Math.hypot(hx - sx, hy - sy) || 1, L = L0 * (1 - clamp01(cut));
+    if (L < 1) return;
+    const ux = (hx - sx) / L0, uy = (hy - sy) / L0, mx = sx + ux * L * 0.5, my = sy + uy * L * 0.5 + 2 * (1 - clamp01(cut));
+    ctx3.save();
+    ctx3.lineCap = "butt";
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 0.7;
+    const red = cut > 0 ? 0 : Math.min(16, L), ex = sx + ux * L, ey = sy + uy * L;
+    const q = (t) => {
+      const v = 1 - t;
+      return [v * v * sx + 2 * v * t * mx + t * t * ex, v * v * sy + 2 * v * t * my + t * t * ey];
+    };
+    const split = 1 - red / L;
+    ctx3.beginPath();
+    for (let i = 0; i <= 20; i++) {
+      const [px, py] = q(split * i / 20);
+      i ? ctx3.lineTo(px, py) : ctx3.moveTo(px, py);
+    }
+    ctx3.stroke();
+    if (red > 0) {
+      ctx3.strokeStyle = P.beni;
+      ctx3.beginPath();
+      for (let i = 0; i <= 6; i++) {
+        const [px, py] = q(split + (1 - split) * i / 6);
+        i ? ctx3.lineTo(px, py) : ctx3.moveTo(px, py);
+      }
+      ctx3.stroke();
+    }
+    ctx3.restore();
+  }
+  function drawReturnThread(ctx3, sx, sy, tension, area, time2, view2) {
+    const a = 16 * D2R, dx = -Math.cos(a), dy = -Math.sin(a), ten = clamp01(tension);
+    const len = view2 ? Math.max(24, Math.min((sx - view2.x) / Math.cos(a), (sy - view2.y) / Math.sin(a))) : 220;
+    const sag = (1 + 2 * Math.min(1, len / 200)) * (1 - ten), sw2 = Math.sin(time2 * TAU5 / 1.8) * (1 - ten);
+    const ex = sx + dx * len, ey = sy + dy * len, mx = (sx + ex) / 2 - dy * sw2, my = (sy + ey) / 2 + sag + dx * sw2;
+    const inv = area === "A8", k = Math.min(1, 24 / len);
+    const at = (t) => {
+      const v = 1 - t;
+      return [v * v * sx + 2 * v * t * mx + t * t * ex, v * v * sy + 2 * v * t * my + t * t * ey];
+    };
+    const sub = (t0, t1) => {
+      const p0 = at(t0), p2 = at(t1), pm = at((t0 + t1) / 2);
+      return [p0, [2 * pm[0] - (p0[0] + p2[0]) / 2, 2 * pm[1] - (p0[1] + p2[1]) / 2], p2];
+    };
+    twisted(ctx3, sub(0, k), inv, 1);
+    if (k < 1) twisted(ctx3, sub(k, 1), inv, 0.4);
+    ctx3.save();
+    ctx3.fillStyle = inv ? P.gindei : P.sumi;
+    ctx3.beginPath();
+    ctx3.arc(sx, sy, 1, 0, TAU5);
+    ctx3.fill();
+    ctx3.restore();
+  }
+  function drawCoreTug(ctx3, sx, sy, u, dir) {
+    if (u <= 0 || u >= 1) return;
+    const L = 18 * Math.sin(Math.PI * u), ux = Math.cos(dir), uy = Math.sin(dir);
+    ctx3.save();
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 0.7;
+    ctx3.lineCap = "butt";
+    const seg = (a, b, al) => {
+      ctx3.globalAlpha = al;
+      ctx3.beginPath();
+      ctx3.moveTo(sx + ux * L * a, sy + uy * L * a + Math.sin(Math.PI * a) * 0.8);
+      ctx3.lineTo(sx + ux * L * b, sy + uy * L * b + Math.sin(Math.PI * b) * 0.8);
+      ctx3.stroke();
+    };
+    seg(0, 0.6, 1);
+    seg(0.6, 0.85, 0.5);
+    seg(0.85, 1, 0.2);
+    ctx3.restore();
+  }
+  function drawYoriStaff(ctx3, x, yFloor, time2, area = "A1") {
+    const a = 12 * D2R, tx = x + Math.sin(a) * 20, ty = yFloor - Math.cos(a) * 20;
+    ctx3.save();
+    ctx3.lineJoin = "round";
+    ctx3.lineCap = "round";
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 2;
+    ctx3.beginPath();
+    ctx3.moveTo(x, yFloor + 1);
+    ctx3.quadraticCurveTo((x + tx) / 2 + 1, (yFloor + ty) / 2, tx, ty);
+    ctx3.stroke();
+    ctx3.strokeStyle = P.hiwada;
+    ctx3.lineWidth = 1;
+    ctx3.stroke();
+    const sw2 = Math.sin(time2 * TAU5 / 2.4), fa = -40 * D2R + sw2 * 0.06;
+    ctx3.save();
+    ctx3.translate(tx + 1.5, ty - 2);
+    ctx3.rotate(fa);
+    poly(ctx3, [[0, -1.6], [6, -2.2 + sw2 * 0.5], [5.6, 1.8 + sw2 * 0.5], [0, 1.4]], inBand(mix(P.torinoko, (AREA_ART[area] ?? AREA_ART.A1).bg, 0.25), area), P.sumi, 0.5);
+    ctx3.restore();
+    ctx3.save();
+    ctx3.translate(tx, ty - 2.6);
+    ctx3.rotate(a);
+    ctx3.fillStyle = P.kinu;
+    ctx3.fillRect(-1.6, -1.6, 3.2, 3.2);
+    ctx3.strokeStyle = P.usuzumi;
+    ctx3.lineWidth = 0.4;
+    ctx3.beginPath();
+    for (let k = -1; k <= 1; k += 0.8) {
+      ctx3.moveTo(-1.6, k);
+      ctx3.lineTo(1.6, k);
+    }
+    ctx3.stroke();
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 0.8;
+    ctx3.strokeRect(-2, -2, 4, 4);
+    ctx3.restore();
+    ctx3.restore();
+  }
+  function drawLamp(ctx3, x, yFloor, time2) {
+    const top = yFloor - 22, fy = top - 1.2, sw2 = Math.sin(time2 * TAU5 * 1.3) * 0.5;
+    ctx3.save();
+    ctx3.lineJoin = "round";
+    ctx3.lineCap = "round";
+    ctx3.fillStyle = rgba(P.gofun, 0.06);
+    ctx3.beginPath();
+    ctx3.ellipse(x, fy, 44, 34, 0, 0, TAU5);
+    ctx3.fill();
+    ctx3.fillStyle = rgba(P.gofun, 0.1);
+    ctx3.beginPath();
+    ctx3.ellipse(x, fy, 28, 22, 0, 0, TAU5);
+    ctx3.fill();
+    line(ctx3, [[x, yFloor], [x, top]], 1, P.hiwada);
+    line(ctx3, [[x - 2.5, yFloor], [x + 2.5, yFloor]], 0.8, P.hiwada);
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 0.6;
+    ctx3.beginPath();
+    ctx3.moveTo(x - 3, top - 0.6);
+    ctx3.quadraticCurveTo(x, top + 1.6, x + 3, top - 0.6);
+    ctx3.stroke();
+    ctx3.fillStyle = P.ni;
+    ctx3.beginPath();
+    ctx3.moveTo(x - 2, fy);
+    ctx3.quadraticCurveTo(x - 2.1, fy - 3, x + sw2 * 0.6, fy - 6);
+    ctx3.quadraticCurveTo(x + 2.1, fy - 3, x + 2, fy);
+    ctx3.quadraticCurveTo(x, fy + 1.4, x - 2, fy);
+    ctx3.fill();
+    ctx3.fillStyle = P.gofun;
+    ctx3.fillRect(x - 0.5, fy - 2.2, 1, 1.4);
+    ctx3.restore();
+  }
+  function drawOffering(ctx3, x, yFloor, area = "A2") {
+    const [lo, hi] = DECO_L[area] ?? DECO_L.A2, stem = bandTop(P.byakuroku, area, lo, hi), fl = bandTop(P.torinoko, area, lo, hi);
+    ctx3.save();
+    for (const [dx, h, bend] of [[-1.2, 5.6, -0.8], [0, 6, 0.3], [1.3, 5, 1]]) line(ctx3, [[x + dx * 0.4, yFloor], [x + dx + bend, yFloor - h]], 0.5, stem);
+    ctx3.fillStyle = fl;
+    for (const [dx, dy] of [[-2, -5.6], [0.3, -6], [2.3, -5], [1, -4]]) {
+      ctx3.beginPath();
+      ctx3.arc(x + dx, yFloor + dy, 0.75, 0, TAU5);
+      ctx3.fill();
+    }
+    ctx3.restore();
+  }
+  function drawSeats(ctx3, x, yFloor, n = 6, opt = {}) {
+    const area = "A5", fill = inBand(atL(mix(P.nibi, AREA_ART.A5.bg, 0.4), 20), area), pos = [];
+    const front = Math.ceil(n / 2);
+    for (let i = 0; i < n; i++) {
+      const back = i >= front, j = back ? i - front : i;
+      pos.push([x + j * 18 + (back ? 6 : 0), yFloor - (back ? 4 : 0) - 1.5]);
+    }
+    ctx3.save();
+    ctx3.lineJoin = "round";
+    for (const i of pos.map((_, i2) => i2).sort((a, b) => pos[a][1] - pos[b][1])) {
+      const [cx, cy] = pos[i];
+      ctx3.beginPath();
+      ctx3.ellipse(cx, cy, 6, 2, 0, 0, TAU5);
+      ctx3.fillStyle = fill;
+      ctx3.fill();
+      ctx3.strokeStyle = rgba(P.gindei, 0.75);
+      ctx3.lineWidth = 0.5;
+      ctx3.stroke();
+      ctx3.strokeStyle = rgba(P.gindei, 0.4);
+      ctx3.lineWidth = 0.4;
+      ctx3.beginPath();
+      ctx3.ellipse(cx, cy, 3.6, 1.1, 0, 0, TAU5);
+      ctx3.stroke();
+      if (opt.huskAt === i) drawHusk(ctx3, cx, cy + 1, "reach", "A5", -1, 3);
+      else if (opt.ghosts) {
+        ctx3.strokeStyle = rgba(P.gindei, 0.8);
+        ctx3.lineWidth = 0.5;
+        ctx3.beginPath();
+        ctx3.moveTo(cx - 4.5, cy);
+        ctx3.quadraticCurveTo(cx - 5, cy - 6, cx - 1.6, cy - 8);
+        ctx3.quadraticCurveTo(cx - 3, cy - 11.5, cx + 0.4, cy - 12);
+        ctx3.quadraticCurveTo(cx + 3, cy - 11.4, cx + 1.8, cy - 8);
+        ctx3.quadraticCurveTo(cx + 5, cy - 6, cx + 4.5, cy);
+        ctx3.stroke();
+      }
+    }
+    ctx3.restore();
+  }
+  function drawFarCore(ctx3, x, y, d, area) {
+    const r = d / 2, R = rng(hashStr("farcore" + area)), bg = (AREA_ART[area] ?? AREA_ART.A1).bg;
+    ctx3.save();
+    ctx3.lineJoin = "round";
+    ctx3.lineCap = "round";
+    if (area === "A3") line(ctx3, [[x, y - r], [x + 4, y - r - 30], [x + 2, y - r - 60]], 0.5, P.sumi);
+    ctx3.beginPath();
+    ctx3.arc(x, y, r, 0, TAU5);
+    ctx3.fillStyle = inBand(mix(P.murasaki, bg, 0.5), area);
+    ctx3.fill();
+    ctx3.strokeStyle = P.beni;
+    ctx3.lineWidth = d >= 20 ? 0.7 : 0.5;
+    ctx3.beginPath();
+    const turns = d >= 20 ? 4 : d >= 10 ? 3 : 2, N = turns * 24, ball = Math.max(0.6, d * 0.07);
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, a = t * turns * TAU5, rr = ball + (r - ball - 0.4) * t;
+      i ? ctx3.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.92) : ctx3.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.92);
+    }
+    ctx3.stroke();
+    ctx3.fillStyle = P.beni;
+    ctx3.beginPath();
+    ctx3.arc(x, y, ball, 0, TAU5);
+    ctx3.fill();
+    if (area === "A6") {
+      ctx3.strokeStyle = P.beni;
+      ctx3.lineWidth = 0.5;
+      ctx3.beginPath();
+      for (let i = 0; i < 4; i++) {
+        const a = i / 4 * TAU5 + 0.5, l1 = r + 12 + R() * 10;
+        ctx3.moveTo(x + Math.cos(a) * (r + 1), y + Math.sin(a) * (r + 1));
+        ctx3.lineTo(x + Math.cos(a) * l1, y + Math.sin(a) * l1);
+      }
+      ctx3.stroke();
+    }
+    for (let i = 0; i < Math.max(4, d * 0.6); i++) {
+      const a = R() * TAU5, dd = r + 1.5 + R() * Math.max(3, r * 0.4);
+      ctx3.fillStyle = R() < 0.6 ? P.kinpaku : P.kindei;
+      ctx3.globalAlpha = 0.85;
+      ctx3.fillRect(x + Math.cos(a) * dd, y + Math.sin(a) * dd, 0.7, 0.7);
+    }
+    ctx3.globalAlpha = 1;
+    if (area === "A7") {
+      const p = weaverPath(x - r * 0.35, y + r * 0.75, 24);
+      ctx3.fillStyle = KURO2;
+      ctx3.fill(p);
+      ctx3.strokeStyle = P.beni;
+      ctx3.lineWidth = 0.8;
+      ctx3.stroke(p);
+    }
+    ctx3.restore();
+  }
+  function drawCeilingCrack(ctx3, x, yCeil, len) {
+    ctx3.save();
+    line(ctx3, [[x - 15, yCeil + 1], [x - 8, yCeil + 2.6], [x - 2, yCeil + 1.4], [x + 5, yCeil + 3.2], [x + 15, yCeil + 1.6]], 0.6, rgba(P.usuzumi, 0.9));
+    ctx3.strokeStyle = P.beni;
+    ctx3.lineCap = "butt";
+    ctx3.lineWidth = 0.5;
+    ctx3.beginPath();
+    ctx3.moveTo(x - 2, yCeil + 1.6);
+    ctx3.lineTo(x - 2, yCeil + len * 0.8);
+    ctx3.stroke();
+    ctx3.lineWidth = 0.3;
+    ctx3.beginPath();
+    ctx3.moveTo(x - 2, yCeil + len * 0.8);
+    ctx3.lineTo(x - 2, yCeil + len);
+    ctx3.stroke();
+    ctx3.restore();
   }
 
   // src/art/ui.ts
@@ -28173,6 +28304,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       }
       return r;
     }
+    if (v.scene) {
+      const bw = Math.max(110, Math.min(200, Math.ceil(textW("narr", v.lines.slice(0, 2)) + 26))), bh = n === 2 ? 34 : 22;
+      if (!v.lines.length) return topRow(MEM_W, MEM_H, avoid);
+      const hr = fitRow(MEM_W + 6 + bw, MEM_H, avoid, true);
+      if (hr) return { ...hr, lay: "h" };
+      const vr = fitRow(Math.max(MEM_W, bw), MEM_H + 4 + bh, avoid, false);
+      if (vr) return { ...vr, lay: "v" };
+      return { ...topRow(MEM_W + 6 + bw, MEM_H, avoid), lay: "h" };
+    }
     if (v.kind === "guard") return topRow(Math.min(230, Math.ceil(14 + tw + 28)), 22, avoid);
     if (v.kind === "memory") {
       const lines = v.lines.length > 0, bw = Math.max(120, Math.min(200, Math.ceil(tw + 26))), bh = n === 2 ? 34 : 22;
@@ -28311,6 +28451,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     return b;
   }
   function prebakeCaption(v, s) {
+    if (v.scene) {
+      bakeSato4(s);
+      if (v.lines.length) {
+        const n = Math.min(2, v.lines.length), bh = n === 2 ? 34 : 22, pv = { kind: "narr", lines: v.lines.slice(0, 2), chars: Infinity, inT: 1, outK: 0 };
+        const bw = Math.max(110, Math.min(200, Math.ceil(textW("narr", pv.lines) + 26)));
+        for (const w of /* @__PURE__ */ new Set([bw, Math.max(MEM_W, bw)])) baked(pv, { x: 0, y: 0, w, h: bh }, s);
+      }
+      return;
+    }
     if (v.kind === "memory") {
       bakeMemory(v.memory ?? 1, s);
       if (v.lines.length) {
@@ -28322,7 +28471,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     if (v.lines.length) baked(v, captionRect(v, []), s);
   }
   function drawCaption(ctx3, v, time2, avoid) {
-    if (v.kind === "memory") {
+    if (v.kind === "memory" || v.scene) {
       drawMemoryCaption(ctx3, v, time2, avoid);
       return;
     }
@@ -28477,7 +28626,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ctx3.save();
     ctx3.globalAlpha = 1 - Math.min(1, v.outK);
     const hz = r.lay === "h", wx = hz ? r.x : Math.round(r.x + (r.w - MEM_W) / 2);
-    drawMemory(ctx3, k, wx, r.y, open2);
+    if (v.scene) drawScene(ctx3, v.scene, wx, r.y, open2);
+    else drawMemory(ctx3, k, wx, r.y, open2);
     if (v.lines.length && open2 >= 1) {
       const n = Math.min(2, v.lines.length), bh = n === 2 ? 34 : 22, bw = hz ? r.w - MEM_W - 6 : r.w;
       const pv = { kind: "narr", lines: v.lines.slice(0, 2), chars: v.chars, inT: 1, outK: 0 }, pr = { x: hz ? r.x + MEM_W + 6 : r.x, y: hz ? r.y + Math.round((MEM_H - bh) / 2) : r.y + MEM_H + 4, w: bw, h: bh };
@@ -29242,6 +29392,19 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       c.save();
       c.translate(560 - 240 + 200, 130);
       drawCaption(c, { kind: "memory", memory: 2, lines: ["\u5E03\u5730\u3054\u3068\u306B\u3001\u3072\u3068\u308A\u306E\u7E54\u308A\u624B\u3002", "\u7E54\u308A\u624B\u306F\u3001\u5E03\u3092\u611B\u3057\u305F"], chars: Infinity, inT: 2, outK: 0 }, time2, []);
+      c.restore();
+    });
+    row("ST-A19 \u91CC\u306E\u5C0F\u7A93 sato4\uFF08\u3044\u307E\u30FB\u8A9E\u308A a \u306E\u6599\u7D19\u30FB\u5E73\u5857\u308A\uFF09\u3092 \u8A18\u61B6 4\uFF08\u904E\u53BB\u30FB\u767D\u63CF\uFF09\u3068\u4E26\u3079\u3066 \uFF0F \u7E70\u308A\u958B\u304D 0.5 \uFF0F \u8A9E\u308A\u3064\u304D\uFF08\u6A2A\u7D44\u307F\uFF09", 62 + 56, (c) => {
+      paper(c, "A1", 0, 0, W, 62 + 56);
+      drawMemory(c, 4, 10, 6, 1);
+      label(c, "\u8A18\u61B6 4\uFF08\u904E\u53BB\uFF09", 70, 63);
+      drawScene(c, "sato4", 146, 6, 1);
+      label(c, "\u91CC\u306E\u5C0F\u7A93 sato4\uFF08\u3044\u307E\uFF09", 206, 63);
+      drawScene(c, "sato4", 282, 6, 0.5);
+      label(c, "\u7E70\u308A\u958B\u304D 0.5", 342, 63);
+      c.save();
+      c.translate(560 - 240 + 150, 62);
+      drawCaption(c, { kind: "narr", scene: "sato4", lines: ["\u91CC\u306E\u8981\u304C\u3001\u307E\u305F\u9CF4\u308B\u3002", "\u9577\u8001\u306E\u59FF\u304C\u3001\u306A\u3044\u3002"], chars: Infinity, inT: 2, outK: 0 }, time2, []);
       c.restore();
     });
     row("\u5E30\u308A\u306E\u7CF8\uFF08A7 / A8 \u306E 2 \u7248 \xD7 \u5F35\u308A 0 / 1\uFF09\u30FB\u82AF\u3078\u5F15\u304B\u308C\u308B\u7CF8 u=0.5 \u30FB\u307B\u3069\u304F\u8005\u306E\u624B open 1 grip 0 / 1 \u3068\u53D6\u3089\u308C\u305F\u7CF8\uFF08A6\uFF09", 140, (c) => {
@@ -33552,6 +33715,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       };
     },
     events: g.tele.events,
+    sfxCount,
     warp(roomId, x, y) {
       ensureStarted();
       return g.debugWarp(roomId, x, y);

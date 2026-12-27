@@ -194,8 +194,8 @@ async function a2more(b) {
   await until(p, () => __mv.op.state().scene === 'a2', 6000);
   const say = await until(p, () => { const s = __mv.op.state(), c = s.captions.find((x) => x.id === 'a2s'); return c ? { lines: c.lines, locked: s.locked, t: s.t } : null; }, 3000);
   ok('a2: 手を伸ばす間に水門番「引かれる……逃げな」（ロック中・吹き出し）', say && say.lines[0] === '引かれる……逃げな' && say.locked && say.t <= 0.7, say);
-  await sleep(900);
-  const ps = await p.evaluate(() => __mv.game.particles.filter((q) => q.color === '#3a4a78').map((q) => ({ vx: q.vx, vy: q.vy })));
+  // 粒が出る瞬間は描画の重さで前後するので、出るまで待って取る
+  const ps = (await until(p, () => { const a = __mv.game.particles.filter((q) => q.color === '#3a4a78').map((q) => ({ vx: q.vx, vy: q.vy })); return a.length ? a : null; }, 3000)) || [];
   ok('a2: ほどけた糸は真上〜右上へ昇る（vx 0〜30・vy < 0）', ps.length > 0 && ps.every((q) => q.vx >= 0 && q.vx <= 30 && q.vy < 0), ps.slice(0, 3));
   await until(p, () => !__mv.op.state().scene, 4000);
   const e = await lastEnd(p, 'a2');

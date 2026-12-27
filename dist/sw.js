@@ -1,5 +1,5 @@
 // Service Worker（MOBILE §6.2）: ページ本体はネット優先（オフライン時だけキャッシュ）、アイコン等はキャッシュ優先＋裏で更新。新版はすぐ有効にする
-const CACHE = 'tsumugi-39e8e5185e';
+const CACHE = 'tsumugi-4b2174ed85';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon-180.png'];
 self.addEventListener('install', (e) => {
   self.skipWaiting();
