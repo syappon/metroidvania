@@ -18,6 +18,7 @@ export interface CaptionView {
   emblem?: GuardWho;                         // guard: 左の印（B2〜B7、エンディング一の終わりは 'loom'）
   memory?: MemK;                             // memory: 何個目の結び目の記憶か（小窓の絵と料紙）。lines が空なら絵だけ（2 回目以降の周回）
   voiceStage?: 1 | 2 | 3 | 4;                // voice: ほどく者の声の段（k1〜2: 1 / k3〜4: 2 / k5〜6: 3 / k7・B8: 4）。省略は 1（既存の絵）
+  scene?: 'sato4';                          // narr: 帯の左に「いま」の小窓（ST-2 §15.3 の里 k4）。無ければ変更前と同じ
 }
 type Rect = { x: number; y: number; w: number; h: number; btn?: boolean; lay?: 'v' | 'h' };
 const KURO = '#0c070c';
