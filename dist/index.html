@@ -84,8 +84,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     wallJumpVx: 150,
     wallJumpVy: 390,
     wallJumpLock: 0.15,
-    pogo: 360,
-    pogo2: 420,
+    // 下突きの跳ね返り（CB-1 §3.5.2）: 頂点固定。基準 = max(敵の上端, 足元) から H 上、足元から最低 pogoMinRise
+    pogoApex: 48,
+    pogoApex2: 60,
+    pogoMinRise: 24,
+    pogoSafe: 0.1,
+    pogoStopFrames: 3,
+    upSlashW: 20,
     slam: 720,
     slamRadius: 24,
     slamDamage: 3,
@@ -268,6 +273,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     released(a) {
       return this.releasedNow.has(a);
     }
+    /** このステップの押下・離しを次のステップへ持ち越す（ヒットストップ中の取りこぼし防止: CB-1 §3.5.2） */
+    carryOver() {
+      for (const a of this.pressedNow) this.pressedQ.add(a);
+      for (const a of this.releasedNow) this.releasedQ.add(a);
+      this.pressedNow = /* @__PURE__ */ new Set();
+      this.releasedNow = /* @__PURE__ */ new Set();
+    }
     /** メニュー系で押下を消費 */
     consume(a) {
       this.pressedNow.delete(a);
@@ -351,6 +363,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ["\u79FB\u52D5", "\u5DE6\u30B9\u30C6\u30A3\u30C3\u30AF / \u5341\u5B57"],
     ["\u30B8\u30E3\u30F3\u30D7", "A"],
     ["\u653B\u6483", "X"],
+    ["\u4E0A\u5207\u308A", "\u2191 + X"],
+    ["\u4E0B\u7A81\u304D\uFF08\u6575\u3067\u8DF3\u306D\u308B\uFF09", "\u7A7A\u4E2D\u3067 \u2193 + X"],
     ["\u30C0\u30C3\u30B7\u30E5", "B"],
     ["\u9264\u7CF8", "Y"],
     ["\u67D3\u3081\u66FF\u3048", "RB"],
@@ -414,6 +428,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       "\u5DE6\u3067\u6B69\u304F\u30FB\u8DF3 \u8DF3\u3076\u30FB\u91DD \u65AC\u308B\u30FB\u2191\u3067\u8ABF\u3079\u308B",
       "\u5DE6\u30B9\u30C6\u30A3\u30C3\u30AF\u79FB\u52D5 A\u8DF3 X\u653B\u6483 B\u75BE\u8D70 Y\u9264\u7CF8 RB\u67D3\u3081\u66FF\u3048 LB\u7E2B\u3044\u76F4\u3057 \u2191\u8ABF\u3079\u308B Back\u5730\u56F3 Start\u4E2D\u65AD"
     ),
+    /** 初めて敵を倒したときの手ほどき（CB-1 §3.5.2） */
+    strike: T(
+      "{up}+{attack} \u3067\u4E0A\u3092\u65AC\u308B\uFF0F\u7A7A\u4E2D\u3067 {down}+{attack} \u3067\u4E0B\u7A81\u304D\uFF08\u6575\u3092\u7A81\u304F\u3068\u8DF3\u306D\u308B\uFF09",
+      "\u30B9\u30C6\u30A3\u30C3\u30AF\u4E0A+\u91DD \u3067\u4E0A\u3092\u65AC\u308B\uFF0F\u7A7A\u4E2D\u3067\u30B9\u30C6\u30A3\u30C3\u30AF\u4E0B+\u91DD \u3067\u4E0B\u7A81\u304D\uFF08\u6575\u3092\u7A81\u304F\u3068\u8DF3\u306D\u308B\uFF09",
+      "\u2191+X \u3067\u4E0A\u3092\u65AC\u308B\uFF0F\u7A7A\u4E2D\u3067 \u2193+X \u3067\u4E0B\u7A81\u304D\uFF08\u6575\u3092\u7A81\u304F\u3068\u8DF3\u306D\u308B\uFF09"
+    ),
     /** 「操作一覧」を閉じる */
     keysClose: T("{ok} / {pause} \u3067\u9589\u3058\u308B", "\u30BF\u30C3\u30D7\u3067\u9589\u3058\u308B", "A / Start \u3067\u9589\u3058\u308B"),
     /** エンディングの「〜でタイトルへ」 */
@@ -433,6 +453,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ["\u4E0A\u30FB\u4E0B\uFF08\u8ABF\u3079\u308B\uFF09", "\u2191 \u2193", "W S", "W S"],
     ["\u30B8\u30E3\u30F3\u30D7", "Z", "Space", "Space"],
     ["\u653B\u6483", "X", "\u5DE6\u30AF\u30EA\u30C3\u30AF", "J / Enter"],
+    ["\u4E0A\u5207\u308A", "\u2191+X", "W+\u30AF\u30EA\u30C3\u30AF", "W+J / Enter"],
+    ["\u4E0B\u7A81\u304D\uFF08\u6575\u3067\u8DF3\u306D\u308B\uFF09", "\u7A7A\u4E2D \u2193+X", "\u7A7A\u4E2D S+\u30AF\u30EA\u30C3\u30AF", "\u7A7A\u4E2D S+J / Enter"],
     ["\u30C0\u30C3\u30B7\u30E5", "C", "\u53F3\u30AF\u30EA\u30C3\u30AF", "K"],
     ["\u9264\u7CF8", "V", "E / \u30B5\u30A4\u30C9\u30DC\u30BF\u30F3", "L / E"],
     ["\u67D3\u3081\u66FF\u3048", "F", "F", "U / F"],
@@ -9205,6 +9227,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       case "attack":
         noise(0.05, 0.3, 2e3);
         break;
+      // 上切り（CB-1 §3.5.4）: 攻撃の音を半音 3 つ上げる
+      case "attackUp":
+        noise(0.05, 0.3, 2e3 * Math.pow(2, 3 / 12));
+        break;
+      // 下突きの跳ね返り: 糸を弾く「ぽん」＝三角波 660→990 Hz 0.06 秒＋短いノイズの擦れ
+      case "pogo":
+        tone("triangle", 660, 990, 0.06, 0.35);
+        noise(0.03, 0.15, 3e3);
+        break;
       case "hurt":
         tone("sawtooth", 400, 80, 0.25, 0.4);
         break;
@@ -9285,6 +9316,25 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   // src/player.ts
   var approach = (v, t, d) => v < t ? Math.min(t, v + d) : Math.max(t, v - d);
   var CLING = (c) => c === "#" || c === "h" || c === "x";
+  function pogoSpeed(rise, dt = 1 / 60) {
+    const a = PHYS.gravity * dt;
+    const apex = (v) => {
+      let y = 0, vy = v, best = 0;
+      for (let i = 0; i < 200 && vy > 0; i++) {
+        vy -= a;
+        if (vy > 0) y += vy * dt;
+        best = Math.max(best, y);
+      }
+      return best;
+    };
+    let lo = Math.sqrt(2 * PHYS.gravity * rise), hi = lo + a * 2;
+    for (let i = 0; i < 30; i++) {
+      const m = (lo + hi) / 2;
+      if (apex(m) < rise) lo = m;
+      else hi = m;
+    }
+    return hi;
+  }
   var Player = class {
     constructor(x, y) {
       this.facing = 1;
@@ -9307,8 +9357,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.attackT = 0;
       this.attackCd = 0;
       this.attackDown = false;
+      this.attackUp = false;
+      this.attackH = 24;
       this.attackHits = /* @__PURE__ */ new Set();
       this.pogoDone = false;
+      /** 跳ね返り直後の、敵・ボスの体の接触ダメージを受けない残り秒（DESIGN §3.5.2） */
+      this.pogoSafe = 0;
       this.holdX = 0;
       this.thrown = false;
       this.healT = 0;
@@ -9332,6 +9386,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.b = makeBody(x, y, PLAYER_W, PLAYER_H);
       this.lastSafe = { x, y };
       this.lastSafeFixed = { x, y };
+    }
+    get attackDir() {
+      return this.attackDown ? "down" : this.attackUp ? "up" : "side";
     }
     get cx() {
       return this.b.x + this.b.w / 2;
@@ -9365,17 +9422,30 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       if (this.attackT <= 0) return null;
       const b = this.b;
       const aw = g2.st.attackW;
-      if (this.attackDown) return { x: this.cx - 8, y: b.y + b.h - 4, w: 16, h: aw, down: true };
-      return { x: this.facing > 0 ? b.x + b.w : b.x - aw, y: b.y + 4, w: aw, h: PHYS.attackH, down: false };
+      if (this.attackDown) return { x: this.cx - 8, y: b.y + b.h - 4, w: 16, h: aw, down: true, dir: "down" };
+      if (this.attackUp) return { x: this.cx - PHYS.upSlashW / 2, y: b.y + 4 - aw, w: PHYS.upSlashW, h: aw, down: false, dir: "up" };
+      return { x: this.facing > 0 ? b.x + b.w : b.x - aw, y: b.y + 4, w: aw, h: PHYS.attackH, down: false, dir: "side" };
     }
-    pogo(g2) {
-      if (this.pogoDone) return;
+    /** 下突きの跳ね返り（CB-1 §3.5.2）。頂点 = max(敵の上端, 足元) − H（W05 で 3.75 タイル）、足元から最低 1.5 タイル。
+     *  跳ねたら true（1 振りにつき 1 回） */
+    pogo(g2, enemyTop) {
+      if (this.pogoDone) return false;
       this.pogoDone = true;
-      this.b.vy = -(g2.st.has("W05") ? PHYS.pogo2 : PHYS.pogo);
+      const H = g2.st.has("W05") ? PHYS.pogoApex2 : PHYS.pogoApex;
+      const ref = Math.max(enemyTop, this.feet);
+      const rise = Math.max(this.feet - (ref - H), PHYS.pogoMinRise);
+      this.b.vy = -pogoSpeed(rise);
       this.canDouble = true;
       this.airDashLeft = g2.st.airDashes;
       this.cutable = false;
+      this.coyote = 0;
       this.slam = false;
+      this.dashT = 0;
+      this.cling = 0;
+      this.glide = false;
+      this.pogoSafe = PHYS.pogoSafe;
+      this.combo.add("pogo");
+      return true;
     }
     update(g2, dt) {
       const st = g2.st, inp = g2.input, room = g2.room, b = this.b;
@@ -9387,6 +9457,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.wallLock -= dt;
       this.attackT -= dt;
       this.attackCd -= dt;
+      this.pogoSafe -= dt;
       this.inv -= dt;
       this.hurtLock -= dt;
       this.dropT -= dt;
@@ -9414,13 +9485,16 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           g2.burst(this.cx, this.cy, "#ffeedd", 10);
         }
       } else this.healT = 0;
-      if (inp.pressed("attack") && this.attackCd <= 0 && !this.hook && !healing) {
+      const examine = grounded && inp.pressed("up") && g2.canExamine();
+      if (inp.pressed("attack") && this.attackCd <= 0 && !this.hook && !healing && !examine) {
         this.attackT = PHYS.attackTime;
         this.attackCd = st.attackCd;
         this.attackDown = !grounded && D && !swim;
+        this.attackUp = !this.attackDown && U;
+        this.attackH = st.attackW;
         this.attackHits.clear();
         this.pogoDone = false;
-        sfx("attack");
+        sfx(this.attackUp ? "attackUp" : "attack");
       }
       if (inp.held("attack")) {
         this.holdX += dt;
@@ -9704,6 +9778,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       if (this.attackT > 0 && this.attackDown) {
         ctx3.moveTo(0, 20);
         ctx3.lineTo(0, 34);
+      } else if (this.attackT > 0 && this.attackUp) {
+        ctx3.moveTo(2, 12);
+        ctx3.lineTo(2, -12);
       } else if (this.attackT > 0) {
         ctx3.moveTo(6, 14);
         ctx3.lineTo(22, 14);
@@ -9712,6 +9789,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         ctx3.lineTo(9, 6);
       }
       ctx3.stroke();
+      if (this.attackT > 0 && this.attackUp) {
+        const aw = this.attackH;
+        ctx3.strokeStyle = "rgba(255,255,255,0.8)";
+        ctx3.beginPath();
+        ctx3.ellipse(0, 4, 10, aw, 0, Math.PI * 7 / 6, Math.PI * 11 / 6);
+        ctx3.stroke();
+      }
       if (this.glide) {
         ctx3.fillStyle = "rgba(240,220,180,0.7)";
         ctx3.fillRect(-12, 0, 24, 3);
@@ -9837,6 +9921,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     die(g2) {
       this.dead = true;
+      if (!this.isBoss) g2.onEnemyKilled();
       g2.burst(this.cx, this.cy, "#ffffff", 10);
       const n = 1 + Math.floor(Math.random() * 3);
       for (let i = 0; i < n; i++) g2.spawnGrain(this.cx, this.cy);
@@ -12936,6 +13021,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.endingStats = { time: 0, collected: 0, deaths: 0 };
       this.fadeT = 0;
       this.freezeT = 0;
+      /** 下突きの跳ね返りのヒットストップ（残りフレーム数。CB-1 §3.5.2） */
+      this.hitStopF = 0;
       this.toast = null;
       this.banner = null;
       this.loreText = null;
@@ -12949,6 +13036,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       /** 凍結床（B7 の②）: 列 x0..x1・床の行 y（タイル）、残り秒 t。摩擦 0.2 */
       this.ice = [];
       this.crushT = 0;
+      /** 跳ね返りの演出（当たった点に白い輪）。描画専用 */
+      this.pogoFx = null;
       this.checkFlashT = 0;
       this.saveSpinT = 0;
       this.input = input2;
@@ -12962,6 +13051,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.dyingT = 0;
       this.freezeT = 0;
       this.fadeT = 0;
+      this.hitStopF = 0;
       this.banner = null;
       this.loreText = null;
       this.toast = null;
@@ -13211,6 +13301,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         this.freezeT -= dt;
         return;
       }
+      if (this.hitStopF > 0) {
+        this.hitStopF--;
+        inp.carryOver();
+        return;
+      }
       if (this.fadeT > 0) {
         this.fadeT -= dt;
         if (this.fadeT > 0.1) return;
@@ -13249,6 +13344,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       for (const e of this.enemies) {
         if (e.dead || !e.tangible(this) || !e.contactActive(this) || e.contact <= 0) continue;
         if (e.isBoss && (!this.bossActive || e.introT > 0)) continue;
+        if (p.pogoSafe > 0) continue;
         if (overlap(e.b.x + 1, e.b.y + 1, e.b.w - 2, e.b.h - 2, p.b.x, p.b.y, p.b.w, p.b.h)) this.damagePlayer(e.contact, e.kind, e.cx);
       }
       this.enemies = this.enemies.filter((e) => !e.dead);
@@ -13298,15 +13394,23 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         if (e.isBoss && (!this.bossActive || e.introT > 0)) continue;
         if (!overlap(box.x, box.y, box.w, box.h, e.b.x, e.b.y, e.b.w, e.b.h)) continue;
         p.attackHits.add(e);
-        if (e.hit(this, dmg, p.cx, box.down)) {
+        const target = e.isBoss ? e.bossId : e.kind;
+        const ok = e.hit(this, dmg, p.cx, box.down);
+        if (ok) {
           sfx("hit");
           this.gainEnergy(st.hitEnergy);
           this.burst(e.cx, e.cy, "#fff8e0", 4);
         }
-        if (box.down) p.pogo(this);
+        this.tele.emit("attackHit", ok ? { dir: box.dir, target, room: this.room.def.id } : { dir: box.dir, target, room: this.room.def.id, blocked: true });
+        if (box.down && p.pogo(this, e.b.y)) {
+          this.hitStopF = PHYS.pogoStopFrames;
+          this.shake(0.06);
+          sfx("pogo");
+          this.pogoFx = { x: p.cx, y: Math.max(e.b.y, box.y), t: 0 };
+          this.tele.emit("pogo", { target, room: this.room.def.id, vy: Math.round(p.b.vy) });
+        }
       }
       this.story.onAttackBox(box);
-      if (box.down && this.room.overlapsChar(box.x, box.y, box.w, box.h, "^")) p.pogo(this);
       const r = this.room;
       const x0 = Math.floor(box.x / TILE), x1 = Math.floor((box.x + box.w - 0.01) / TILE);
       const y0 = Math.floor(box.y / TILE), y1 = Math.floor((box.y + box.h - 0.01) / TILE);
@@ -13447,16 +13551,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         if (ov && g2.fromBelow && p.b.vy < 0) this.passGate(g2);
       }
       if (inp.pressed("up") && p.b.onGround) {
-        let best = null;
-        let bd = 1e9;
-        for (const e of this.ents) {
-          if (e.kind !== "save" && e.kind !== "warp" && e.kind !== "lore") continue;
-          const dx = Math.abs(p.cx - (e.x + 8)), dy = Math.abs(p.feet - (e.y + 16));
-          if (dx < 20 && dy < 20 && dx < bd) {
-            bd = dx;
-            best = e;
-          }
-        }
+        const { best, bd } = this.examineEnt();
         const npc = this.story.nearestNpc();
         if (npc && (!best || npc.dx < bd)) this.story.talk(npc.n);
         else if (best) this.interact(best);
@@ -13480,6 +13575,34 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       if (before && !this.grains.length) {
         for (const e of this.room.def.entities) if (e.kind === "grains") st.shortcuts.add(`${this.room.def.id}:grains${e.x},${e.y}`);
       }
+    }
+    /** ↑ で調べられる物（糸車・渡し機・刺繍文）のうち最寄り（横 20px・縦 20px 以内） */
+    examineEnt() {
+      const p = this.player;
+      let best = null;
+      let bd = 1e9;
+      for (const e of this.ents) {
+        if (e.kind !== "save" && e.kind !== "warp" && e.kind !== "lore") continue;
+        const dx = Math.abs(p.cx - (e.x + 8)), dy = Math.abs(p.feet - (e.y + 16));
+        if (dx < 20 && dy < 20 && dx < bd) {
+          bd = dx;
+          best = e;
+        }
+      }
+      return { best, bd };
+    }
+    /** いま ↑ を押せば調べ（話し）になるか。上切りより「調べる」を優先するのに使う（CB-1 §3.5） */
+    canExamine() {
+      if (!this.player.b.onGround) return false;
+      return !!this.examineEnt().best || !!this.story.nearestNpc();
+    }
+    /** 雑魚を倒した（Enemy.die）。初めての撃破で一度だけ上切り・下突きの手ほどき（CB-1 §3.5.2。導入演出のロック中は出さない） */
+    onEnemyKilled() {
+      const st = this.st;
+      if (st.flags.has("strikeTaught") || this.story.locked || this.mode !== "play") return;
+      st.flags.add("strikeTaught");
+      this.showHint("strike", 4);
+      writeSave(st);
     }
     /** 縫い留めた結び目の数（B1〜B7。B8 は数えない） */
     knotCount() {
@@ -14058,6 +14181,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       }
     }
     updateParticles(dt) {
+      if (this.pogoFx) {
+        this.pogoFx.t += dt;
+        if (this.pogoFx.t > 0.25) this.pogoFx = null;
+      }
       for (const p of this.particles) {
         p.t += dt;
         p.vy += 300 * dt;
@@ -14136,6 +14263,1018 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     const open2 = (x, y) => x >= 0 && y >= 0 && x < tw && y < th && !"#Ixhrb|^".includes(def.tiles[y][x]) && !doorCells.has(y * tw + x);
     for (let y = th - 2; y > 0; y--) for (let x = 1; x < tw - 1; x++) if (open2(x, y) && open2(x, y - 1)) return [x, y];
     return [2, 2];
+  }
+
+  // src/art/core.ts
+  var P = {
+    sumi: "#1e1a17",
+    usuzumi: "#5b544c",
+    gofun: "#f4efe2",
+    torinoko: "#e6d6b0",
+    kinu: "#d9c89e",
+    odo: "#c19a4b",
+    taisha: "#9a5a32",
+    hiwada: "#6b3f2a",
+    shu: "#d9402b",
+    ni: "#e0703a",
+    suou: "#8e2f45",
+    beni: "#d23a7a",
+    gunjo: "#2f4fa0",
+    ai: "#23365e",
+    byakugun: "#8fb8d0",
+    rokusho: "#3f8a6a",
+    byakuroku: "#a8cfa8",
+    moegi: "#a8c050",
+    koki: "#4a2a5a",
+    kindei: "#d4ad4a",
+    kinpaku: "#e8c766",
+    gindei: "#a8adb3",
+    nibi: "#5f5a62",
+    murasaki: "#5a3a78",
+    shuBlock: "#e04a3a",
+    aiBlock: "#3a5ae0"
+  };
+  var AREA_ART = {
+    A1: { bg: "#d6c296", body: "#8a5a36", deep: "#6b4a2e", top: "#3f8a6a", acc: "#d4ad4a", deepL: 34, deep2L: 28 },
+    A2: { bg: "#182448", body: "#4a68a8", deep: "", top: "#8fb8d0", acc: "#a8adb3", deepL: 41.5, deep2L: null },
+    A3: { bg: "#3a1a14", body: "#8e5c3e", deep: "", top: "#c19a4b", acc: "#e0703a", deepL: 41.5, deep2L: null },
+    A4: { bg: "#1e2e1c", body: "#4f8a5a", deep: "", top: "#a8cfa8", acc: "#a8c050", deepL: 48.5, deep2L: 45 },
+    A5: { bg: "#1b1a22", body: "#6a6474", deep: "", top: "#a8adb3", acc: "#e04a3a", deepL: 40, deep2L: 37.5 },
+    A6: { bg: "#b89850", body: "#4a3020", deep: "", top: "#e8c766", acc: "#2f4fa0", deepL: 18, deep2L: 13 },
+    A7: { bg: "#c9d6dc", body: "#737f8b", deep: "", top: "#f4efe2", acc: "#8fb8d0", deepL: 46.5, deep2L: 41.5 },
+    A8: { bg: "#0c070c", body: "#6a4688", deep: "", top: "#d23a7a", acc: "#d4ad4a", deepL: 32, deep2L: 29 }
+  };
+  var BG_L = { A1: 79, A2: 15, A3: 14, A4: 17, A5: 10, A6: 64, A7: 85, A8: 2 };
+  var AREA_STYLE = {
+    A1: { dark: false, line: "#5b544c", kasumi: "#f4efe2", front: "#f4efe2", lt: "#c19a4b", dk: "#6b3f2a", silk: false },
+    // 暗い地の霞は地 +11〜13 の明度（重ねても背景の帯 地+15 を越えない）
+    A2: { dark: true, line: "#a8adb3", kasumi: "#34446a", front: "#2c3a60", lt: "#2f4fa0", dk: "#23365e", silk: false },
+    A3: { dark: true, line: "#d4ad4a", kasumi: "#4e3a33", front: "#45302a", lt: "#c19a4b", dk: "#3a1a14", silk: false },
+    A4: { dark: true, line: "#d4ad4a", kasumi: "#3c5238", front: "#34492f", lt: "#a8c050", dk: "#1e2e1c", silk: true },
+    A5: { dark: true, line: "#a8adb3", kasumi: "#3a3844", front: "#302e3a", lt: "#a8adb3", dk: "#1b1a22", silk: false },
+    // A6 金地（明るい地・暗い地形）: 霞は金雲＝地の帯の上限 L*79 以下。上縁色の金箔（ΔE ≤ 12）にならないよう彩度を落とす（§2.4-2 Round 3 改訂）
+    A6: { dark: false, line: "#6b3f2a", kasumi: "#d0b478", front: "#cdb070", lt: "#6b3f2a", dk: "#1e1a17", silk: false },
+    // A7 白霜（明るい地・中間の地形）: 線は銀泥より一段暗い鼠、霞は胡粉でなく白群寄り（上縁の胡粉の雪と ΔE > 12）
+    A7: { dark: false, line: "#7d8a96", kasumi: "#d3e1ea", front: "#d6e2ea", lt: "#a8adb3", dk: "#525c68", silk: true },
+    // A8 綻びの芯（黒紙 L*2）: 線は金泥、霞は裂け目の暗い紫（地 +10 まで）
+    A8: { dark: true, line: "#d4ad4a", kasumi: "#24152a", front: "#1e1122", lt: "#8a66a8", dk: "#0c070c", silk: true }
+  };
+  var styleOf = (area) => AREA_STYLE[area] ?? AREA_STYLE.A1;
+  function rimOf(area) {
+    return styleOf(area).dark ? "#d4ad4a" : area === "A6" ? "#f4efe2" : null;
+  }
+  var ART_AREAS = /* @__PURE__ */ new Set(["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8"]);
+  var artCfg = { enabled: true, hitbox: false, overlay: false, bgOnly: false, noVeil: false, veilOnly: false, veilMatte: "" };
+  function readHash() {
+    artCfg.enabled = !/classic/i.test(location.hash);
+  }
+  if (typeof location !== "undefined") {
+    readHash();
+    window.addEventListener("hashchange", readHash);
+  }
+  function artOn(area) {
+    return artCfg.enabled && !!area && ART_AREAS.has(area);
+  }
+  function setArt(on) {
+    artCfg.enabled = on;
+    try {
+      history.replaceState(null, "", on ? location.pathname + location.search : "#classic");
+    } catch {
+    }
+  }
+  function hashStr(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+  function rng(seed) {
+    let s = seed >>> 0 || 2654435769;
+    return () => {
+      s ^= s << 13;
+      s >>>= 0;
+      s ^= s >>> 17;
+      s ^= s << 5;
+      s >>>= 0;
+      return s / 4294967296;
+    };
+  }
+  function h1(i, seed) {
+    let x = Math.imul(i ^ seed, 668265261);
+    x ^= x >>> 15;
+    x = Math.imul(x, 2246822507);
+    x ^= x >>> 13;
+    return (x >>> 0) / 4294967296;
+  }
+  function noise1(x, seed = 0) {
+    const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
+    return h1(i, seed) * (1 - u) + h1(i + 1, seed) * u;
+  }
+  function bake(w, h, s) {
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.ceil(w * s));
+    c.height = Math.max(1, Math.ceil(h * s));
+    const x = c.getContext("2d");
+    x.setTransform(s, 0, 0, s, 0, 0);
+    x.lineCap = "round";
+    x.lineJoin = "round";
+    return { c, x, w, h, s };
+  }
+  function put(ctx3, b, dx, dy) {
+    ctx3.drawImage(b.c, 0, 0, b.c.width, b.c.height, dx, dy, b.w, b.h);
+  }
+  function putPart(ctx3, b, sx, sy, w, h, dx, dy) {
+    const s = b.s;
+    let x0 = sx, y0 = sy, ww = w, hh = h, ox = dx, oy = dy;
+    if (x0 < 0) {
+      ox -= x0;
+      ww += x0;
+      x0 = 0;
+    }
+    if (y0 < 0) {
+      oy -= y0;
+      hh += y0;
+      y0 = 0;
+    }
+    ww = Math.min(ww, b.w - x0);
+    hh = Math.min(hh, b.h - y0);
+    if (ww <= 0 || hh <= 0) return;
+    ctx3.drawImage(b.c, Math.round(x0 * s), Math.round(y0 * s), Math.round(ww * s), Math.round(hh * s), ox, oy, ww, hh);
+  }
+  function scaleOf(ctx3) {
+    return Math.max(1, Math.round(ctx3.getTransform().a));
+  }
+  function mix(a, b, k) {
+    const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+    const f = (sh) => Math.round((pa >> sh & 255) * (1 - k) + (pb >> sh & 255) * k);
+    return "#" + (1 << 24 | f(16) << 16 | f(8) << 8 | f(0)).toString(16).slice(1);
+  }
+  function lin(c) {
+    c /= 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }
+  function unlin(c) {
+    const v = c <= 31308e-7 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
+    return Math.max(0, Math.min(255, Math.round(v * 255)));
+  }
+  var fL = (t) => t > 8856e-6 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  var fLi = (t) => t ** 3 > 8856e-6 ? t ** 3 : (t - 16 / 116) / 7.787;
+  function toLab(hex) {
+    const n = parseInt(hex.slice(1), 16), r = lin(n >> 16 & 255), g2 = lin(n >> 8 & 255), b = lin(n & 255);
+    const X = (0.4124 * r + 0.3576 * g2 + 0.1805 * b) / 0.95047, Y = 0.2126 * r + 0.7152 * g2 + 0.0722 * b, Z = (0.0193 * r + 0.1192 * g2 + 0.9505 * b) / 1.08883;
+    return [116 * fL(Y) - 16, 500 * (fL(X) - fL(Y)), 200 * (fL(Y) - fL(Z))];
+  }
+  function fromLab(L, a, bb) {
+    const fy = (L + 16) / 116, X = fLi(fy + a / 500) * 0.95047, Y = fLi(fy), Z = fLi(fy - bb / 200) * 1.08883;
+    const r = 3.2406 * X - 1.5372 * Y - 0.4986 * Z, g2 = -0.9689 * X + 1.8758 * Y + 0.0415 * Z, b = 0.0557 * X - 0.204 * Y + 1.057 * Z;
+    return "#" + (1 << 24 | unlin(r) << 16 | unlin(g2) << 8 | unlin(b)).toString(16).slice(1);
+  }
+  function shiftL(base, dL, towards, k = 0) {
+    const L0 = toLab(base)[0];
+    const [, a, b] = toLab(towards ? mix(base, towards, k) : base);
+    return fromLab(Math.max(0, Math.min(100, L0 + dL)), a, b);
+  }
+  function atL(base, L) {
+    const [, a, b] = toLab(base);
+    return fromLab(Math.max(0, Math.min(100, L)), a, b);
+  }
+  var bandCache = /* @__PURE__ */ new Map();
+  var BAND_M = { A5: 9 };
+  function inBand(c, area, m0) {
+    const m = Math.min(m0 ?? 13, BAND_M[area] ?? 99);
+    const k = c + area + m;
+    const hit2 = bandCache.get(k);
+    if (hit2) return hit2;
+    const B = BG_L[area] ?? 79, [L, a, b] = toLab(c), L2 = Math.max(B - m, Math.min(B + m, L));
+    let out = L2 === L ? c : fromLab(L2, a, b);
+    const tops = [TOP_OF[area] ?? P.rokusho, P.hiwada].map(toLab);
+    for (let i = 0; i < 8; i++) {
+      const q = toLab(out), near = tops.find((t) => Math.hypot(q[0] - t[0], q[1] - t[1], q[2] - t[2]) <= 14);
+      if (!near) break;
+      const dl = q[0] >= near[0] ? 3 : -3, nl = Math.max(B - m, Math.min(B + m, q[0] + (i >= 3 ? dl : 0)));
+      out = fromLab(nl, q[1] * 0.7, q[2] * 0.7);
+    }
+    bandCache.set(k, out);
+    return out;
+  }
+  var TOP_OF = { A1: "#3f8a6a", A2: "#8fb8d0", A3: "#c19a4b", A4: "#a8cfa8", A5: "#a8adb3", A6: "#e8c766", A7: "#f4efe2", A8: "#d23a7a" };
+  function rgba(hex, a) {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
+  }
+  function brush(ctx3, pts, wf) {
+    const n = pts.length;
+    if (n < 2) return;
+    const L = [], R = [];
+    for (let i = 0; i < n; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+      let dx = b[0] - a[0], dy = b[1] - a[1];
+      const d = Math.hypot(dx, dy) || 1;
+      dx /= d;
+      dy /= d;
+      const w = wf(i / (n - 1), i) / 2;
+      L.push([pts[i][0] - dy * w, pts[i][1] + dx * w]);
+      R.push([pts[i][0] + dy * w, pts[i][1] - dx * w]);
+    }
+    ctx3.beginPath();
+    ctx3.moveTo(L[0][0], L[0][1]);
+    for (let i = 1; i < n; i++) ctx3.lineTo(L[i][0], L[i][1]);
+    for (let i = n - 1; i >= 0; i--) ctx3.lineTo(R[i][0], R[i][1]);
+    ctx3.closePath();
+    ctx3.fill();
+  }
+  var harai = (w) => (t) => w * Math.pow(1 - t, 0.7) * Math.min(1, t * 6 + 0.35);
+  var hiso = (w) => (t) => w * Math.sin(Math.PI * Math.min(1, Math.max(0, t)) * 0.9 + 0.15);
+  function sunago(ctx3, R, x, y, w, h, per, alpha = 1) {
+    const n = Math.round(w * h / per);
+    for (let i = 0; i < n; i++) {
+      const px = x + R() * w, py = y + R() * h, k = R();
+      ctx3.globalAlpha = alpha * (0.6 + R() * 0.3);
+      ctx3.fillStyle = k < 0.7 ? P.kinpaku : P.kindei;
+      if (k < 0.8) ctx3.fillRect(px, py, 0.6, 0.6);
+      else if (k < 0.93) {
+        ctx3.save();
+        ctx3.translate(px, py);
+        ctx3.rotate(R() * 1.5);
+        ctx3.fillRect(-1, -1, 2, 2);
+        ctx3.restore();
+      } else {
+        ctx3.strokeStyle = P.kinpaku;
+        ctx3.lineWidth = 0.4;
+        ctx3.beginPath();
+        ctx3.moveTo(px, py);
+        ctx3.lineTo(px + 2 + R() * 3, py + (R() - 0.5) * 2);
+        ctx3.stroke();
+      }
+    }
+    ctx3.globalAlpha = 1;
+  }
+  var MINCHO_NAMES = [
+    "Hiragino Mincho ProN",
+    "Hiragino Mincho Pro",
+    "\u30D2\u30E9\u30AE\u30CE\u660E\u671D ProN",
+    "Yu Mincho",
+    "YuMincho",
+    "\u6E38\u660E\u671D",
+    "\u6E38\u660E\u671D\u4F53",
+    "BIZ UDPMincho",
+    "BIZ UDMincho",
+    "Noto Serif JP",
+    "Noto Serif CJK JP",
+    "Source Han Serif JP",
+    "Source Han Serif",
+    "IPAexMincho",
+    "IPAPMincho",
+    "IPAMincho",
+    "Sawarabi Mincho",
+    "MS PMincho",
+    "MS Mincho",
+    "Kozuka Mincho Pr6N",
+    "Kozuka Mincho Pro"
+  ];
+  var MINCHO = MINCHO_NAMES.map((n) => `"${n}"`).join(",") + ",serif";
+  var minchoHit = null;
+  function hasMincho() {
+    if (minchoHit !== null) return minchoHit;
+    try {
+      const x = document.createElement("canvas").getContext("2d");
+      const probe5 = "\u7DBB\u3073\u7E54\u308A\u306E\u30C4\u30E0\u30AE\u6C38\u30421";
+      x.font = "32px monospace";
+      const base = x.measureText(probe5).width;
+      minchoHit = MINCHO_NAMES.some((n) => {
+        x.font = `32px "${n}",monospace`;
+        return Math.abs(x.measureText(probe5).width - base) > 0.5;
+      });
+    } catch {
+      minchoHit = true;
+    }
+    return minchoHit;
+  }
+  function fontM(size, bold = false) {
+    const m = hasMincho();
+    return `${bold && m ? "600 " : ""}${m || size < 13 ? size : Math.round(size * 0.94)}px ${MINCHO}`;
+  }
+  function textM(ctx3, s, x, y, color, align = "left", size = 10, bold = false) {
+    ctx3.font = fontM(size, bold);
+    ctx3.textAlign = align;
+    ctx3.textBaseline = "alphabetic";
+    ctx3.fillStyle = color;
+    ctx3.fillText(s, x, y);
+  }
+  function textV(ctx3, s, x, y, color, size = 10, gap = 1.08, bold = false) {
+    ctx3.font = fontM(size, bold);
+    ctx3.textAlign = "center";
+    ctx3.textBaseline = "middle";
+    ctx3.fillStyle = color;
+    let yy = y + size / 2;
+    for (const ch of s) {
+      if ("\u3001\u3002".includes(ch)) ctx3.fillText(ch, x + size * 0.55, yy - size * 0.45);
+      else if ("\u30FC\u2015\uFF0D".includes(ch)) {
+        ctx3.save();
+        ctx3.translate(x, yy);
+        ctx3.rotate(Math.PI / 2);
+        ctx3.fillText(ch, 0, 0);
+        ctx3.restore();
+      } else ctx3.fillText(ch, x, yy);
+      yy += size * gap;
+    }
+    ctx3.textBaseline = "alphabetic";
+  }
+  function wrapM(ctx3, s, maxW, size) {
+    ctx3.font = fontM(size);
+    const out = [];
+    let line = "";
+    for (const ch of s) {
+      if (line && ctx3.measureText(line + ch).width > maxW && !"\u3001\u3002\uFF09\u300D".includes(ch)) {
+        out.push(line);
+        line = "";
+      }
+      line += ch;
+    }
+    if (line) out.push(line);
+    return out;
+  }
+  var opBake = { hit: false };
+
+  // src/art/tsumugi.ts
+  var basePose = (t = 0) => ({
+    lean: 0,
+    bob: 0,
+    hemF: 0,
+    hemB: 0,
+    hemW: 6.3,
+    hemOpen: 0,
+    slvF: -0.12,
+    slvB: 0.12,
+    slvOpen: 0,
+    hair: 0.12,
+    hairLen: 1,
+    head: 0,
+    arm: "rest",
+    spool: 0,
+    spoolGlow: 0,
+    crouch: 0,
+    kazuki: 0,
+    white: false,
+    sil: false,
+    t,
+    nod: 0,
+    tug: 0
+  });
+  function nodK(u) {
+    if (u <= 0 || u >= 1) return 0;
+    const t = u * 0.4;
+    return t < 0.15 ? t / 0.15 : t < 0.25 ? 1 : 1 - (t - 0.25) / 0.15;
+  }
+  function tugK(v) {
+    if (!v) return 0;
+    const u = Math.abs(v);
+    return u >= 1 ? 0 : Math.sign(v) * Math.sin(Math.PI * Math.min(1, u * 1.6)) * (u > 0.62 ? (1 - u) / 0.38 : 1);
+  }
+  var LW = 1;
+  var LW_IN = 0.5;
+  function col(p, c) {
+    return p.white || p.sil ? P.gofun : c;
+  }
+  function finish(ctx3, p, fill) {
+    ctx3.fillStyle = col(p, fill);
+    ctx3.fill();
+    if (!p.sil) {
+      ctx3.strokeStyle = P.sumi;
+      ctx3.lineWidth = LW;
+      ctx3.stroke();
+    }
+  }
+  function sleeve(ctx3, p, front, ang) {
+    const raise = front && p.arm === "raise";
+    const L = raise ? 5.2 : 7.2 + p.slvOpen * 1.6, W = 5 + p.slvOpen * 1.8;
+    if (raise && !p.sil) {
+      ctx3.save();
+      ctx3.translate(2.2, -14);
+      ctx3.rotate(ang);
+      ctx3.strokeStyle = P.sumi;
+      ctx3.lineWidth = 2.4;
+      ctx3.beginPath();
+      ctx3.moveTo(1.2, L - 1);
+      ctx3.lineTo(2.2, L + RAISE_EXT);
+      ctx3.stroke();
+      ctx3.strokeStyle = col(p, P.gofun);
+      ctx3.lineWidth = 1.3;
+      ctx3.stroke();
+      ctx3.restore();
+    }
+    ctx3.save();
+    ctx3.translate(front ? 2.2 : -2.4, -14);
+    ctx3.rotate(ang);
+    ctx3.beginPath();
+    ctx3.moveTo(-1.3, -0.6);
+    ctx3.lineTo(1.9, -0.4);
+    ctx3.quadraticCurveTo(2.9, L * 0.5, 2.4, L);
+    ctx3.quadraticCurveTo(-W * 0.4, L + 1.4, -W + 2, L - 0.2);
+    ctx3.quadraticCurveTo(-W + 1.2, L * 0.55, -1.3, -0.6);
+    ctx3.closePath();
+    finish(ctx3, p, P.gofun);
+    if (!p.sil) {
+      ctx3.strokeStyle = col(p, P.moegi);
+      ctx3.lineWidth = 1;
+      ctx3.beginPath();
+      ctx3.moveTo(2, L - 0.7);
+      ctx3.quadraticCurveTo(-W * 0.4, L + 0.6, -W + 2.5, L - 0.9);
+      ctx3.stroke();
+      ctx3.strokeStyle = P.usuzumi;
+      ctx3.lineWidth = LW_IN;
+      ctx3.beginPath();
+      ctx3.moveTo(0.4, 1);
+      ctx3.quadraticCurveTo(0.8, L * 0.5, 0.2, L - 1.5);
+      ctx3.stroke();
+      if (front) {
+        ctx3.fillStyle = col(p, P.gofun);
+        ctx3.beginPath();
+        ctx3.arc(2.4, L - 0.2, 1.1, 0, Math.PI * 2);
+        ctx3.fill();
+        ctx3.strokeStyle = P.sumi;
+        ctx3.lineWidth = 0.5;
+        ctx3.stroke();
+      }
+    }
+    ctx3.restore();
+  }
+  var RAISE_EXT = 4.6;
+  function needle(ctx3, p) {
+    if (p.sil) return;
+    const raise = p.arm === "raise";
+    const L = raise ? 5.2 + RAISE_EXT + 0.4 : 7.2 + p.slvOpen * 1.6;
+    ctx3.save();
+    ctx3.translate(2.2, -14);
+    ctx3.rotate(p.slvF);
+    ctx3.translate(raise ? 2.2 : 2.4, L - 0.2);
+    let a;
+    switch (p.arm) {
+      case "thrust":
+      case "reach":
+        a = -p.slvF - Math.PI / 2;
+        break;
+      // 水平に前へ
+      case "down":
+        a = -p.slvF;
+        break;
+      case "up":
+        a = -p.slvF + Math.PI;
+        break;
+      case "raise":
+        a = -p.slvF + Math.PI;
+        break;
+      // 真上
+      default:
+        a = -p.slvF - Math.PI * 0.82;
+    }
+    ctx3.rotate(a);
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 1.5;
+    ctx3.beginPath();
+    ctx3.moveTo(0, -1.2);
+    ctx3.lineTo(0, 8.6);
+    ctx3.stroke();
+    ctx3.strokeStyle = P.gindei;
+    ctx3.lineWidth = 0.7;
+    ctx3.beginPath();
+    ctx3.moveTo(0, -1.2);
+    ctx3.lineTo(0, 8.6);
+    ctx3.stroke();
+    ctx3.strokeStyle = P.shu;
+    ctx3.lineWidth = 0.6;
+    ctx3.beginPath();
+    if (raise) {
+      ctx3.moveTo(0, 8.4);
+      ctx3.quadraticCurveTo(-1, 8, -1.2, 6.2);
+    } else {
+      ctx3.moveTo(0, -1.2);
+      ctx3.quadraticCurveTo(-1.2, -2.2, -0.8 + Math.sin(p.t * 5) * 0.4, -3.4);
+    }
+    ctx3.stroke();
+    ctx3.restore();
+  }
+  function hakama(ctx3, p) {
+    const top = -8.8, bot = -0.6;
+    const fw = Math.min(6.6, p.hemW + p.hemOpen * 0.4), bw = p.hemW + p.hemOpen * 2.2;
+    const fx = Math.min(6.8, p.hemF + fw), bx = p.hemB - bw;
+    const bulge = 0.8 + p.hemOpen * 1.6;
+    ctx3.beginPath();
+    ctx3.moveTo(-3.6, top);
+    ctx3.lineTo(3.5, top);
+    ctx3.quadraticCurveTo(3.8 + bulge * 0.5, -4.5, fx, bot);
+    const mid = (p.hemF + p.hemB) * 0.5;
+    ctx3.quadraticCurveTo((fx + mid) / 2, bot + 0.5, mid + 0.4, bot - 1);
+    ctx3.quadraticCurveTo((bx + mid) / 2, bot + 0.5, bx, bot);
+    ctx3.quadraticCurveTo(-3.8 - bulge, -4.5, -3.6, top);
+    ctx3.closePath();
+    finish(ctx3, p, P.koki);
+    if (!p.sil) {
+      ctx3.strokeStyle = rgba(P.gofun, 0.35);
+      ctx3.lineWidth = LW_IN;
+      ctx3.beginPath();
+      ctx3.moveTo(0.2, top + 1.5);
+      ctx3.quadraticCurveTo(mid * 0.5, -4, mid + 0.4, bot - 1.2);
+      ctx3.stroke();
+      ctx3.beginPath();
+      ctx3.moveTo(2.2, top + 1.5);
+      ctx3.lineTo(fx - 1.8, bot - 0.6);
+      ctx3.stroke();
+    }
+  }
+  function body(ctx3, p) {
+    ctx3.beginPath();
+    ctx3.moveTo(-2, -15.4);
+    ctx3.lineTo(2.2, -15.4);
+    ctx3.quadraticCurveTo(3.4, -15, 3.5, -14);
+    ctx3.lineTo(4.4, -7.4);
+    ctx3.quadraticCurveTo(0, -6.6, -4.6, -7.2);
+    ctx3.lineTo(-3.5, -14);
+    ctx3.quadraticCurveTo(-3.3, -15, -2, -15.4);
+    ctx3.closePath();
+    finish(ctx3, p, P.gofun);
+    if (p.sil) return;
+    ctx3.strokeStyle = col(p, P.moegi);
+    ctx3.lineWidth = 0.9;
+    ctx3.beginPath();
+    ctx3.moveTo(-1.5, -15);
+    ctx3.lineTo(1, -12);
+    ctx3.lineTo(2.3, -15);
+    ctx3.stroke();
+    ctx3.beginPath();
+    ctx3.moveTo(4, -7.9);
+    ctx3.quadraticCurveTo(0, -7.2, -4.2, -7.7);
+    ctx3.stroke();
+    ctx3.strokeStyle = P.usuzumi;
+    ctx3.lineWidth = LW_IN;
+    ctx3.beginPath();
+    ctx3.moveTo(1, -12);
+    ctx3.lineTo(0.6, -7.6);
+    ctx3.moveTo(-2.4, -13);
+    ctx3.quadraticCurveTo(-2.8, -10, -3.2, -7.8);
+    ctx3.stroke();
+  }
+  function hairStrand(ctx3, p) {
+    const seg = 3.3 * p.hairLen;
+    const sw2 = Math.sin(p.t * Math.PI * 2 / 2.4) * 0.08;
+    const hr = p.nod || p.tug ? p.hair - nodK(p.nod) * 0.3 - tugK(p.tug) * 0.45 : p.hair;
+    const a1 = hr * 0.75 + sw2 * 0.5, a2 = hr + sw2, a3 = hr * 1.15 + sw2 * 1.6;
+    const v = (a) => [Math.sin(a) * -seg, Math.cos(a) * seg];
+    const p0 = [-3, -18.2];
+    const d1 = v(a1), d2 = v(a2), d3 = v(a3);
+    const p1 = [p0[0] + d1[0], p0[1] + d1[1]], p2 = [p1[0] + d2[0], p1[1] + d2[1]], p3 = [p2[0] + d3[0], p2[1] + d3[1]];
+    const pts = [];
+    for (const [A, B] of [[p0, p1], [p1, p2], [p2, p3]]) for (let k = 0; k < 4; k++) pts.push([A[0] + (B[0] - A[0]) * k / 4, A[1] + (B[1] - A[1]) * k / 4]);
+    pts.push(p3);
+    ctx3.fillStyle = col(p, P.sumi);
+    if (p.sil) ctx3.fillStyle = P.gofun;
+    brush(ctx3, pts, (t) => 3.4 * (1 - t) + 1);
+    if (!p.sil) {
+      ctx3.strokeStyle = P.gofun;
+      ctx3.lineWidth = 0.9;
+      const n = [-(p1[1] - p0[1]), p1[0] - p0[0]];
+      const l = Math.hypot(n[0], n[1]) || 1;
+      ctx3.beginPath();
+      ctx3.moveTo(p1[0] - n[0] / l * 1.4, p1[1] - n[1] / l * 1.4);
+      ctx3.lineTo(p1[0] + n[0] / l * 1.4, p1[1] + n[1] / l * 1.4);
+      ctx3.stroke();
+    }
+  }
+  function head(ctx3, p) {
+    ctx3.save();
+    ctx3.translate(0.3, -15.4);
+    ctx3.rotate(p.nod ? p.head + nodK(p.nod) * 0.25 : p.head);
+    ctx3.translate(-0.3, 15.4);
+    ctx3.beginPath();
+    ctx3.moveTo(0.3, -22.1);
+    ctx3.bezierCurveTo(2.6, -22.1, 3.9, -20.4, 3.8, -18.2);
+    ctx3.bezierCurveTo(3.7, -15.9, 2.2, -15, 0.3, -15);
+    ctx3.bezierCurveTo(-1.8, -15, -3.3, -16, -3.3, -18.3);
+    ctx3.bezierCurveTo(-3.3, -20.5, -1.9, -22.1, 0.3, -22.1);
+    ctx3.closePath();
+    finish(ctx3, p, P.gofun);
+    ctx3.beginPath();
+    ctx3.moveTo(3.2, -20);
+    ctx3.bezierCurveTo(2.8, -22.6, -0.8, -23.4, -2.8, -21.8);
+    ctx3.bezierCurveTo(-4.3, -20.4, -4.2, -17.4, -3.4, -15.6);
+    ctx3.lineTo(-2.2, -15.9);
+    ctx3.bezierCurveTo(-2.3, -17.6, -1.8, -19.6, -0.2, -20.4);
+    ctx3.quadraticCurveTo(1.6, -20.8, 3.2, -20);
+    ctx3.closePath();
+    ctx3.fillStyle = p.sil ? P.gofun : col(p, P.sumi);
+    ctx3.fill();
+    if (!p.sil && !p.white) {
+      ctx3.strokeStyle = P.sumi;
+      ctx3.lineWidth = 0.5;
+      ctx3.beginPath();
+      ctx3.moveTo(0.9, -18.4);
+      ctx3.quadraticCurveTo(1.9, -18, 2.9, -18.3);
+      ctx3.stroke();
+      ctx3.beginPath();
+      ctx3.moveTo(-1.9, -18.3);
+      ctx3.quadraticCurveTo(-1.2, -18, -0.4, -18.3);
+      ctx3.stroke();
+      ctx3.beginPath();
+      ctx3.moveTo(1.6, -17.5);
+      ctx3.lineTo(2, -16.9);
+      ctx3.lineTo(1.6, -16.7);
+      ctx3.stroke();
+      ctx3.fillStyle = P.usuzumi;
+      ctx3.fillRect(1.6, -20, 0.8, 0.6);
+      ctx3.fillRect(-1.4, -20, 0.8, 0.6);
+      ctx3.fillStyle = P.shu;
+      ctx3.fillRect(0.7, -16.1, 0.9, 0.7);
+    }
+    ctx3.save();
+    ctx3.translate(0, -23.6);
+    if (p.tug) ctx3.rotate(tugK(p.tug) * 0.15);
+    const sq = Math.cos(p.spool * Math.PI * 2);
+    ctx3.scale(Math.abs(sq) < 0.15 ? 0.15 * Math.sign(sq || 1) : sq, 1);
+    if (p.spoolGlow > 0 && !p.sil) {
+      ctx3.fillStyle = rgba(P.gofun, 0.8 * p.spoolGlow);
+      ctx3.beginPath();
+      ctx3.arc(0, 0, 4.5, 0, Math.PI * 2);
+      ctx3.fill();
+    }
+    ctx3.fillStyle = col(p, P.hiwada);
+    ctx3.fillRect(-0.6, -2.2, 1.2, 4.2);
+    ctx3.beginPath();
+    ctx3.rect(-1.9, -1.4, 3.8, 2.8);
+    finish(ctx3, p, P.sumi);
+    if (!p.sil) {
+      ctx3.strokeStyle = rgba(P.usuzumi, 0.9);
+      ctx3.lineWidth = 0.35;
+      for (let k = -0.7; k < 1.2; k += 0.7) {
+        ctx3.beginPath();
+        ctx3.moveTo(-1.7, k);
+        ctx3.lineTo(1.7, k - 0.3);
+        ctx3.stroke();
+      }
+    }
+    for (const yy of [-2.3, 1.4]) {
+      ctx3.beginPath();
+      ctx3.rect(-3, yy, 6, 0.9);
+      ctx3.fillStyle = col(p, P.kindei);
+      ctx3.fill();
+      if (!p.sil) {
+        ctx3.strokeStyle = P.sumi;
+        ctx3.lineWidth = 0.5;
+        ctx3.stroke();
+      }
+    }
+    ctx3.restore();
+    if (!p.sil) {
+      ctx3.strokeStyle = P.sumi;
+      ctx3.lineWidth = 0.5;
+      ctx3.beginPath();
+      ctx3.moveTo(1.8, -24.2);
+      ctx3.quadraticCurveTo(3.4, -25.2 + Math.sin(p.t * 2.6) * 0.6, 4.2, -24 + Math.sin(p.t * 2.6 + 1) * 0.8);
+      ctx3.stroke();
+    }
+    ctx3.restore();
+  }
+  function kazuki(ctx3, p) {
+    const k = p.kazuki, w = 12 * k, y = -27.5;
+    const wv = (x, ph) => Math.sin(p.t * 9 + x * 0.5 + ph) * 0.9;
+    ctx3.beginPath();
+    ctx3.moveTo(-w, y + 3 + wv(-w, 0));
+    for (let x = -w; x <= w; x += 3) ctx3.lineTo(x, y - 1.6 * Math.cos(x / w * 1.3) + wv(x, 0) * 0.4);
+    for (let x = w; x >= -w; x -= 3) ctx3.lineTo(x, y + 3.2 + wv(x, 1.5));
+    ctx3.closePath();
+    finish(ctx3, p, P.gofun);
+    if (!p.sil) {
+      ctx3.strokeStyle = P.moegi;
+      ctx3.lineWidth = 1.1;
+      ctx3.beginPath();
+      for (let x = -w + 1; x <= w - 1; x += 3) {
+        const yy = y + 2.4 + wv(x, 1.5);
+        if (x === -w + 1) ctx3.moveTo(x, yy);
+        else ctx3.lineTo(x, yy);
+      }
+      ctx3.stroke();
+    }
+  }
+  function drawFigure(ctx3, p) {
+    ctx3.save();
+    ctx3.lineJoin = "round";
+    ctx3.lineCap = "round";
+    ctx3.rotate(p.lean);
+    if (!p.sil && !p.white) {
+      ctx3.fillStyle = P.gofun;
+      ctx3.fillRect(Math.min(5.2, p.hemF + 3.8), -1, 1.6, 1);
+      ctx3.fillStyle = P.sumi;
+      ctx3.fillRect(Math.min(5.2, p.hemF + 3.8), -0.2, 1.6, 0.2);
+    }
+    const up = p.nod ? p.bob + p.crouch * 3.2 + nodK(p.nod) * 0.5 : p.bob + p.crouch * 3.2;
+    ctx3.save();
+    ctx3.translate(0, up);
+    sleeve(ctx3, p, false, p.slvB);
+    hairStrand(ctx3, p);
+    ctx3.restore();
+    ctx3.save();
+    if (p.crouch > 0) {
+      ctx3.translate(0, -0.6);
+      ctx3.scale(1, 1 - p.crouch * 0.3);
+    }
+    hakama(ctx3, p);
+    ctx3.restore();
+    ctx3.save();
+    ctx3.translate(0, up);
+    body(ctx3, p);
+    head(ctx3, p);
+    if (p.kazuki > 0) kazuki(ctx3, p);
+    sleeve(ctx3, p, true, p.slvF);
+    needle(ctx3, p);
+    ctx3.restore();
+    ctx3.restore();
+  }
+  var FOLLOW = /* @__PURE__ */ new WeakMap();
+  function poseFromPlayer(pl, g2, time2) {
+    let f = FOLLOW.get(pl);
+    if (!f) {
+      f = { hair: 0.1, slvF: -0.1, slvB: 0.1, hemOpen: 0, last: time2, prevCanDouble: true, dblT: 9, ring: null, prevPogo: false, pogoT: 9, hurtT: 9, prevHurt: 0, prevGround: true };
+      FOLLOW.set(pl, f);
+    }
+    const dt = Math.max(0, Math.min(0.1, time2 - f.last));
+    f.last = time2;
+    const b = pl.b, ground = b.onGround, vx = b.vx, vy = b.vy;
+    const p = basePose(time2);
+    let mode = "idle";
+    let hairT = 0.12, sFT = -0.12, sBT = 0.12, hemOT = 0;
+    if (f.prevCanDouble && !pl.canDouble && !ground && vy < 0 && !pl.hook) {
+      f.dblT = 0;
+      f.ring = { x: pl.cx, y: pl.feet };
+    }
+    f.prevCanDouble = pl.canDouble;
+    if (pl.pogoDone && !f.prevPogo && vy < 0) f.pogoT = 0;
+    f.prevPogo = pl.pogoDone;
+    if (pl.hurtLock > 0 && f.prevHurt <= 0) f.hurtT = 0;
+    f.prevHurt = pl.hurtLock;
+    f.dblT += dt;
+    f.pogoT += dt;
+    f.hurtT += dt;
+    const speed = Math.abs(vx);
+    if (pl.hurtLock > 0) {
+      mode = "hurt";
+      p.head = -0.35;
+      p.lean = -0.12;
+      sFT = -1.3;
+      sBT = 1.5;
+      hairT = 0.9;
+      hemOT = 0.6;
+      p.slvOpen = 0.5;
+    } else if (pl.dashT > 0) {
+      mode = "dash";
+      p.lean = 0.35;
+      sFT = 1.45;
+      sBT = 1.55;
+      hairT = 1.55;
+      p.hemB = -2.6;
+      p.hemF = -0.8;
+      p.hemW = 5.6;
+      p.hairLen = 1.15;
+    } else if (pl.attackT > 0 && pl.attackUp) {
+      mode = "upslash";
+      p.arm = "raise";
+      sFT = -2.95;
+      sBT = 0.6;
+      p.lean = -0.04;
+      hairT = 0.3;
+      p.head = -0.12;
+    } else if (f.pogoT < 0.22 && vy < 0 && !ground) {
+      mode = "pogo";
+      p.crouch = 0.6;
+      p.arm = "up";
+      sFT = -2.6;
+      sBT = 2.4;
+      hairT = 1.6;
+      p.hemW = 4.6;
+      hemOT = 0.2;
+    } else if (pl.attackT > 0 && pl.attackDown || pl.slam) {
+      mode = "down";
+      p.crouch = 1;
+      p.arm = "down";
+      sFT = 0;
+      sBT = 0.9;
+      hairT = 2;
+      p.hemW = 4.8;
+    } else if (pl.attackT > 0) {
+      mode = "attack";
+      p.arm = "thrust";
+      const u = 1 - pl.attackT / PHYS.attackTime;
+      sFT = -1.55 - Math.sin(u * Math.PI) * 0.25;
+      p.lean = 0.07;
+      sBT = 0.5;
+      hairT = 0.5;
+    } else if (pl.glide) {
+      mode = "glide";
+      p.kazuki = 1;
+      p.arm = "up";
+      sFT = -2.75;
+      sBT = 2.75;
+      hairT = 0.7;
+      hemOT = 0.35;
+    } else if (pl.cling !== 0) {
+      mode = "cling";
+      p.arm = "wall";
+      sFT = -1.15;
+      sBT = 0.25;
+      hairT = 0.35;
+      p.hemW = 5.4;
+    } else if (pl.wallLock > 0 && !ground) {
+      mode = "kick";
+      p.arm = "spread";
+      sFT = -1.95;
+      sBT = 1.95;
+      hairT = 1.45;
+      hemOT = 1;
+      p.slvOpen = 1;
+      p.hemW = 7.4;
+    } else if (pl.hook) {
+      mode = "hook";
+      p.arm = "reach";
+      sFT = -1.6;
+      sBT = 1;
+      hairT = 1.2;
+    } else if (!ground) {
+      if (vy < -60) {
+        mode = "rise";
+        p.hemW = 4.8;
+        sFT = -0.45;
+        sBT = 0.5;
+        hairT = -0.05;
+        p.hairLen = 1.1;
+      } else if (vy <= 60) {
+        mode = "apex";
+        p.hemW = 7.2;
+        hemOT = 0.55;
+        sFT = -0.85;
+        sBT = 0.95;
+        p.slvOpen = 0.7;
+        hairT = 0.6;
+      } else {
+        const k2 = Math.min(1, (vy - 60) / 400);
+        mode = "fall";
+        sFT = -(0.7 + 1.5 * k2);
+        sBT = 0.7 + 1.7 * k2;
+        hairT = 0.7 + 1.9 * k2;
+        hemOT = 0.45 + 0.55 * k2;
+        p.slvOpen = 0.4 + 0.5 * k2;
+      }
+      if (f.dblT < 0.25) mode = "double";
+    } else if (speed > 20) {
+      mode = "run";
+      const ph = pl.anim / 0.4 * Math.PI * 2, s = Math.sin(ph);
+      p.lean = 0.14 * Math.min(1, speed / 150);
+      p.bob = -Math.abs(Math.cos(ph)) * 0.6;
+      p.hemF = s * 1.6;
+      p.hemB = -s * 1.8;
+      sFT = 0.44 + Math.cos(ph) * 0.12;
+      sBT = 0.5 - Math.cos(ph) * 0.1;
+      hairT = 0.5 + Math.min(0.25, speed / 600);
+    } else {
+      mode = "idle";
+      p.bob = Math.sin(time2 * Math.PI * 2 / 1.6) * 0.25;
+      const sw2 = Math.sin(time2 * Math.PI * 2 / 2.4);
+      sFT = -0.12 + sw2 * 0.07;
+      sBT = 0.12 + sw2 * 0.07;
+      hairT = 0.12 + sw2 * 0.06;
+    }
+    const k = 1 - Math.pow(0.75, dt * 60);
+    const fast = mode === "attack" || mode === "upslash" || mode === "pogo" || mode === "dash" || mode === "kick" || mode === "hurt";
+    f.hair += (hairT - f.hair) * k;
+    f.slvF += (sFT - f.slvF) * (fast ? Math.max(k, 0.7) : k);
+    f.slvB += (sBT - f.slvB) * (fast ? Math.max(k, 0.5) : k);
+    f.hemOpen += (hemOT - f.hemOpen) * Math.min(1, k * 1.5);
+    if (dt === 0 && !fast) {
+    }
+    p.hair = f.hair;
+    p.slvF = f.slvF;
+    p.slvB = f.slvB;
+    p.hemOpen = f.hemOpen;
+    p.spool = f.dblT < 0.25 ? f.dblT / 0.25 : 0;
+    p.spoolGlow = f.pogoT < 0.25 ? 1 - f.pogoT / 0.25 : 0;
+    p.white = pl.inv > 0 && Math.floor(pl.inv * 10) % 2 === 0;
+    f.prevGround = ground;
+    return { pose: p, f, mode };
+  }
+  function drawSlash(ctx3, aw, u, dir) {
+    const down = dir === true || dir === "down", up = dir === "up";
+    ctx3.save();
+    const reveal = Math.min(1, u / 0.55), fade = u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4;
+    const N = 18;
+    const arcPts = (cx, cy, rx, ry, a0, a1, n) => {
+      const out = [];
+      for (let i = 0; i <= n; i++) {
+        const a = a0 + (a1 - a0) * i / n;
+        out.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]);
+      }
+      return out;
+    };
+    let outer2, inner, stroke;
+    if (up) {
+      outer2 = arcPts(0, -20, 10, aw, Math.PI, Math.PI * 2, N);
+      inner = arcPts(0, -20, 6.4, aw * 0.42, Math.PI * 2, Math.PI, N);
+      stroke = arcPts(0, -20, 8.4, aw - 1.6, Math.PI * 1.04, Math.PI * 1.04 + Math.PI * 0.92 * reveal, N);
+    } else if (!down) {
+      outer2 = arcPts(6, -12, aw, 8, -Math.PI / 2, Math.PI / 2, N);
+      inner = arcPts(6, -12, aw * 0.42, 5.4, Math.PI / 2, -Math.PI / 2, N);
+      stroke = arcPts(6, -12, aw - 1.6, 6.6, -Math.PI * 0.46, -Math.PI * 0.46 + Math.PI * 0.92 * reveal, N);
+    } else {
+      outer2 = arcPts(0, -4, 8, aw, Math.PI, 0, N);
+      inner = arcPts(0, -4, 5.4, aw * 0.42, 0, Math.PI, N);
+      stroke = arcPts(0, -4, 6.6, aw - 1.6, Math.PI * 0.96, Math.PI * 0.96 - Math.PI * 0.92 * reveal, N);
+    }
+    ctx3.globalAlpha = 0.14 * fade;
+    ctx3.fillStyle = P.sumi;
+    ctx3.beginPath();
+    outer2.concat(inner).forEach((q, i) => i ? ctx3.lineTo(q[0], q[1]) : ctx3.moveTo(q[0], q[1]));
+    ctx3.closePath();
+    ctx3.fill();
+    ctx3.globalAlpha = fade;
+    ctx3.fillStyle = P.sumi;
+    if (stroke.length > 1 && reveal > 0.05) brush(ctx3, stroke, harai(3));
+    ctx3.restore();
+  }
+  function drawPogoRing(ctx3, fx, color) {
+    if (!fx) return;
+    const k = Math.min(1, fx.t / 0.25), r = 3 + k * 9;
+    ctx3.save();
+    ctx3.globalAlpha = 1 - k;
+    ctx3.fillStyle = color;
+    for (let i = 0; i < 6; i++) {
+      const a = i / 6 * Math.PI * 2;
+      ctx3.beginPath();
+      ctx3.arc(fx.x + Math.cos(a) * r, fx.y + Math.sin(a) * r * 0.6, 1.3 - k * 0.6, 0, Math.PI * 2);
+      ctx3.fill();
+    }
+    ctx3.restore();
+  }
+  function drawGuideThread(ctx3, sx, sy, tx, ty, tension, rewind, time2, view2) {
+    let dx = tx - sx, dy = ty - sy;
+    const d0 = Math.hypot(dx, dy) || 1;
+    dx /= d0;
+    dy /= d0;
+    const MIN = 12 * Math.PI / 180;
+    if (Math.abs(dy) < Math.sin(MIN)) {
+      const sg = dx < 0 ? -1 : 1;
+      dx = sg * Math.cos(MIN);
+      dy = -Math.sin(MIN);
+    }
+    let len = d0;
+    if (view2) {
+      const tX = dx > 0 ? (view2.x + view2.w - sx) / dx : dx < 0 ? (view2.x - sx) / dx : 1e9, tY = dy > 0 ? (view2.y + view2.h - sy) / dy : dy < 0 ? (view2.y - sy) / dy : 1e9;
+      len = Math.max(0, Math.min(tX, tY));
+    }
+    len *= 1 - Math.max(0, Math.min(1, rewind));
+    if (len < 1) return;
+    const ten = Math.max(0, Math.min(1, tension));
+    const sag = (1 + 3 * Math.min(1, len / 240)) * (1 - ten), sway = Math.sin(time2 * Math.PI * 2 / 1.8) * 1.5 * (1 - ten);
+    if (dy < 0) {
+      const sgx = dx < 0 ? -1 : 1;
+      for (let k = 0; k < 40; k++) {
+        const t = Math.min(len, 32) / len;
+        const py = 2 * (1 - t) * t * (dy * len / 2 + sag * 2) + t * t * dy * len, px = 2 * (1 - t) * t * (dx * len / 2) + t * t * dx * len;
+        if (-py / Math.abs(px) >= Math.tan(MIN) * 1.08) break;
+        const a = Math.atan2(-dy, Math.abs(dx)) + Math.PI / 180;
+        dx = sgx * Math.cos(a);
+        dy = -Math.sin(a);
+      }
+    }
+    const ex = sx + dx * len, ey = sy + dy * len;
+    const mx = (sx + ex) / 2 - dy * sway, my = (sy + ey) / 2 + sag * 2 + dx * sway;
+    const N = 28, pts = [];
+    for (let i2 = 0; i2 <= N; i2++) {
+      const t = i2 / N, v = 1 - t;
+      pts.push([v * v * sx + 2 * v * t * mx + t * t * ex, v * v * sy + 2 * v * t * my + t * t * ey]);
+    }
+    ctx3.save();
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 0.7;
+    ctx3.lineCap = "round";
+    ctx3.lineJoin = "round";
+    let acc2 = 0, i = 1;
+    ctx3.beginPath();
+    ctx3.moveTo(pts[0][0], pts[0][1]);
+    for (; i <= N; i++) {
+      const seg = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+      if (acc2 + seg > 32) {
+        const k = (32 - acc2) / seg, qx = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, qy = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k;
+        ctx3.lineTo(qx, qy);
+        ctx3.stroke();
+        ctx3.globalAlpha = 0.45;
+        ctx3.beginPath();
+        ctx3.moveTo(qx, qy);
+        break;
+      }
+      acc2 += seg;
+      ctx3.lineTo(pts[i][0], pts[i][1]);
+    }
+    for (; i <= N; i++) ctx3.lineTo(pts[i][0], pts[i][1]);
+    ctx3.stroke();
+    ctx3.restore();
   }
 
   // src/deco.ts
@@ -14654,339 +15793,6 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     ctx3.restore();
   }
-
-  // src/art/core.ts
-  var P = {
-    sumi: "#1e1a17",
-    usuzumi: "#5b544c",
-    gofun: "#f4efe2",
-    torinoko: "#e6d6b0",
-    kinu: "#d9c89e",
-    odo: "#c19a4b",
-    taisha: "#9a5a32",
-    hiwada: "#6b3f2a",
-    shu: "#d9402b",
-    ni: "#e0703a",
-    suou: "#8e2f45",
-    beni: "#d23a7a",
-    gunjo: "#2f4fa0",
-    ai: "#23365e",
-    byakugun: "#8fb8d0",
-    rokusho: "#3f8a6a",
-    byakuroku: "#a8cfa8",
-    moegi: "#a8c050",
-    koki: "#4a2a5a",
-    kindei: "#d4ad4a",
-    kinpaku: "#e8c766",
-    gindei: "#a8adb3",
-    nibi: "#5f5a62",
-    murasaki: "#5a3a78",
-    shuBlock: "#e04a3a",
-    aiBlock: "#3a5ae0"
-  };
-  var AREA_ART = {
-    A1: { bg: "#d6c296", body: "#8a5a36", deep: "#6b4a2e", top: "#3f8a6a", acc: "#d4ad4a", deepL: 34, deep2L: 28 },
-    A2: { bg: "#182448", body: "#4a68a8", deep: "", top: "#8fb8d0", acc: "#a8adb3", deepL: 41.5, deep2L: null },
-    A3: { bg: "#3a1a14", body: "#8e5c3e", deep: "", top: "#c19a4b", acc: "#e0703a", deepL: 41.5, deep2L: null },
-    A4: { bg: "#1e2e1c", body: "#4f8a5a", deep: "", top: "#a8cfa8", acc: "#a8c050", deepL: 48.5, deep2L: 45 },
-    A5: { bg: "#1b1a22", body: "#6a6474", deep: "", top: "#a8adb3", acc: "#e04a3a", deepL: 40, deep2L: 37.5 },
-    A6: { bg: "#b89850", body: "#4a3020", deep: "", top: "#e8c766", acc: "#2f4fa0", deepL: 18, deep2L: 13 },
-    A7: { bg: "#c9d6dc", body: "#737f8b", deep: "", top: "#f4efe2", acc: "#8fb8d0", deepL: 46.5, deep2L: 41.5 },
-    A8: { bg: "#0c070c", body: "#6a4688", deep: "", top: "#d23a7a", acc: "#d4ad4a", deepL: 32, deep2L: 29 }
-  };
-  var BG_L = { A1: 79, A2: 15, A3: 14, A4: 17, A5: 10, A6: 64, A7: 85, A8: 2 };
-  var AREA_STYLE = {
-    A1: { dark: false, line: "#5b544c", kasumi: "#f4efe2", front: "#f4efe2", lt: "#c19a4b", dk: "#6b3f2a", silk: false },
-    // 暗い地の霞は地 +11〜13 の明度（重ねても背景の帯 地+15 を越えない）
-    A2: { dark: true, line: "#a8adb3", kasumi: "#34446a", front: "#2c3a60", lt: "#2f4fa0", dk: "#23365e", silk: false },
-    A3: { dark: true, line: "#d4ad4a", kasumi: "#4e3a33", front: "#45302a", lt: "#c19a4b", dk: "#3a1a14", silk: false },
-    A4: { dark: true, line: "#d4ad4a", kasumi: "#3c5238", front: "#34492f", lt: "#a8c050", dk: "#1e2e1c", silk: true },
-    A5: { dark: true, line: "#a8adb3", kasumi: "#3a3844", front: "#302e3a", lt: "#a8adb3", dk: "#1b1a22", silk: false },
-    // A6 金地（明るい地・暗い地形）: 霞は金雲＝地の帯の上限 L*79 以下。上縁色の金箔（ΔE ≤ 12）にならないよう彩度を落とす（§2.4-2 Round 3 改訂）
-    A6: { dark: false, line: "#6b3f2a", kasumi: "#d0b478", front: "#cdb070", lt: "#6b3f2a", dk: "#1e1a17", silk: false },
-    // A7 白霜（明るい地・中間の地形）: 線は銀泥より一段暗い鼠、霞は胡粉でなく白群寄り（上縁の胡粉の雪と ΔE > 12）
-    A7: { dark: false, line: "#7d8a96", kasumi: "#d3e1ea", front: "#d6e2ea", lt: "#a8adb3", dk: "#525c68", silk: true },
-    // A8 綻びの芯（黒紙 L*2）: 線は金泥、霞は裂け目の暗い紫（地 +10 まで）
-    A8: { dark: true, line: "#d4ad4a", kasumi: "#24152a", front: "#1e1122", lt: "#8a66a8", dk: "#0c070c", silk: true }
-  };
-  var styleOf = (area) => AREA_STYLE[area] ?? AREA_STYLE.A1;
-  function rimOf(area) {
-    return styleOf(area).dark ? "#d4ad4a" : area === "A6" ? "#f4efe2" : null;
-  }
-  var ART_AREAS = /* @__PURE__ */ new Set(["A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8"]);
-  var artCfg = { enabled: true, hitbox: false, overlay: false, bgOnly: false, noVeil: false, veilOnly: false, veilMatte: "" };
-  function readHash() {
-    artCfg.enabled = !/classic/i.test(location.hash);
-  }
-  if (typeof location !== "undefined") {
-    readHash();
-    window.addEventListener("hashchange", readHash);
-  }
-  function artOn(area) {
-    return artCfg.enabled && !!area && ART_AREAS.has(area);
-  }
-  function setArt(on) {
-    artCfg.enabled = on;
-    try {
-      history.replaceState(null, "", on ? location.pathname + location.search : "#classic");
-    } catch {
-    }
-  }
-  function hashStr(s) {
-    let h = 2166136261;
-    for (let i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return h >>> 0;
-  }
-  function rng(seed) {
-    let s = seed >>> 0 || 2654435769;
-    return () => {
-      s ^= s << 13;
-      s >>>= 0;
-      s ^= s >>> 17;
-      s ^= s << 5;
-      s >>>= 0;
-      return s / 4294967296;
-    };
-  }
-  function h1(i, seed) {
-    let x = Math.imul(i ^ seed, 668265261);
-    x ^= x >>> 15;
-    x = Math.imul(x, 2246822507);
-    x ^= x >>> 13;
-    return (x >>> 0) / 4294967296;
-  }
-  function noise1(x, seed = 0) {
-    const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
-    return h1(i, seed) * (1 - u) + h1(i + 1, seed) * u;
-  }
-  function bake(w, h, s) {
-    const c = document.createElement("canvas");
-    c.width = Math.max(1, Math.ceil(w * s));
-    c.height = Math.max(1, Math.ceil(h * s));
-    const x = c.getContext("2d");
-    x.setTransform(s, 0, 0, s, 0, 0);
-    x.lineCap = "round";
-    x.lineJoin = "round";
-    return { c, x, w, h, s };
-  }
-  function put(ctx3, b, dx, dy) {
-    ctx3.drawImage(b.c, 0, 0, b.c.width, b.c.height, dx, dy, b.w, b.h);
-  }
-  function putPart(ctx3, b, sx, sy, w, h, dx, dy) {
-    const s = b.s;
-    let x0 = sx, y0 = sy, ww = w, hh = h, ox = dx, oy = dy;
-    if (x0 < 0) {
-      ox -= x0;
-      ww += x0;
-      x0 = 0;
-    }
-    if (y0 < 0) {
-      oy -= y0;
-      hh += y0;
-      y0 = 0;
-    }
-    ww = Math.min(ww, b.w - x0);
-    hh = Math.min(hh, b.h - y0);
-    if (ww <= 0 || hh <= 0) return;
-    ctx3.drawImage(b.c, Math.round(x0 * s), Math.round(y0 * s), Math.round(ww * s), Math.round(hh * s), ox, oy, ww, hh);
-  }
-  function scaleOf(ctx3) {
-    return Math.max(1, Math.round(ctx3.getTransform().a));
-  }
-  function mix(a, b, k) {
-    const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
-    const f = (sh) => Math.round((pa >> sh & 255) * (1 - k) + (pb >> sh & 255) * k);
-    return "#" + (1 << 24 | f(16) << 16 | f(8) << 8 | f(0)).toString(16).slice(1);
-  }
-  function lin(c) {
-    c /= 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }
-  function unlin(c) {
-    const v = c <= 31308e-7 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
-    return Math.max(0, Math.min(255, Math.round(v * 255)));
-  }
-  var fL = (t) => t > 8856e-6 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
-  var fLi = (t) => t ** 3 > 8856e-6 ? t ** 3 : (t - 16 / 116) / 7.787;
-  function toLab(hex) {
-    const n = parseInt(hex.slice(1), 16), r = lin(n >> 16 & 255), g2 = lin(n >> 8 & 255), b = lin(n & 255);
-    const X = (0.4124 * r + 0.3576 * g2 + 0.1805 * b) / 0.95047, Y = 0.2126 * r + 0.7152 * g2 + 0.0722 * b, Z = (0.0193 * r + 0.1192 * g2 + 0.9505 * b) / 1.08883;
-    return [116 * fL(Y) - 16, 500 * (fL(X) - fL(Y)), 200 * (fL(Y) - fL(Z))];
-  }
-  function fromLab(L, a, bb) {
-    const fy = (L + 16) / 116, X = fLi(fy + a / 500) * 0.95047, Y = fLi(fy), Z = fLi(fy - bb / 200) * 1.08883;
-    const r = 3.2406 * X - 1.5372 * Y - 0.4986 * Z, g2 = -0.9689 * X + 1.8758 * Y + 0.0415 * Z, b = 0.0557 * X - 0.204 * Y + 1.057 * Z;
-    return "#" + (1 << 24 | unlin(r) << 16 | unlin(g2) << 8 | unlin(b)).toString(16).slice(1);
-  }
-  function shiftL(base, dL, towards, k = 0) {
-    const L0 = toLab(base)[0];
-    const [, a, b] = toLab(towards ? mix(base, towards, k) : base);
-    return fromLab(Math.max(0, Math.min(100, L0 + dL)), a, b);
-  }
-  function atL(base, L) {
-    const [, a, b] = toLab(base);
-    return fromLab(Math.max(0, Math.min(100, L)), a, b);
-  }
-  var bandCache = /* @__PURE__ */ new Map();
-  var BAND_M = { A5: 9 };
-  function inBand(c, area, m0) {
-    const m = Math.min(m0 ?? 13, BAND_M[area] ?? 99);
-    const k = c + area + m;
-    const hit2 = bandCache.get(k);
-    if (hit2) return hit2;
-    const B = BG_L[area] ?? 79, [L, a, b] = toLab(c), L2 = Math.max(B - m, Math.min(B + m, L));
-    let out = L2 === L ? c : fromLab(L2, a, b);
-    const tops = [TOP_OF[area] ?? P.rokusho, P.hiwada].map(toLab);
-    for (let i = 0; i < 8; i++) {
-      const q = toLab(out), near = tops.find((t) => Math.hypot(q[0] - t[0], q[1] - t[1], q[2] - t[2]) <= 14);
-      if (!near) break;
-      const dl = q[0] >= near[0] ? 3 : -3, nl = Math.max(B - m, Math.min(B + m, q[0] + (i >= 3 ? dl : 0)));
-      out = fromLab(nl, q[1] * 0.7, q[2] * 0.7);
-    }
-    bandCache.set(k, out);
-    return out;
-  }
-  var TOP_OF = { A1: "#3f8a6a", A2: "#8fb8d0", A3: "#c19a4b", A4: "#a8cfa8", A5: "#a8adb3", A6: "#e8c766", A7: "#f4efe2", A8: "#d23a7a" };
-  function rgba(hex, a) {
-    const n = parseInt(hex.slice(1), 16);
-    return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`;
-  }
-  function brush(ctx3, pts, wf) {
-    const n = pts.length;
-    if (n < 2) return;
-    const L = [], R = [];
-    for (let i = 0; i < n; i++) {
-      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
-      let dx = b[0] - a[0], dy = b[1] - a[1];
-      const d = Math.hypot(dx, dy) || 1;
-      dx /= d;
-      dy /= d;
-      const w = wf(i / (n - 1), i) / 2;
-      L.push([pts[i][0] - dy * w, pts[i][1] + dx * w]);
-      R.push([pts[i][0] + dy * w, pts[i][1] - dx * w]);
-    }
-    ctx3.beginPath();
-    ctx3.moveTo(L[0][0], L[0][1]);
-    for (let i = 1; i < n; i++) ctx3.lineTo(L[i][0], L[i][1]);
-    for (let i = n - 1; i >= 0; i--) ctx3.lineTo(R[i][0], R[i][1]);
-    ctx3.closePath();
-    ctx3.fill();
-  }
-  var harai = (w) => (t) => w * Math.pow(1 - t, 0.7) * Math.min(1, t * 6 + 0.35);
-  var hiso = (w) => (t) => w * Math.sin(Math.PI * Math.min(1, Math.max(0, t)) * 0.9 + 0.15);
-  function sunago(ctx3, R, x, y, w, h, per, alpha = 1) {
-    const n = Math.round(w * h / per);
-    for (let i = 0; i < n; i++) {
-      const px = x + R() * w, py = y + R() * h, k = R();
-      ctx3.globalAlpha = alpha * (0.6 + R() * 0.3);
-      ctx3.fillStyle = k < 0.7 ? P.kinpaku : P.kindei;
-      if (k < 0.8) ctx3.fillRect(px, py, 0.6, 0.6);
-      else if (k < 0.93) {
-        ctx3.save();
-        ctx3.translate(px, py);
-        ctx3.rotate(R() * 1.5);
-        ctx3.fillRect(-1, -1, 2, 2);
-        ctx3.restore();
-      } else {
-        ctx3.strokeStyle = P.kinpaku;
-        ctx3.lineWidth = 0.4;
-        ctx3.beginPath();
-        ctx3.moveTo(px, py);
-        ctx3.lineTo(px + 2 + R() * 3, py + (R() - 0.5) * 2);
-        ctx3.stroke();
-      }
-    }
-    ctx3.globalAlpha = 1;
-  }
-  var MINCHO_NAMES = [
-    "Hiragino Mincho ProN",
-    "Hiragino Mincho Pro",
-    "\u30D2\u30E9\u30AE\u30CE\u660E\u671D ProN",
-    "Yu Mincho",
-    "YuMincho",
-    "\u6E38\u660E\u671D",
-    "\u6E38\u660E\u671D\u4F53",
-    "BIZ UDPMincho",
-    "BIZ UDMincho",
-    "Noto Serif JP",
-    "Noto Serif CJK JP",
-    "Source Han Serif JP",
-    "Source Han Serif",
-    "IPAexMincho",
-    "IPAPMincho",
-    "IPAMincho",
-    "Sawarabi Mincho",
-    "MS PMincho",
-    "MS Mincho",
-    "Kozuka Mincho Pr6N",
-    "Kozuka Mincho Pro"
-  ];
-  var MINCHO = MINCHO_NAMES.map((n) => `"${n}"`).join(",") + ",serif";
-  var minchoHit = null;
-  function hasMincho() {
-    if (minchoHit !== null) return minchoHit;
-    try {
-      const x = document.createElement("canvas").getContext("2d");
-      const probe5 = "\u7DBB\u3073\u7E54\u308A\u306E\u30C4\u30E0\u30AE\u6C38\u30421";
-      x.font = "32px monospace";
-      const base = x.measureText(probe5).width;
-      minchoHit = MINCHO_NAMES.some((n) => {
-        x.font = `32px "${n}",monospace`;
-        return Math.abs(x.measureText(probe5).width - base) > 0.5;
-      });
-    } catch {
-      minchoHit = true;
-    }
-    return minchoHit;
-  }
-  function fontM(size, bold = false) {
-    const m = hasMincho();
-    return `${bold && m ? "600 " : ""}${m || size < 13 ? size : Math.round(size * 0.94)}px ${MINCHO}`;
-  }
-  function textM(ctx3, s, x, y, color, align = "left", size = 10, bold = false) {
-    ctx3.font = fontM(size, bold);
-    ctx3.textAlign = align;
-    ctx3.textBaseline = "alphabetic";
-    ctx3.fillStyle = color;
-    ctx3.fillText(s, x, y);
-  }
-  function textV(ctx3, s, x, y, color, size = 10, gap = 1.08, bold = false) {
-    ctx3.font = fontM(size, bold);
-    ctx3.textAlign = "center";
-    ctx3.textBaseline = "middle";
-    ctx3.fillStyle = color;
-    let yy = y + size / 2;
-    for (const ch of s) {
-      if ("\u3001\u3002".includes(ch)) ctx3.fillText(ch, x + size * 0.55, yy - size * 0.45);
-      else if ("\u30FC\u2015\uFF0D".includes(ch)) {
-        ctx3.save();
-        ctx3.translate(x, yy);
-        ctx3.rotate(Math.PI / 2);
-        ctx3.fillText(ch, 0, 0);
-        ctx3.restore();
-      } else ctx3.fillText(ch, x, yy);
-      yy += size * gap;
-    }
-    ctx3.textBaseline = "alphabetic";
-  }
-  function wrapM(ctx3, s, maxW, size) {
-    ctx3.font = fontM(size);
-    const out = [];
-    let line = "";
-    for (const ch of s) {
-      if (line && ctx3.measureText(line + ch).width > maxW && !"\u3001\u3002\uFF09\u300D".includes(ch)) {
-        out.push(line);
-        line = "";
-      }
-      line += ch;
-    }
-    if (line) out.push(line);
-    return out;
-  }
-  var opBake = { hit: false };
 
   // src/art/terrain.ts
   var paperCache = /* @__PURE__ */ new Map();
@@ -17593,649 +18399,6 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       out.push({ b, f });
     }
     return out;
-  }
-
-  // src/art/tsumugi.ts
-  var basePose = (t = 0) => ({
-    lean: 0,
-    bob: 0,
-    hemF: 0,
-    hemB: 0,
-    hemW: 6.3,
-    hemOpen: 0,
-    slvF: -0.12,
-    slvB: 0.12,
-    slvOpen: 0,
-    hair: 0.12,
-    hairLen: 1,
-    head: 0,
-    arm: "rest",
-    spool: 0,
-    spoolGlow: 0,
-    crouch: 0,
-    kazuki: 0,
-    white: false,
-    sil: false,
-    t,
-    nod: 0,
-    tug: 0
-  });
-  function nodK(u) {
-    if (u <= 0 || u >= 1) return 0;
-    const t = u * 0.4;
-    return t < 0.15 ? t / 0.15 : t < 0.25 ? 1 : 1 - (t - 0.25) / 0.15;
-  }
-  function tugK(v) {
-    if (!v) return 0;
-    const u = Math.abs(v);
-    return u >= 1 ? 0 : Math.sign(v) * Math.sin(Math.PI * Math.min(1, u * 1.6)) * (u > 0.62 ? (1 - u) / 0.38 : 1);
-  }
-  var LW = 1;
-  var LW_IN = 0.5;
-  function col(p, c) {
-    return p.white || p.sil ? P.gofun : c;
-  }
-  function finish(ctx3, p, fill) {
-    ctx3.fillStyle = col(p, fill);
-    ctx3.fill();
-    if (!p.sil) {
-      ctx3.strokeStyle = P.sumi;
-      ctx3.lineWidth = LW;
-      ctx3.stroke();
-    }
-  }
-  function sleeve(ctx3, p, front, ang) {
-    const raise = front && p.arm === "raise";
-    const L = raise ? 5.2 : 7.2 + p.slvOpen * 1.6, W = 5 + p.slvOpen * 1.8;
-    if (raise && !p.sil) {
-      ctx3.save();
-      ctx3.translate(2.2, -14);
-      ctx3.rotate(ang);
-      ctx3.strokeStyle = P.sumi;
-      ctx3.lineWidth = 2.4;
-      ctx3.beginPath();
-      ctx3.moveTo(1.2, L - 1);
-      ctx3.lineTo(2.2, L + RAISE_EXT);
-      ctx3.stroke();
-      ctx3.strokeStyle = col(p, P.gofun);
-      ctx3.lineWidth = 1.3;
-      ctx3.stroke();
-      ctx3.restore();
-    }
-    ctx3.save();
-    ctx3.translate(front ? 2.2 : -2.4, -14);
-    ctx3.rotate(ang);
-    ctx3.beginPath();
-    ctx3.moveTo(-1.3, -0.6);
-    ctx3.lineTo(1.9, -0.4);
-    ctx3.quadraticCurveTo(2.9, L * 0.5, 2.4, L);
-    ctx3.quadraticCurveTo(-W * 0.4, L + 1.4, -W + 2, L - 0.2);
-    ctx3.quadraticCurveTo(-W + 1.2, L * 0.55, -1.3, -0.6);
-    ctx3.closePath();
-    finish(ctx3, p, P.gofun);
-    if (!p.sil) {
-      ctx3.strokeStyle = col(p, P.moegi);
-      ctx3.lineWidth = 1;
-      ctx3.beginPath();
-      ctx3.moveTo(2, L - 0.7);
-      ctx3.quadraticCurveTo(-W * 0.4, L + 0.6, -W + 2.5, L - 0.9);
-      ctx3.stroke();
-      ctx3.strokeStyle = P.usuzumi;
-      ctx3.lineWidth = LW_IN;
-      ctx3.beginPath();
-      ctx3.moveTo(0.4, 1);
-      ctx3.quadraticCurveTo(0.8, L * 0.5, 0.2, L - 1.5);
-      ctx3.stroke();
-      if (front) {
-        ctx3.fillStyle = col(p, P.gofun);
-        ctx3.beginPath();
-        ctx3.arc(2.4, L - 0.2, 1.1, 0, Math.PI * 2);
-        ctx3.fill();
-        ctx3.strokeStyle = P.sumi;
-        ctx3.lineWidth = 0.5;
-        ctx3.stroke();
-      }
-    }
-    ctx3.restore();
-  }
-  var RAISE_EXT = 4.6;
-  function needle(ctx3, p) {
-    if (p.sil) return;
-    const raise = p.arm === "raise";
-    const L = raise ? 5.2 + RAISE_EXT + 0.4 : 7.2 + p.slvOpen * 1.6;
-    ctx3.save();
-    ctx3.translate(2.2, -14);
-    ctx3.rotate(p.slvF);
-    ctx3.translate(raise ? 2.2 : 2.4, L - 0.2);
-    let a;
-    switch (p.arm) {
-      case "thrust":
-      case "reach":
-        a = -p.slvF - Math.PI / 2;
-        break;
-      // 水平に前へ
-      case "down":
-        a = -p.slvF;
-        break;
-      case "up":
-        a = -p.slvF + Math.PI;
-        break;
-      case "raise":
-        a = -p.slvF + Math.PI;
-        break;
-      // 真上
-      default:
-        a = -p.slvF - Math.PI * 0.82;
-    }
-    ctx3.rotate(a);
-    ctx3.strokeStyle = P.sumi;
-    ctx3.lineWidth = 1.5;
-    ctx3.beginPath();
-    ctx3.moveTo(0, -1.2);
-    ctx3.lineTo(0, 8.6);
-    ctx3.stroke();
-    ctx3.strokeStyle = P.gindei;
-    ctx3.lineWidth = 0.7;
-    ctx3.beginPath();
-    ctx3.moveTo(0, -1.2);
-    ctx3.lineTo(0, 8.6);
-    ctx3.stroke();
-    ctx3.strokeStyle = P.shu;
-    ctx3.lineWidth = 0.6;
-    ctx3.beginPath();
-    if (raise) {
-      ctx3.moveTo(0, 8.4);
-      ctx3.quadraticCurveTo(-1, 8, -1.2, 6.2);
-    } else {
-      ctx3.moveTo(0, -1.2);
-      ctx3.quadraticCurveTo(-1.2, -2.2, -0.8 + Math.sin(p.t * 5) * 0.4, -3.4);
-    }
-    ctx3.stroke();
-    ctx3.restore();
-  }
-  function hakama(ctx3, p) {
-    const top = -8.8, bot = -0.6;
-    const fw = Math.min(6.6, p.hemW + p.hemOpen * 0.4), bw = p.hemW + p.hemOpen * 2.2;
-    const fx = Math.min(6.8, p.hemF + fw), bx = p.hemB - bw;
-    const bulge = 0.8 + p.hemOpen * 1.6;
-    ctx3.beginPath();
-    ctx3.moveTo(-3.6, top);
-    ctx3.lineTo(3.5, top);
-    ctx3.quadraticCurveTo(3.8 + bulge * 0.5, -4.5, fx, bot);
-    const mid = (p.hemF + p.hemB) * 0.5;
-    ctx3.quadraticCurveTo((fx + mid) / 2, bot + 0.5, mid + 0.4, bot - 1);
-    ctx3.quadraticCurveTo((bx + mid) / 2, bot + 0.5, bx, bot);
-    ctx3.quadraticCurveTo(-3.8 - bulge, -4.5, -3.6, top);
-    ctx3.closePath();
-    finish(ctx3, p, P.koki);
-    if (!p.sil) {
-      ctx3.strokeStyle = rgba(P.gofun, 0.35);
-      ctx3.lineWidth = LW_IN;
-      ctx3.beginPath();
-      ctx3.moveTo(0.2, top + 1.5);
-      ctx3.quadraticCurveTo(mid * 0.5, -4, mid + 0.4, bot - 1.2);
-      ctx3.stroke();
-      ctx3.beginPath();
-      ctx3.moveTo(2.2, top + 1.5);
-      ctx3.lineTo(fx - 1.8, bot - 0.6);
-      ctx3.stroke();
-    }
-  }
-  function body(ctx3, p) {
-    ctx3.beginPath();
-    ctx3.moveTo(-2, -15.4);
-    ctx3.lineTo(2.2, -15.4);
-    ctx3.quadraticCurveTo(3.4, -15, 3.5, -14);
-    ctx3.lineTo(4.4, -7.4);
-    ctx3.quadraticCurveTo(0, -6.6, -4.6, -7.2);
-    ctx3.lineTo(-3.5, -14);
-    ctx3.quadraticCurveTo(-3.3, -15, -2, -15.4);
-    ctx3.closePath();
-    finish(ctx3, p, P.gofun);
-    if (p.sil) return;
-    ctx3.strokeStyle = col(p, P.moegi);
-    ctx3.lineWidth = 0.9;
-    ctx3.beginPath();
-    ctx3.moveTo(-1.5, -15);
-    ctx3.lineTo(1, -12);
-    ctx3.lineTo(2.3, -15);
-    ctx3.stroke();
-    ctx3.beginPath();
-    ctx3.moveTo(4, -7.9);
-    ctx3.quadraticCurveTo(0, -7.2, -4.2, -7.7);
-    ctx3.stroke();
-    ctx3.strokeStyle = P.usuzumi;
-    ctx3.lineWidth = LW_IN;
-    ctx3.beginPath();
-    ctx3.moveTo(1, -12);
-    ctx3.lineTo(0.6, -7.6);
-    ctx3.moveTo(-2.4, -13);
-    ctx3.quadraticCurveTo(-2.8, -10, -3.2, -7.8);
-    ctx3.stroke();
-  }
-  function hairStrand(ctx3, p) {
-    const seg = 3.3 * p.hairLen;
-    const sw2 = Math.sin(p.t * Math.PI * 2 / 2.4) * 0.08;
-    const hr = p.nod || p.tug ? p.hair - nodK(p.nod) * 0.3 - tugK(p.tug) * 0.45 : p.hair;
-    const a1 = hr * 0.75 + sw2 * 0.5, a2 = hr + sw2, a3 = hr * 1.15 + sw2 * 1.6;
-    const v = (a) => [Math.sin(a) * -seg, Math.cos(a) * seg];
-    const p0 = [-3, -18.2];
-    const d1 = v(a1), d2 = v(a2), d3 = v(a3);
-    const p1 = [p0[0] + d1[0], p0[1] + d1[1]], p2 = [p1[0] + d2[0], p1[1] + d2[1]], p3 = [p2[0] + d3[0], p2[1] + d3[1]];
-    const pts = [];
-    for (const [A, B] of [[p0, p1], [p1, p2], [p2, p3]]) for (let k = 0; k < 4; k++) pts.push([A[0] + (B[0] - A[0]) * k / 4, A[1] + (B[1] - A[1]) * k / 4]);
-    pts.push(p3);
-    ctx3.fillStyle = col(p, P.sumi);
-    if (p.sil) ctx3.fillStyle = P.gofun;
-    brush(ctx3, pts, (t) => 3.4 * (1 - t) + 1);
-    if (!p.sil) {
-      ctx3.strokeStyle = P.gofun;
-      ctx3.lineWidth = 0.9;
-      const n = [-(p1[1] - p0[1]), p1[0] - p0[0]];
-      const l = Math.hypot(n[0], n[1]) || 1;
-      ctx3.beginPath();
-      ctx3.moveTo(p1[0] - n[0] / l * 1.4, p1[1] - n[1] / l * 1.4);
-      ctx3.lineTo(p1[0] + n[0] / l * 1.4, p1[1] + n[1] / l * 1.4);
-      ctx3.stroke();
-    }
-  }
-  function head(ctx3, p) {
-    ctx3.save();
-    ctx3.translate(0.3, -15.4);
-    ctx3.rotate(p.nod ? p.head + nodK(p.nod) * 0.25 : p.head);
-    ctx3.translate(-0.3, 15.4);
-    ctx3.beginPath();
-    ctx3.moveTo(0.3, -22.1);
-    ctx3.bezierCurveTo(2.6, -22.1, 3.9, -20.4, 3.8, -18.2);
-    ctx3.bezierCurveTo(3.7, -15.9, 2.2, -15, 0.3, -15);
-    ctx3.bezierCurveTo(-1.8, -15, -3.3, -16, -3.3, -18.3);
-    ctx3.bezierCurveTo(-3.3, -20.5, -1.9, -22.1, 0.3, -22.1);
-    ctx3.closePath();
-    finish(ctx3, p, P.gofun);
-    ctx3.beginPath();
-    ctx3.moveTo(3.2, -20);
-    ctx3.bezierCurveTo(2.8, -22.6, -0.8, -23.4, -2.8, -21.8);
-    ctx3.bezierCurveTo(-4.3, -20.4, -4.2, -17.4, -3.4, -15.6);
-    ctx3.lineTo(-2.2, -15.9);
-    ctx3.bezierCurveTo(-2.3, -17.6, -1.8, -19.6, -0.2, -20.4);
-    ctx3.quadraticCurveTo(1.6, -20.8, 3.2, -20);
-    ctx3.closePath();
-    ctx3.fillStyle = p.sil ? P.gofun : col(p, P.sumi);
-    ctx3.fill();
-    if (!p.sil && !p.white) {
-      ctx3.strokeStyle = P.sumi;
-      ctx3.lineWidth = 0.5;
-      ctx3.beginPath();
-      ctx3.moveTo(0.9, -18.4);
-      ctx3.quadraticCurveTo(1.9, -18, 2.9, -18.3);
-      ctx3.stroke();
-      ctx3.beginPath();
-      ctx3.moveTo(-1.9, -18.3);
-      ctx3.quadraticCurveTo(-1.2, -18, -0.4, -18.3);
-      ctx3.stroke();
-      ctx3.beginPath();
-      ctx3.moveTo(1.6, -17.5);
-      ctx3.lineTo(2, -16.9);
-      ctx3.lineTo(1.6, -16.7);
-      ctx3.stroke();
-      ctx3.fillStyle = P.usuzumi;
-      ctx3.fillRect(1.6, -20, 0.8, 0.6);
-      ctx3.fillRect(-1.4, -20, 0.8, 0.6);
-      ctx3.fillStyle = P.shu;
-      ctx3.fillRect(0.7, -16.1, 0.9, 0.7);
-    }
-    ctx3.save();
-    ctx3.translate(0, -23.6);
-    if (p.tug) ctx3.rotate(tugK(p.tug) * 0.15);
-    const sq = Math.cos(p.spool * Math.PI * 2);
-    ctx3.scale(Math.abs(sq) < 0.15 ? 0.15 * Math.sign(sq || 1) : sq, 1);
-    if (p.spoolGlow > 0 && !p.sil) {
-      ctx3.fillStyle = rgba(P.gofun, 0.8 * p.spoolGlow);
-      ctx3.beginPath();
-      ctx3.arc(0, 0, 4.5, 0, Math.PI * 2);
-      ctx3.fill();
-    }
-    ctx3.fillStyle = col(p, P.hiwada);
-    ctx3.fillRect(-0.6, -2.2, 1.2, 4.2);
-    ctx3.beginPath();
-    ctx3.rect(-1.9, -1.4, 3.8, 2.8);
-    finish(ctx3, p, P.sumi);
-    if (!p.sil) {
-      ctx3.strokeStyle = rgba(P.usuzumi, 0.9);
-      ctx3.lineWidth = 0.35;
-      for (let k = -0.7; k < 1.2; k += 0.7) {
-        ctx3.beginPath();
-        ctx3.moveTo(-1.7, k);
-        ctx3.lineTo(1.7, k - 0.3);
-        ctx3.stroke();
-      }
-    }
-    for (const yy of [-2.3, 1.4]) {
-      ctx3.beginPath();
-      ctx3.rect(-3, yy, 6, 0.9);
-      ctx3.fillStyle = col(p, P.kindei);
-      ctx3.fill();
-      if (!p.sil) {
-        ctx3.strokeStyle = P.sumi;
-        ctx3.lineWidth = 0.5;
-        ctx3.stroke();
-      }
-    }
-    ctx3.restore();
-    if (!p.sil) {
-      ctx3.strokeStyle = P.sumi;
-      ctx3.lineWidth = 0.5;
-      ctx3.beginPath();
-      ctx3.moveTo(1.8, -24.2);
-      ctx3.quadraticCurveTo(3.4, -25.2 + Math.sin(p.t * 2.6) * 0.6, 4.2, -24 + Math.sin(p.t * 2.6 + 1) * 0.8);
-      ctx3.stroke();
-    }
-    ctx3.restore();
-  }
-  function kazuki(ctx3, p) {
-    const k = p.kazuki, w = 12 * k, y = -27.5;
-    const wv = (x, ph) => Math.sin(p.t * 9 + x * 0.5 + ph) * 0.9;
-    ctx3.beginPath();
-    ctx3.moveTo(-w, y + 3 + wv(-w, 0));
-    for (let x = -w; x <= w; x += 3) ctx3.lineTo(x, y - 1.6 * Math.cos(x / w * 1.3) + wv(x, 0) * 0.4);
-    for (let x = w; x >= -w; x -= 3) ctx3.lineTo(x, y + 3.2 + wv(x, 1.5));
-    ctx3.closePath();
-    finish(ctx3, p, P.gofun);
-    if (!p.sil) {
-      ctx3.strokeStyle = P.moegi;
-      ctx3.lineWidth = 1.1;
-      ctx3.beginPath();
-      for (let x = -w + 1; x <= w - 1; x += 3) {
-        const yy = y + 2.4 + wv(x, 1.5);
-        if (x === -w + 1) ctx3.moveTo(x, yy);
-        else ctx3.lineTo(x, yy);
-      }
-      ctx3.stroke();
-    }
-  }
-  function drawFigure(ctx3, p) {
-    ctx3.save();
-    ctx3.lineJoin = "round";
-    ctx3.lineCap = "round";
-    ctx3.rotate(p.lean);
-    if (!p.sil && !p.white) {
-      ctx3.fillStyle = P.gofun;
-      ctx3.fillRect(Math.min(5.2, p.hemF + 3.8), -1, 1.6, 1);
-      ctx3.fillStyle = P.sumi;
-      ctx3.fillRect(Math.min(5.2, p.hemF + 3.8), -0.2, 1.6, 0.2);
-    }
-    const up = p.nod ? p.bob + p.crouch * 3.2 + nodK(p.nod) * 0.5 : p.bob + p.crouch * 3.2;
-    ctx3.save();
-    ctx3.translate(0, up);
-    sleeve(ctx3, p, false, p.slvB);
-    hairStrand(ctx3, p);
-    ctx3.restore();
-    ctx3.save();
-    if (p.crouch > 0) {
-      ctx3.translate(0, -0.6);
-      ctx3.scale(1, 1 - p.crouch * 0.3);
-    }
-    hakama(ctx3, p);
-    ctx3.restore();
-    ctx3.save();
-    ctx3.translate(0, up);
-    body(ctx3, p);
-    head(ctx3, p);
-    if (p.kazuki > 0) kazuki(ctx3, p);
-    sleeve(ctx3, p, true, p.slvF);
-    needle(ctx3, p);
-    ctx3.restore();
-    ctx3.restore();
-  }
-  var FOLLOW = /* @__PURE__ */ new WeakMap();
-  function poseFromPlayer(pl, g2, time2) {
-    let f = FOLLOW.get(pl);
-    if (!f) {
-      f = { hair: 0.1, slvF: -0.1, slvB: 0.1, hemOpen: 0, last: time2, prevCanDouble: true, dblT: 9, ring: null, prevPogo: false, pogoT: 9, hurtT: 9, prevHurt: 0, prevGround: true };
-      FOLLOW.set(pl, f);
-    }
-    const dt = Math.max(0, Math.min(0.1, time2 - f.last));
-    f.last = time2;
-    const b = pl.b, ground = b.onGround, vx = b.vx, vy = b.vy;
-    const p = basePose(time2);
-    let mode = "idle";
-    let hairT = 0.12, sFT = -0.12, sBT = 0.12, hemOT = 0;
-    if (f.prevCanDouble && !pl.canDouble && !ground && vy < 0 && !pl.hook) {
-      f.dblT = 0;
-      f.ring = { x: pl.cx, y: pl.feet };
-    }
-    f.prevCanDouble = pl.canDouble;
-    if (pl.pogoDone && !f.prevPogo && vy < 0) f.pogoT = 0;
-    f.prevPogo = pl.pogoDone;
-    if (pl.hurtLock > 0 && f.prevHurt <= 0) f.hurtT = 0;
-    f.prevHurt = pl.hurtLock;
-    f.dblT += dt;
-    f.pogoT += dt;
-    f.hurtT += dt;
-    const speed = Math.abs(vx);
-    if (pl.hurtLock > 0) {
-      mode = "hurt";
-      p.head = -0.35;
-      p.lean = -0.12;
-      sFT = -1.3;
-      sBT = 1.5;
-      hairT = 0.9;
-      hemOT = 0.6;
-      p.slvOpen = 0.5;
-    } else if (pl.dashT > 0) {
-      mode = "dash";
-      p.lean = 0.35;
-      sFT = 1.45;
-      sBT = 1.55;
-      hairT = 1.55;
-      p.hemB = -2.6;
-      p.hemF = -0.8;
-      p.hemW = 5.6;
-      p.hairLen = 1.15;
-    } else if (pl.attackT > 0 && pl.attackDown || pl.slam) {
-      mode = "down";
-      p.crouch = 1;
-      p.arm = "down";
-      sFT = 0;
-      sBT = 0.9;
-      hairT = 2;
-      p.hemW = 4.8;
-    } else if (pl.attackT > 0) {
-      mode = "attack";
-      p.arm = "thrust";
-      const u = 1 - pl.attackT / PHYS.attackTime;
-      sFT = -1.55 - Math.sin(u * Math.PI) * 0.25;
-      p.lean = 0.07;
-      sBT = 0.5;
-      hairT = 0.5;
-    } else if (pl.glide) {
-      mode = "glide";
-      p.kazuki = 1;
-      p.arm = "up";
-      sFT = -2.75;
-      sBT = 2.75;
-      hairT = 0.7;
-      hemOT = 0.35;
-    } else if (pl.cling !== 0) {
-      mode = "cling";
-      p.arm = "wall";
-      sFT = -1.15;
-      sBT = 0.25;
-      hairT = 0.35;
-      p.hemW = 5.4;
-    } else if (pl.wallLock > 0 && !ground) {
-      mode = "kick";
-      p.arm = "spread";
-      sFT = -1.95;
-      sBT = 1.95;
-      hairT = 1.45;
-      hemOT = 1;
-      p.slvOpen = 1;
-      p.hemW = 7.4;
-    } else if (pl.hook) {
-      mode = "hook";
-      p.arm = "reach";
-      sFT = -1.6;
-      sBT = 1;
-      hairT = 1.2;
-    } else if (!ground) {
-      if (vy < -60) {
-        mode = "rise";
-        p.hemW = 4.8;
-        sFT = -0.45;
-        sBT = 0.5;
-        hairT = -0.05;
-        p.hairLen = 1.1;
-      } else if (vy <= 60) {
-        mode = "apex";
-        p.hemW = 7.2;
-        hemOT = 0.55;
-        sFT = -0.85;
-        sBT = 0.95;
-        p.slvOpen = 0.7;
-        hairT = 0.6;
-      } else {
-        const k2 = Math.min(1, (vy - 60) / 400);
-        mode = "fall";
-        sFT = -(0.7 + 1.5 * k2);
-        sBT = 0.7 + 1.7 * k2;
-        hairT = 0.7 + 1.9 * k2;
-        hemOT = 0.45 + 0.55 * k2;
-        p.slvOpen = 0.4 + 0.5 * k2;
-      }
-      if (f.dblT < 0.25) mode = "double";
-    } else if (speed > 20) {
-      mode = "run";
-      const ph = pl.anim / 0.4 * Math.PI * 2, s = Math.sin(ph);
-      p.lean = 0.14 * Math.min(1, speed / 150);
-      p.bob = -Math.abs(Math.cos(ph)) * 0.6;
-      p.hemF = s * 1.6;
-      p.hemB = -s * 1.8;
-      sFT = 0.44 + Math.cos(ph) * 0.12;
-      sBT = 0.5 - Math.cos(ph) * 0.1;
-      hairT = 0.5 + Math.min(0.25, speed / 600);
-    } else {
-      mode = "idle";
-      p.bob = Math.sin(time2 * Math.PI * 2 / 1.6) * 0.25;
-      const sw2 = Math.sin(time2 * Math.PI * 2 / 2.4);
-      sFT = -0.12 + sw2 * 0.07;
-      sBT = 0.12 + sw2 * 0.07;
-      hairT = 0.12 + sw2 * 0.06;
-    }
-    const k = 1 - Math.pow(0.75, dt * 60);
-    const fast = mode === "attack" || mode === "dash" || mode === "kick" || mode === "hurt";
-    f.hair += (hairT - f.hair) * k;
-    f.slvF += (sFT - f.slvF) * (fast ? Math.max(k, 0.7) : k);
-    f.slvB += (sBT - f.slvB) * (fast ? Math.max(k, 0.5) : k);
-    f.hemOpen += (hemOT - f.hemOpen) * Math.min(1, k * 1.5);
-    if (dt === 0 && !fast) {
-    }
-    p.hair = f.hair;
-    p.slvF = f.slvF;
-    p.slvB = f.slvB;
-    p.hemOpen = f.hemOpen;
-    p.spool = f.dblT < 0.25 ? f.dblT / 0.25 : 0;
-    p.spoolGlow = f.pogoT < 0.25 ? 1 - f.pogoT / 0.25 : 0;
-    p.white = pl.inv > 0 && Math.floor(pl.inv * 10) % 2 === 0;
-    f.prevGround = ground;
-    return { pose: p, f, mode };
-  }
-  function drawSlash(ctx3, aw, u, down) {
-    ctx3.save();
-    const reveal = Math.min(1, u / 0.55), fade = u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4;
-    const N = 18;
-    const arcPts = (cx, cy, rx, ry, a0, a1, n) => {
-      const out = [];
-      for (let i = 0; i <= n; i++) {
-        const a = a0 + (a1 - a0) * i / n;
-        out.push([cx + Math.cos(a) * rx, cy + Math.sin(a) * ry]);
-      }
-      return out;
-    };
-    let outer2, inner, stroke;
-    if (!down) {
-      outer2 = arcPts(6, -12, aw, 8, -Math.PI / 2, Math.PI / 2, N);
-      inner = arcPts(6, -12, aw * 0.42, 5.4, Math.PI / 2, -Math.PI / 2, N);
-      stroke = arcPts(6, -12, aw - 1.6, 6.6, -Math.PI * 0.46, -Math.PI * 0.46 + Math.PI * 0.92 * reveal, N);
-    } else {
-      outer2 = arcPts(0, -4, 8, aw, Math.PI, 0, N);
-      inner = arcPts(0, -4, 5.4, aw * 0.42, 0, Math.PI, N);
-      stroke = arcPts(0, -4, 6.6, aw - 1.6, Math.PI * 0.96, Math.PI * 0.96 - Math.PI * 0.92 * reveal, N);
-    }
-    ctx3.globalAlpha = 0.14 * fade;
-    ctx3.fillStyle = P.sumi;
-    ctx3.beginPath();
-    outer2.concat(inner).forEach((q, i) => i ? ctx3.lineTo(q[0], q[1]) : ctx3.moveTo(q[0], q[1]));
-    ctx3.closePath();
-    ctx3.fill();
-    ctx3.globalAlpha = fade;
-    ctx3.fillStyle = P.sumi;
-    if (stroke.length > 1 && reveal > 0.05) brush(ctx3, stroke, harai(3));
-    ctx3.restore();
-  }
-  function drawGuideThread(ctx3, sx, sy, tx, ty, tension, rewind, time2, view2) {
-    let dx = tx - sx, dy = ty - sy;
-    const d0 = Math.hypot(dx, dy) || 1;
-    dx /= d0;
-    dy /= d0;
-    const MIN = 12 * Math.PI / 180;
-    if (Math.abs(dy) < Math.sin(MIN)) {
-      const sg = dx < 0 ? -1 : 1;
-      dx = sg * Math.cos(MIN);
-      dy = -Math.sin(MIN);
-    }
-    let len = d0;
-    if (view2) {
-      const tX = dx > 0 ? (view2.x + view2.w - sx) / dx : dx < 0 ? (view2.x - sx) / dx : 1e9, tY = dy > 0 ? (view2.y + view2.h - sy) / dy : dy < 0 ? (view2.y - sy) / dy : 1e9;
-      len = Math.max(0, Math.min(tX, tY));
-    }
-    len *= 1 - Math.max(0, Math.min(1, rewind));
-    if (len < 1) return;
-    const ten = Math.max(0, Math.min(1, tension));
-    const sag = (1 + 3 * Math.min(1, len / 240)) * (1 - ten), sway = Math.sin(time2 * Math.PI * 2 / 1.8) * 1.5 * (1 - ten);
-    if (dy < 0) {
-      const sgx = dx < 0 ? -1 : 1;
-      for (let k = 0; k < 40; k++) {
-        const t = Math.min(len, 32) / len;
-        const py = 2 * (1 - t) * t * (dy * len / 2 + sag * 2) + t * t * dy * len, px = 2 * (1 - t) * t * (dx * len / 2) + t * t * dx * len;
-        if (-py / Math.abs(px) >= Math.tan(MIN) * 1.08) break;
-        const a = Math.atan2(-dy, Math.abs(dx)) + Math.PI / 180;
-        dx = sgx * Math.cos(a);
-        dy = -Math.sin(a);
-      }
-    }
-    const ex = sx + dx * len, ey = sy + dy * len;
-    const mx = (sx + ex) / 2 - dy * sway, my = (sy + ey) / 2 + sag * 2 + dx * sway;
-    const N = 28, pts = [];
-    for (let i2 = 0; i2 <= N; i2++) {
-      const t = i2 / N, v = 1 - t;
-      pts.push([v * v * sx + 2 * v * t * mx + t * t * ex, v * v * sy + 2 * v * t * my + t * t * ey]);
-    }
-    ctx3.save();
-    ctx3.strokeStyle = P.sumi;
-    ctx3.lineWidth = 0.7;
-    ctx3.lineCap = "round";
-    ctx3.lineJoin = "round";
-    let acc2 = 0, i = 1;
-    ctx3.beginPath();
-    ctx3.moveTo(pts[0][0], pts[0][1]);
-    for (; i <= N; i++) {
-      const seg = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-      if (acc2 + seg > 32) {
-        const k = (32 - acc2) / seg, qx = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, qy = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k;
-        ctx3.lineTo(qx, qy);
-        ctx3.stroke();
-        ctx3.globalAlpha = 0.45;
-        ctx3.beginPath();
-        ctx3.moveTo(qx, qy);
-        break;
-      }
-      acc2 += seg;
-      ctx3.lineTo(pts[i][0], pts[i][1]);
-    }
-    for (; i <= N; i++) ctx3.lineTo(pts[i][0], pts[i][1]);
-    ctx3.stroke();
-    ctx3.restore();
   }
 
   // src/art/bosses.ts
@@ -27083,6 +27246,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     if (g2.mode === "dying") drawUnravelArt(ctx3, g2, 0.6 - g2.dyingT, time2);
     else drawPlayerArt(ctx3, g2, time2);
+    drawPogoRing(ctx3, g2.pogoFx, P.gofun);
     for (const p of g2.particles) {
       ctx3.globalAlpha = 1 - p.t / p.life;
       ctx3.fillStyle = PARTICLE[p.color] ?? p.color;
@@ -27175,7 +27339,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ctx3.translate(fx, fy);
     ctx3.scale(pl.facing, 1);
     drawFigure(ctx3, pose);
-    if (pl.attackT > 0) drawSlash(ctx3, g2.st.attackW, 1 - pl.attackT / 0.1, pl.attackDown);
+    if (pl.attackT > 0) drawSlash(ctx3, g2.st.attackW, 1 - pl.attackT / 0.1, pl.attackDir);
     ctx3.restore();
     if (artCfg.hitbox) {
       ctx3.save();
@@ -27263,6 +27427,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       } },
       { name: "\u653B\u6483\uFF08\u6A2A\uFF09", pose: P02({ arm: "thrust", slvF: -1.75, lean: 0.07, slvB: 0.5, hair: 0.5 }), fx: (c2) => drawSlash(c2, 24, 0.45, false) },
       { name: "\u4E0B\u7A81\u304D", pose: P02({ crouch: 1, arm: "down", slvF: 0, slvB: 0.9, hair: 2, hemW: 4.8 }), fx: (c2) => drawSlash(c2, 24, 0.45, true) },
+      { name: "\u4E0A\u5207\u308A", pose: P02({ arm: "raise", slvF: -2.95, slvB: 0.6, lean: -0.04, hair: 0.3, head: -0.12 }), fx: (c2) => drawSlash(c2, 24, 0.45, "up") },
       { name: "\u4E0B\u7A81\u304D\u30D0\u30A6\u30F3\u30C9", pose: P02({ crouch: 1, arm: "down", slvF: 0, slvB: 0.9, hair: 1.2, hemW: 4.8, spoolGlow: 1 }) },
       { name: "\u58C1\u5F35\u308A\u4ED8\u304D", pose: P02({ arm: "wall", slvF: -1.15, slvB: 0.25, hair: 0.35, hemW: 5.4 }), fx: (c2) => {
         c2.fillStyle = rgba("#8a5a36", 0.8);
@@ -28116,6 +28281,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     if (op) drawOpWorldClassic(ctx3, op, g2, time2, true);
     if (g2.mode === "dying") drawUnravel(ctx3, g2, 0.6 - g2.dyingT);
     else g2.player.draw(ctx3, true);
+    drawPogoRing(ctx3, g2.pogoFx, "#ffffff");
     for (const p of g2.particles) {
       ctx3.globalAlpha = 1 - p.t / p.life;
       ctx3.fillStyle = p.color;
@@ -28465,8 +28631,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       }
     }
     if (g2.toast) {
+      const tw = Math.min(VIEW_W - 8, Math.max(280, g2.toast.text.length * 9 + 12));
       ctx3.fillStyle = "rgba(0,0,0,0.6)";
-      ctx3.fillRect(VIEW_W / 2 - 140, 40, 280, 18);
+      ctx3.fillRect(VIEW_W / 2 - tw / 2, 40, tw, 18);
       text(ctx3, g2.toast.text, VIEW_W / 2, 53, "#f0e8d0", "center", 9);
     }
     if (g2.mode === "lore" && g2.loreText) {
@@ -30235,7 +30402,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         text(ctx2, v, VIEW_W / 2 + 12, 52 + i * 17, "#ffe8a0", "left", 10);
       });
     } else {
-      const cur = NOTATION_COL[input.notation], xs = [14, 118, 218, 340], top = 40, lh = 15;
+      const cur = NOTATION_COL[input.notation], xs = [14, 118, 218, 340], top = 38, lh = Math.min(15, Math.floor((VIEW_H - 22 - top) / (KEY_TABLE.length + 1)));
       ctx2.fillStyle = "rgba(255,232,160,0.12)";
       ctx2.fillRect(xs[cur] - 5, top - 11, (cur < 3 ? xs[cur + 1] : VIEW_W - 8) - xs[cur], lh * (KEY_TABLE.length + 1) + 4);
       KEY_TABLE_HEAD.forEach((h, c) => text(ctx2, h + (c === cur ? "\uFF08\u3044\u307E\uFF09" : ""), xs[c], top, c === cur ? "#ffe8a0" : "#a09080", "left", 9));
