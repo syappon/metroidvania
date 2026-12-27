@@ -7,9 +7,11 @@ import { AREA_ART, P, brush, harai, hashStr, inBand, mix, rgba, rng, styleOf } f
 import type { Proj } from '../enemies';
 import { SILK, getOpView, omenLanternAngle, omenWindowAlpha } from './opening';
 import { drawCrowd, type FolkAct } from './npc';
+import { drawCoreHole, drawHusk, drawLamp, drawNameCloth, drawOffering, drawSeats, drawYoriStaff, type HuskShape } from './tale';
 
 /** 導入演出の deco の追加の値（部屋データの型は変えない: 読むだけ） */
-type DX = DecoDef & { state?: string; fallen?: boolean | number; dir?: string; act?: string; n?: number; size?: string; seed?: number };
+type DX = DecoDef & { state?: string; fallen?: boolean | number; dir?: string; act?: string; n?: number; size?: string; seed?: number;
+  shape?: string; area?: string; core?: boolean; patched?: boolean; husk?: number; ghosts?: boolean };
 
 let BG = '#d6c296';
 let LINE: string = P.sumi; // 装飾の描き起こしの線（暗い地では金泥/銀泥: 紺紙金泥の要領）
@@ -434,10 +436,28 @@ export function drawDecoArt(ctx: CanvasRenderingContext2D, d: DecoDef, time: num
     }
     case 'laundry': case 'fence': case 'scarecrow': case 'cottonTree': case 'well': case 'railing': case 'tear': case 'scrap': case 'folk': case 'loom': case 'frame':
       drawOpDeco(ctx, d as DX, x, y, w, h, time); break;
+    // 物語（ST-1 §12.3・§12.5・§12.8）。x,y はタイルの左上、置く足元はタイルの下端（y + T）
+    case 'husk': case 'nameCloth': case 'yoriStaff': case 'seats': case 'lamp': case 'offering':
+      drawTaleDeco(ctx, d as DX, x, y, w, time); break;
     default: ok = false;
   }
   ctx.restore();
   return ok;
+}
+
+/** 擬似エリア（A1 の空の段 'A1s1' など）を元のエリアへ */
+const realArea = () => decoArea.replace(/s\d$/, '');
+function drawTaleDeco(ctx: CanvasRenderingContext2D, d: DX, x: number, y: number, w: number, time: number) {
+  const base = y + TILE, cx = x + w / 2, area = d.area ?? realArea(), fc: 1 | -1 = d.dir === 'l' || d.dir === 'w' ? -1 : 1;
+  ctx.globalAlpha = 1; // 帯の中の色で描いてあるので重ねて薄めない
+  switch (d.k) {
+    case 'husk': drawHusk(ctx, cx, base, (d.shape as HuskShape) ?? 'lie', area, fc, d.seed ?? d.x * 31 + d.y); break;
+    case 'nameCloth': drawNameCloth(ctx, x, y, d.n ?? 9, d.seed ?? 1); break;
+    case 'yoriStaff': drawYoriStaff(ctx, cx, base, time, decoArea); break;
+    case 'seats': drawSeats(ctx, x + 6, base, d.n ?? 6, { huskAt: d.husk, ghosts: d.ghosts }); break;
+    case 'lamp': drawLamp(ctx, cx, base, time); break;
+    case 'offering': drawOffering(ctx, cx, base, area); break;
+  }
 }
 
 // ---------------------------------------------------------------- 導入演出の deco（ART_BIBLE §11.6）。色はすべて背景の帯（soft/inBand）
@@ -576,6 +596,7 @@ function drawOpDeco(ctx: CanvasRenderingContext2D, d: DX, x: number, y: number, 
       break;
     }
     case 'tear': { // 料紙の破れ: 内側は裏の絹（L66 前後＋経緯の糸目）、縁は薄墨 0.6 のちぎれ線＋紅 0.5 α0.5。上辺・下辺を水平にしない
+      if (d.core || d.patched) { drawCoreHole(ctx, x + w / 2, y + h / 2, d.patched ? 'patched' : d.size === 'L' || d.size === 'large' ? 'large' : 'small', realArea()); break; } // A4_04 の大樹の穴（§12.8）
       const big = d.size === 'L' || d.size === 'large', D = big ? 48 + R() * 16 : 24 + R() * 8, cx = x + w / 2, cy = y + h / 2;
       const p = new Path2D(), n = 18, rot = 0.5 + R() * 0.6;
       for (let i = 0; i <= n; i++) { const a = i / n * TAU, rr = D / 2 * (0.62 + 0.3 * Math.sin(a * 2 + rot) * 0.6 + R() * 0.18) * (Math.abs(Math.sin(a + rot)) * 0.35 + 0.75); const px = cx + Math.cos(a + rot) * rr * 1.25, py = cy + Math.sin(a + rot) * rr * 0.85; i ? p.lineTo(px, py) : p.moveTo(px, py); }

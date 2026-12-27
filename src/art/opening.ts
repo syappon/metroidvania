@@ -30,7 +30,10 @@ export interface RiftView {
 export type KanameState = 'tied' | 'cut' | 'bare' | 'restored' | 'pulled'; // pulled: ST-1 §12.3（k4 以降の常設）
 export type KnotState = 'whole' | 'gnawed' | 'unravel';
 export type NpcWho = 'yori' | FolkKind | 'crowd';
-export interface NpcView { who: NpcWho; x: number; yFeet: number; pose: string; u: number; facing: 1 | -1; n?: number; mark?: string; seed?: number }
+export interface NpcView { who: NpcWho; x: number; yFeet: number; pose: string; u: number; facing: 1 | -1; n?: number; mark?: string; seed?: number;
+  area?: string;                     // ST-1 §12.0-6: 住人のエリアの版（省略・'A1' は変更前と同じ）
+  tieTo?: { x: number; y: number };  // ヨリの tie: 帰りの糸を結ぶ先（ツムギの糸巻き、ワールド座標）
+}
 export type ActorView =
   | { who: 'hami'; x: number; yFeet: number; pose: HamiPose; u: number; facing: 1 | -1; knot?: boolean; layer: 'fg' | 'bg' }
   | { who: 'knot'; x: number; y: number; size: 18 | 24; state: KnotState; u: number; to?: { x: number; y: number } };
@@ -94,8 +97,8 @@ export function riftGeom(pw: number, ph: number): RiftGeom {
 interface RiftArt { key: string; b: Baked; ox: number; oy: number; g: RiftGeom; spindle: (k: number) => Path2D; mid: (t: number) => [number, number]; hw: number }
 const riftCache = new Map<string, RiftArt>();
 /** 裂け目＋芯を焼く（部屋ID・段階・scale ごとに 1 回）。返り値の b は L1 の座標 (ox,oy) に置く */
-export function bakeRift(roomId: string, pw: number, ph: number, stage: RiftStage, s: number): RiftArt {
-  const key = roomId + ':' + stage + ':' + s + ':' + pw + 'x' + ph;
+export function bakeRift(roomId: string, pw: number, ph: number, stage: RiftStage, s: number, coreScale = 1): RiftArt {
+  const key = roomId + ':' + stage + ':' + s + ':' + pw + 'x' + ph + (coreScale !== 1 ? ':c' + coreScale : '');
   const hit = riftCache.get(key); if (hit) return hit;
   opBake.hit = true;
   const g = riftGeom(pw, ph), R = rng(hashStr(roomId + 'rift'));
@@ -155,7 +158,8 @@ export function bakeRift(roomId: string, pw: number, ph: number, stage: RiftStag
     if (stage === 5) { const [ax, ay] = mid(tt(0.02)), [bx, by] = mid(tt(0.98)); x.strokeStyle = rgba(P.kindei, 0.8); x.lineWidth = 0.6; x.beginPath(); x.moveTo(ax, ay); x.quadraticCurveTo((ax + bx) / 2, (ay + by) / 2 - 3, bx, by); x.stroke(); }
   }
   // 芯（地平の渦、直径 12px）: 地は裏の絹、紅 0.6 の渦線 3 巻き、中心に紅の結び玉 3px、周りに金砂子（静止）
-  if (stage >= 1 && stage <= 4) drawCore(x, g.coreX, g.coreY, 6, 3, 1.5, R, 0);
+  // ST-1 §12.2: k5〜6 で 1.3 倍（直径 16）、k7 で 1.6 倍（直径 20、渦 4 巻き）
+  if (stage >= 1 && stage <= 4) drawCore(x, g.coreX, g.coreY, 6 * coreScale, coreScale >= 1.6 ? 4 : 3, 1.5 * coreScale, R, 0);
   riftCache.set(key, { key, b, ox, oy, g, spindle, mid, hw });
   if (riftCache.size > 24) riftCache.delete(riftCache.keys().next().value as string);
   return riftCache.get(key)!;
@@ -178,8 +182,8 @@ function drawCore(x: CanvasRenderingContext2D, cx: number, cy: number, r: number
 }
 /** 近い芯（A1_03 頂上の L1 を差し替える 1 枚）: 1 段近い山並み＋直径 40px の芯 */
 const nearCache = new Map<string, { b: Baked; core: [number, number] }>();
-export function bakeNear(roomId: string, pw: number, ph: number, s: number) {
-  const key = roomId + ':' + s; const hit = nearCache.get(key); if (hit) return hit;
+export function bakeNear(roomId: string, pw: number, ph: number, s: number, coreScale = 1) {
+  const key = roomId + ':' + s + (coreScale !== 1 ? ':c' + coreScale : ''); const hit = nearCache.get(key); if (hit) return hit;
   opBake.hit = true;
   const f = 0.2, w = Math.ceil(VIEW_W + Math.max(0, pw - VIEW_W) * f) + 2, h = Math.ceil(VIEW_H + Math.max(0, ph - VIEW_H) * f) + 2;
   const b = bake(w, h, s), x = b.x, R = rng(hashStr(roomId + 'near'));
@@ -187,7 +191,7 @@ export function bakeNear(roomId: string, pw: number, ph: number, s: number) {
   const mtn = M(P.byakuroku, 0.55), mtn2 = M(P.byakuroku, 0.35);
   const core: [number, number] = [g.coreX - 6, g.coreY + 4];
   // 芯（山の後ろ。遠景の芯と同じ場所に、直径 40px で）
-  drawCore(x, core[0], core[1], 20, 5, 3, R, 7);
+  drawCore(x, core[0], core[1], 20 * coreScale, coreScale >= 1.6 ? 6 : 5, 3 * coreScale, R, 7);
   for (const [col, base, amp, alpha] of [[mtn2, horizon - 30, 40, 0.8], [mtn, horizon - 6, 30, 0.85]] as const) {
     x.globalAlpha = alpha; x.fillStyle = col; x.beginPath(); x.moveTo(-4, h);
     let px = -4; const pts: number[][] = [];
@@ -207,12 +211,14 @@ export function bakeNear(roomId: string, pw: number, ph: number, s: number) {
 }
 
 /** 空の裂け目の層を描く（画面座標。drawBgLayers の L1 の直後に呼ぶ）。cx,cy はカメラ、village は里への大糸の行き先（画面座標） */
-export function drawRift(ctx: CanvasRenderingContext2D, rv: RiftView, roomId: string, pw: number, ph: number, cx: number, cy: number, time: number, s: number, village?: { x: number; y: number }) {
+/** core（ST-1 §12.2）: 芯の倍率（焼き込みの鍵に入る）と大糸の震え 0..1（中ほどが 0.5px・6Hz で上下。形はカテナリーのまま）。省略で変更前と同じ */
+export function drawRift(ctx: CanvasRenderingContext2D, rv: RiftView, roomId: string, pw: number, ph: number, cx: number, cy: number, time: number, s: number, village?: { x: number; y: number }, core?: { scale: number; quiver: number }) {
+  const cs = core?.scale ?? 1, qv = core?.quiver ?? 0;
   if (rv.stage <= 0 && rv.near <= 0) return;
   const lx = Math.round(cx * 0.2 * 2) / 2, ly = Math.round(cy * 0.2 * 2) / 2;
   ctx.save(); ctx.translate(-lx, -ly); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   if (rv.stage > 0) {
-    const A = bakeRift(roomId, pw, ph, rv.stage, s), g = A.g;
+    const A = bakeRift(roomId, pw, ph, rv.stage, s, cs), g = A.g;
     const pull = pullAmt(rv.pull);
     const op = Math.max(0, Math.min(1, rv.open));
     if (rv.stage >= 5 || op >= 1) put(ctx, A.b, A.ox + pull, A.oy);
@@ -222,7 +228,7 @@ export function drawRift(ctx: CanvasRenderingContext2D, rv: RiftView, roomId: st
       if (mouth > 0) {
         ctx.save(); ctx.clip(A.spindle(Math.max(0.05, mouth) * 1.25)); put(ctx, A.b, A.ox + pull, A.oy); ctx.restore();
         // 芯は口と一緒に現れる
-        ctx.save(); ctx.globalAlpha = mouth; ctx.beginPath(); ctx.arc(g.coreX, g.coreY, 11, 0, TAU); ctx.clip(); put(ctx, A.b, A.ox, A.oy); ctx.restore();
+        ctx.save(); ctx.globalAlpha = mouth; ctx.beginPath(); ctx.arc(g.coreX, g.coreY, 11 * cs, 0, TAU); ctx.clip(); put(ctx, A.b, A.ox, A.oy); ctx.restore();
       }
       if (mouth < 1) {
         ctx.strokeStyle = P.beni; ctx.lineWidth = 0.8; ctx.setLineDash([2.4, 1.6]);
@@ -232,8 +238,8 @@ export function drawRift(ctx: CanvasRenderingContext2D, rv: RiftView, roomId: st
     // 紅の大糸（裂け目の東端→芯、ゆるいカテナリー＝弛み 3px、波打たせない）。段階 4 は 1px に細る
     if (rv.stage <= 4 && op > 0.6) {
       const k = Math.min(1, (op - 0.6) / 0.2);
-      const [ex, ey] = A.mid(0.985), tx = g.coreX - 4.2, ty = g.coreY - 4.6;
-      const sag = 3 + pull * 1;
+      const [ex, ey] = A.mid(0.985), tx = g.coreX - 4.2 * cs, ty = g.coreY - 4.6 * cs;
+      const sag = 3 + pull * 1 + (qv > 0 ? Math.sin(time * TAU * 6) * 0.5 * qv : 0); // 制御点が ±1 → 中ほどが ±0.5px
       const ex2 = ex + pull, mx = (ex2 + tx) / 2, my = (ey + ty) / 2 + sag * 2;
       const qx = ex2 + (tx - ex2) * k, qy = ey + (ty - ey) * k;
       ctx.beginPath(); ctx.moveTo(ex2, ey); ctx.quadraticCurveTo(ex2 + (mx - ex2) * k, ey + (my - ey) * k, qx, qy);
@@ -251,7 +257,7 @@ export function drawRift(ctx: CanvasRenderingContext2D, rv: RiftView, roomId: st
     }
   }
   if (rv.near > 0) { // 近い芯（L1 を差し替える別の絵へクロスフェード。遠景の芯を覆う）
-    const n = bakeNear(roomId, pw, ph, s); ctx.globalAlpha = Math.min(1, rv.near); put(ctx, n.b, 0, 0); ctx.globalAlpha = 1;
+    const n = bakeNear(roomId, pw, ph, s, cs); ctx.globalAlpha = Math.min(1, rv.near); put(ctx, n.b, 0, 0); ctx.globalAlpha = 1;
   }
   ctx.restore();
   void time;

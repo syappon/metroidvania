@@ -496,7 +496,8 @@ export function drawUnmakerHand(ctx: C, x: number, y: number, open: number, grip
   const ang = -38 * D2R, ux = Math.cos(ang), uy = Math.sin(ang), nx = -uy, ny = ux; // 腕の向き（手→肩）: 右上
   const shape = new Path2D();
   const P2 = (a: number, b: number): [number, number] => [x + ux * a + nx * b, y + uy * a + ny * b];
-  const add = (pts: [number, number][]) => pts.forEach((p, i) => (i ? shape.lineTo(p[0], p[1]) : shape.moveTo(p[0], p[1])));
+  let first = true; // 腕の上の縁 → 手のひら → 指（行って戻る）→ 親指 → 腕の下の縁、を 1 本の輪郭で回る
+  const add = (pts: [number, number][]) => pts.forEach((p) => { if (first) { shape.moveTo(p[0], p[1]); first = false; } else shape.lineTo(p[0], p[1]); });
   // 腕（手首 12 → 肩 150、幅 22→30）＋手のひら（36×28）
   add([P2(150, -16), P2(60, -14), P2(14, -11), P2(8, -15), P2(-8, -15), P2(-18, -12)]);
   // 指 4 本（先は細らずちぎれた料紙の形）。握るほど手のひら側へ曲がる（3 段）
