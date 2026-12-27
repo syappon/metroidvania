@@ -527,7 +527,7 @@ export class Game {
     const st = this.st;
     if (st.flags.has('strikeTaught') || this.story.locked || this.mode !== 'play') return;
     st.flags.add('strikeTaught');
-    this.showHint('strike', 4);
+    this.showHint('strike', 5); // 5 秒（STORY §15.4-5: 文が 5 字増えた）
     writeSave(st);
   }
   /** 跳ね返りの演出（当たった点に白い輪）。描画専用 */

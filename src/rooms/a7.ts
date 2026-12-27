@@ -672,7 +672,7 @@ export const ROOMS_A7: RoomDef[] = [
       {kind: "item", x: 40, y: 4, props: {id: "W06"}},
       {kind: "grains", x: 2, y: 14, props: {n: 6}},
       {kind: "E10", x: 50, y: 10},
-      {kind: "E2", x: 30, y: 6},
+      {kind: "E2", x: 16, y: 6},
       {kind: "lore", x: 16, y: 14, props: {text: "霜の祭壇。供えられた針は、天へ跳べる者にだけ手が届く。"}},
     ],
     deco: [

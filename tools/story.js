@@ -44,7 +44,7 @@ const VOICE = { 2: '端の布が、まだ逆らうか', 3: '針の子よ。な�
 // STORY §6.1 のロック上限（初回 / 2 回目以降）
 const LOCK = { a2: [2.0, 0], a3: [2.5, 0.8], a5: [2.0, 0.8], a6: [2.0, 1.0], y7: [6.0, 2.0], b8pre: [3.0, 1.0] };
 const EVENT_AT = {
-  a2: { room: 'A2_02', x: 40, y: 14, k: 1 }, a3: { room: 'A3_03', k: 2 }, a5: { room: 'A5_19', x: 2, y: 14, k: 4, order: ['B3', 'B4', 'B5'] },
+  a2: { room: 'A2_02', x: 40, y: 14, k: 1 }, a3: { room: 'A3_03', k: 2 }, a5: { room: 'A5_19', x: 88, y: 14, k: 4, order: ['B3', 'B4', 'B5'] },
   a6: { room: 'A6_15', x: 3, y: 14, k: 5 }, y7: { room: 'A7_13', k: 7 }, b8pre: { room: 'A8_11', x: 58, y: 25, k: 7 },
 };
 
@@ -54,7 +54,7 @@ async function watchPost(p, until_) {
     const seen = [], t0 = performance.now();
     const f = () => {
       const s = __mv.op.state();
-      for (const c of s.captions) if (c.kind !== 'say' && !seen.some((x) => x.id === c.id)) seen.push({ id: c.id, kind: c.kind, line: c.lines[0], t: Math.round(performance.now() - t0) });
+      for (const c of s.captions) if (c.kind !== 'say' && !seen.some((x) => x.id === c.id)) seen.push({ id: c.id, kind: c.kind, line: c.lines[0], lines: c.lines, t: Math.round(performance.now() - t0) });
       if (s.objective === until_ || performance.now() - t0 > 25000) res({ seen, obj: s.objective, stage: s.stage, k: s.k }); else requestAnimationFrame(f);
     };
     f();
@@ -79,7 +79,12 @@ async function postBoss(b) {
     ok(`k${k}（${boss}）: 帯の順 ${wantIds.join('→')}`, JSON.stringify(ids) === JSON.stringify(wantIds), ids);
     const line = (id) => (r.seen.find((x) => x.id === id) || {}).line;
     ok(`k${k}: 守り手「${GUARD[boss]}」・記憶「${MEMORY[k]}」・声「${VOICE[k]}」`, line('guard' + boss) === GUARD[boss] && line('memory' + k) === MEMORY[k] && line('voice' + k) === VOICE[k], r.seen.map((x) => x.line));
-    if (k === 4) ok('k4: 語り「里の要が、また鳴る。」', line('turn4') === '里の要が、また鳴る。', line('turn4'));
+    if (k === 4) {
+      const t4 = r.seen.find((x) => x.id === 'turn4') || {};
+      ok('k4: 語り 2 行「里の要が、また鳴る。」／「長老の姿が、ない。」（§15.2）', JSON.stringify(t4.lines) === JSON.stringify(['里の要が、また鳴る。', '長老の姿が、ない。']), t4.lines);
+      const m4 = r.seen.find((x) => x.id === 'memory4') || {};
+      ok('k4: 記憶 4 の 2 行目「昔の針の子が、糸口を断った。」（§15.4-2）', m4.lines && m4.lines[1] === '昔の針の子が、糸口を断った。', m4.lines);
+    }
     ok(`k${k}: 目的の短冊は三段の後に「${want}」`, r.obj === want, r.obj);
     if (k === 4) { await sleep(100); await shot(p, '01-post-k4'); }
   }
@@ -121,6 +126,99 @@ async function postBoss(b) {
   await ctx.close();
 }
 
+/** k4 の帯（turn4）が出る瞬間と消えるまでを実時間で見る（ST-2 §15.2） */
+async function watchTurn4(p, id) {
+  return p.evaluate((id) => new Promise((res) => {
+    const t0 = performance.now(); let prev = __mv.sfxCount.rumble || 0, on = null, r = null;
+    const f = () => {
+      const s = __mv.op.state(), c = s.captions.find((x) => x.id === id), now = __mv.sfxCount.rumble || 0;
+      if (c && !on) {
+        const v = (__mv.op.view() || {}).captions || [];
+        on = performance.now();
+        r = { lines: c.lines, kind: c.kind, rumble: now - prev, shake: __mv.game.shakeT, scene: (v.find((x) => x.kind === 'narr') || {}).scene, locked: s.locked, obj: s.objective, others: s.captions.filter((x) => x.kind !== 'say').map((x) => x.id) };
+      }
+      prev = now;
+      if (on && !c) { r.ms = Math.round(performance.now() - on); r.lockedAfter = __mv.op.state().locked; res(r); return; }
+      if (performance.now() - t0 > 25000) { res(r || { timeout: true, seen: s.captions.map((x) => x.id) }); return; }
+      requestAnimationFrame(f);
+    };
+    f();
+  }), id);
+}
+async function turn4(b) {
+  console.log('--- ST-2 k4 の転: 里の小窓付きの語り 2 行（初回 3.0 秒・2 回目 1.5 秒、ロックなし、rumble と揺れ 0.2、目的は不変）');
+  const { ctx, p, errs } = await page(b, { seed: {} });
+  await p.keyboard.press('Space'); await sleep(300);
+  await human(p, { k: 3, room: 'A4_25' }); await sleep(500);
+  await p.evaluate(() => __mv.op.kill('B5'));
+  const r = await watchTurn4(p, 'turn4');
+  ok('k4: 帯 turn4 は語り（narr）2 行', r && r.kind === 'narr' && JSON.stringify(r.lines) === JSON.stringify(['里の要が、また鳴る。', '長老の姿が、ない。']), r);
+  ok('k4: 帯の小窓 CaptionView.scene = sato4', r && r.scene === 'sato4', r && r.scene);
+  ok('k4: 帯が出る瞬間に sfx(rumble) 1 回・揺れ 0.2', r && r.rumble === 1 && r.shake > 0.15 && r.shake <= 0.2 + 1e-9, r && { rumble: r.rumble, shake: r.shake });
+  ok('k4: ロックなし（出ている間もその後も）', r && !r.locked && !r.lockedAfter, r);
+  ok('k4: 初回の尺 3.0 秒（＋消え 0.3）', r && r.ms >= 3100 && r.ms <= 3700, r && r.ms);
+  await until(p, () => __mv.op.state().objective === '芯へ ― 結び目 4/7', 4000);
+  ok('k4: 目的の短冊は「芯へ ― 結び目 4/7」のまま', (await op(p)).objective === '芯へ ― 結び目 4/7', (await op(p)).objective);
+  const sb = (await evs(p, 'storyBeat')).filter((e) => e.id === 'turn4').pop();
+  ok('計測: storyBeat { id: turn4, kind: turn, k: 4, scene: sato4 }', sb && sb.kind === 'turn' && sb.k === 4 && sb.scene === 'sato4', sb);
+  // 撮影（小窓の位置の確認用）
+  await human(p, { k: 3, room: 'A4_25' }); await sleep(500);
+  await p.evaluate(() => __mv.op.kill('B5'));
+  await until(p, () => __mv.op.state().captions.some((c) => c.id === 'turn4'), 15000); await sleep(1200); await shot(p, '20-post-k4-sato4');
+  // 2 回目以降の周回（tsumugi_seen_v1 に turn4）: 2 行目だけ 1.5 秒
+  await until(p, () => !__mv.op.state().captions.length, 6000);
+  await human(p, { k: 3, room: 'A4_25', seen: true }); await sleep(500);
+  ok('2 回目: 一度見た記録に turn4', (await op(p)).seen.includes('turn4'), (await op(p)).seen);
+  await p.evaluate(() => __mv.op.kill('B5'));
+  const r2 = await watchTurn4(p, 'turn4s');
+  ok('2 回目: 帯 turn4s は「長老の姿が、ない。」1 行・小窓あり', r2 && JSON.stringify(r2.lines) === JSON.stringify(['長老の姿が、ない。']) && r2.scene === 'sato4', r2);
+  ok('2 回目: 尺 1.5 秒（＋消え 0.3）・rumble・ロックなし', r2 && r2.ms >= 1600 && r2.ms <= 2200 && r2.rumble === 1 && !r2.locked, r2 && { ms: r2.ms, rumble: r2.rumble });
+  const sb2 = (await evs(p, 'storyBeat')).filter((e) => e.id === 'turn4').pop();
+  ok('2 回目: 計測の id は turn4 のまま', sb2 && sb2.scene === 'sato4' && sb2.k === 4, sb2);
+  // 4 体目が B2 でも同じ（順 B）
+  await human(p, { k: 3, order: ['B3', 'B4', 'B5'], room: 'A2_19' }); await sleep(500);
+  await p.evaluate(() => __mv.op.kill('B2'));
+  const r3 = await watchTurn4(p, 'turn4');
+  ok('順 B（B2 が 4 体目）でも k4 の帯と小窓', r3 && r3.scene === 'sato4' && r3.lines.length === 2, r3);
+  ok('ページエラーなし', errs.length === 0, errs.join(' | '));
+  await ctx.close();
+}
+
+async function a2more(b) {
+  console.log('--- ST-2 §15.4-3 A2_02 の水門番: x42・一言「引かれる……逃げな」（ロックは 2.0 のまま）・糸は空へ・献花 x43.2・解除直後の被弾');
+  const { ctx, p, errs } = await page(b, { seed: {} });
+  await p.keyboard.press('Space'); await sleep(300);
+  await human(p, { ...EVENT_AT.a2 });
+  const npcX = await p.evaluate(() => { const n = __mv.game.story.npcs.find((q) => q.id === 'suimon'); return n && n.x; });
+  ok('a2: 水門番の npc は x42（中心 680px）', npcX === 42 * 16 + 8, npcX);
+  await until(p, () => __mv.op.state().scene === 'a2', 6000);
+  const say = await until(p, () => { const s = __mv.op.state(), c = s.captions.find((x) => x.id === 'a2s'); return c ? { lines: c.lines, locked: s.locked, t: s.t } : null; }, 3000);
+  ok('a2: 手を伸ばす間に水門番「引かれる……逃げな」（ロック中・吹き出し）', say && say.lines[0] === '引かれる……逃げな' && say.locked && say.t <= 0.7, say);
+  await sleep(900);
+  const ps = await p.evaluate(() => __mv.game.particles.filter((q) => q.color === '#3a4a78').map((q) => ({ vx: q.vx, vy: q.vy })));
+  ok('a2: ほどけた糸は真上〜右上へ昇る（vx 0〜30・vy < 0）', ps.length > 0 && ps.every((q) => q.vx >= 0 && q.vx <= 30 && q.vy < 0), ps.slice(0, 3));
+  await until(p, () => !__mv.op.state().scene, 4000);
+  const e = await lastEnd(p, 'a2');
+  ok('a2: ロックは延ばさない（≤ 2.0 秒）', e && e.lock <= 2.05, e);
+  const a2a = await until(p, () => __mv.op.state().captions.find((c) => c.id === 'a2a'), 3000);
+  ok('a2: 続けて語り a2a', !!a2a, a2a);
+  // 抜け殻と献花（B2 の後）
+  await human(p, { k: 2, order: ['B2'], room: 'A2_02', x: 40, y: 14, seen: true }); await sleep(500);
+  const v = await p.evaluate(() => { const v = __mv.op.view() || {}; return { deco: (v.deco || []).filter((d) => d.k === 'offering').map((d) => d.x), husk: (v.tale || []).filter((t) => t.who === 'husk').map((t) => t.x) }; });
+  ok('a2 の後: 抜け殻は x42（680px）・献花は x43.2', JSON.stringify(v.deco) === '[43.2]' && JSON.stringify(v.husk) === '[680]', v);
+  // 歩いて入る: 起点は x≈29.5（npc が画面の内側 32px）。解除直後 1.5 秒の被弾を見る
+  await human(p, { ...EVENT_AT.a2, x: 20 }); await sleep(300);
+  await p.keyboard.down('KeyD'); await until(p, () => __mv.op.state().scene === 'a2', 8000); await p.keyboard.up('KeyD');
+  const hp0 = await p.evaluate(() => __mv.getState().hp); // 歩いて来る途中の E1 との接触は数えない（ST-1 の x46 でも同じ）
+  const at = await p.evaluate(() => __mv.game.player.cx / 16);
+  ok('a2: 歩いて入ると起点は x≈29.5', Math.abs(at - 29.5) < 1.5, at.toFixed(2));
+  await until(p, () => !__mv.op.state().locked, 4000); await sleep(1500);
+  const hp1 = await p.evaluate(() => __mv.getState().hp);
+  ok('a2: 解除直後 1.5 秒、その場で被弾しない', hp1 === hp0, { hp0, hp1 });
+  ok('ページエラーなし', errs.length === 0, errs.join(' | '));
+  await ctx.close();
+}
+
 async function village(b) {
   console.log('--- SW2 里（A1）が k で変わる（k4: ヨリがいない・干し布が東へ・紅の大糸・見張りの一言）');
   const { ctx, p, errs } = await page(b, { seed: {} });
@@ -158,6 +256,17 @@ async function village(b) {
   await human(p, { k: 3, order: ['B2', 'B3'], room: 'A1_04', x: 30, y: 14 }); await sleep(900);
   const ref = await look();
   ok('避難者: B2 の後に渡し守が広場に', ref.npcs.includes('watashi'), ref.npcs);
+  const wa = await until(p, () => __mv.op.state().captions.find((c) => c.kind === 'say' && /^wa/.test(c.id)), 3000);
+  ok('渡し守: k3 の入室の一言は「水が、里へ戻ってきた」', wa && wa.id === 'wa1' && wa.lines[0] === '水が、里へ戻ってきた', wa);
+  await human(p, { k: 4, order: ['B2', 'B3', 'B4'], room: 'A1_04', x: 30, y: 14 }); await sleep(900);
+  const wa4 = await until(p, () => __mv.op.state().captions.find((c) => c.kind === 'say' && /^wa/.test(c.id)), 3000);
+  ok('渡し守: k≥4 の入室の一言は「長老を、東の道で見た」（wa1 は出さない。§15.4-1）', wa4 && wa4.id === 'wa4' && wa4.lines[0] === '長老を、東の道で見た' && (await op(p)).npcs.some((n) => n.id === 'watashi'), wa4);
+  await p.evaluate(() => { const pl = __mv.game.player, n = __mv.op.state().npcs.find((q) => q.id === 'watashi'); pl.b.x = n.x - pl.b.w / 2 - 6; __mv.game.enemies = []; });
+  await until(p, () => !__mv.op.state().captions.some((c) => c.kind === 'say'), 5000); await sleep(300);
+  await p.keyboard.press('ArrowUp');
+  const wt = await until(p, () => { const c = __mv.op.state().captions.filter((c) => c.kind === 'say').map((c) => c.id); return c.length ? c : null; }, 3000);
+  const wq = await p.evaluate(() => __mv.op.state());
+  ok('渡し守: k≥4 で ↑ は「長老を…」→「古井戸の底が光っとった」', wt && wt[0] === 'wa4', { wt, caps: wq.captions.map((c) => c.id) });
   await human(p, { k: 2, order: ['B3'], room: 'A1_04', x: 30, y: 14 }); await sleep(700);
   const ref2 = await look();
   ok('避難者: B2 前は渡し守はいない', !ref2.npcs.includes('watashi'), ref2.npcs);
@@ -433,7 +542,7 @@ async function bot(b) {
   const b = await chromium.launch();
   const only = process.argv[2];
   try {
-    for (const f of [postBoss, village, events, inputs, ending, oldSave, bot]) {
+    for (const f of [postBoss, turn4, village, events, a2more, inputs, ending, oldSave, bot]) {
       if (only && f.name !== only) continue;
       try { await f(b); } catch (e) { fails++; console.log('FAIL', f.name, 'threw', e && e.stack); }
     }

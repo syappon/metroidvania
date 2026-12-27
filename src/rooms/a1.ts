@@ -186,7 +186,8 @@ export const ROOMS_A1: RoomDef[] = [
       {kind: "npc", x: 2, y: 14, props: {id: "yori2", who: "yori", lines: ["yk2a", "yk2b"], cond: {bosses: ["B1"], knots: [2, 2]}}},
       {kind: "npc", x: 2, y: 14, props: {id: "yori3", who: "yori", lines: ["yk3a", "yk3b"], cond: {bosses: ["B1"], knots: [3, 3]}}},
       {kind: "npc", x: 9, y: 14, props: {id: "crowd4", who: "crowd", n: 5, act: "cower", cond: {bosses: ["B1"], knots: [4, 7], notBosses: ["B8"]}}},
-      {kind: "npc", x: 31, y: 14, props: {id: "watashi", who: "watashimori", act: "lean", name: "渡し守", lines: ["wa1", "wa2"], auto: "wa1", autoAfter: true, cond: {bosses: ["B2"]}}},
+      {kind: "npc", x: 31, y: 14, props: {id: "watashi", who: "watashimori", act: "lean", name: "渡し守", lines: ["wa1", "wa2"], auto: "wa1", autoAfter: true, cond: {bosses: ["B2"], knots: [0, 3]}}},
+      {kind: "npc", x: 31, y: 14, props: {id: "watashi", who: "watashimori", act: "lean", name: "渡し守", lines: ["wa4", "wa2"], auto: "wa4", autoAfter: true, cond: {bosses: ["B2"], knots: [4, 7]}}},
     ],
     deco: [
       {k: "tree", x: 8, y: 14, h: 8},

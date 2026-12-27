@@ -40,7 +40,10 @@ function noise(dur: number, vol = 0.4, hp = 800) {
 }
 
 export type Sfx = 'jump' | 'attack' | 'hurt' | 'major' | 'hp' | 'item' | 'save' | 'dash' | 'hit' | 'break' | 'slam' | 'death' | 'select' | 'deny' | 'boss' | 'heal' | 'door' | 'hook' | 'dye' | 'grain' | 'check' | 'rumble' | 'rip' | 'string' | 'knot' | 'attackUp' | 'pogo';
+/** テスト用: 鳴らそうとした効果音の回数（音が出せない環境でも数える。__mv.sfxCount） */
+export const sfxCount: Partial<Record<Sfx, number>> = {};
 export function sfx(name: Sfx) {
+  sfxCount[name] = (sfxCount[name] ?? 0) + 1;
   if (!ctx || !soundOn) return;
   switch (name) {
     case 'jump': tone('square', 220, 440, 0.08, 0.25); break;

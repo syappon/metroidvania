@@ -5,7 +5,7 @@ import { Game } from './game';
 import { drawHud, drawWorld, text } from './render';
 import { drawMap, mapStep, fmtTime, mapView } from './map';
 import { hasSave, clearSave, saveClearInfo } from './save';
-import { initAudio, setSound, sfx, soundOn } from './audio';
+import { initAudio, setSound, sfx, soundOn, sfxCount } from './audio';
 import { ITEMS, ITEM_BY_ID } from './items';
 import { ROOM_LIST, ROOMS } from './rooms';
 import { artCfg, setArt, recordFrame, opPrewarm } from './art';
@@ -300,6 +300,7 @@ const mv = {
     };
   },
   events: g.tele.events,
+  sfxCount,
   warp(roomId: string, x?: number, y?: number) { ensureStarted(); return g.debugWarp(roomId, x, y); },
   give(itemId: string | string[]) {
     ensureStarted();
