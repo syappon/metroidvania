@@ -530,7 +530,19 @@ function demo(name: string, p: { t?: number } = {}): OpView | null {
   }
   setOpView(v); return v;
 }
-(window as any).__mvArt = { perf, poseSheet, setArt, cfg: artCfg, bakeParts, bench, veilStats, benchVeil,
+/** AD 確認用（ST-1 §12.13）: 今の部屋・カメラを、渡した OpView で 1 枚だけオフスクリーンに描く（time 固定＝決定的。ゲームの状態は書かない）。
+ *  v が null なら演出なし（変更前との画素差分の基準）。hud: HUD・帯まで描く。cfg: artCfg の一時的な上書き（bgOnly / overlay） */
+function storyShot(v: OpView | null, o: { scale?: number; time?: number; hud?: boolean; cfg?: Partial<typeof artCfg>; gray?: boolean } = {}): string {
+  const g = (window as any).__mv.game as Game, s = o.scale ?? 2, time = o.time ?? 0.3;
+  const cv = document.createElement('canvas'); cv.width = VIEW_W * s; cv.height = VIEW_H * s;
+  const x = cv.getContext('2d')!; x.setTransform(s, 0, 0, s, 0, 0); x.imageSmoothingEnabled = false;
+  const prev = getOpView(), keep = { ...artCfg };
+  Object.assign(artCfg, o.cfg ?? {}); setOpView(v);
+  try { drawWorldArt(x, g, time); if (o.hud) drawHudArt(x, g, time); } finally { setOpView(prev); Object.assign(artCfg, keep); }
+  if (o.gray) { x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'saturation'; x.fillStyle = '#000'; x.fillRect(0, 0, cv.width, cv.height); }
+  return cv.toDataURL('image/png');
+}
+(window as any).__mvArt = { perf, poseSheet, setArt, cfg: artCfg, bakeParts, bench, veilStats, benchVeil, shot: storyShot,
   op: { set: setOpView, get: getOpView, prewarm: opPrewarm, sheet: opSheet, ending: endingShot, demo, dev: opDev, captionRect, objectiveRect, hudRects: () => hudRects((window as any).__mv.game), captionRects: () => captionRects((window as any).__mv.game), riftGeom,
     // AD の計測用（§11.13）: 描画関数をそのまま呼べるように（状態は書かない）
     fn: { drawYori, drawFolk, drawCrowd, drawHamiActor, drawKaname, drawKanameKnot, drawGuideThread, drawFigure, basePose, drawCaption, drawObjectiveArt, drawRift, bakeRift, omenWindowAlpha, omenLanternAngle, P } } };
