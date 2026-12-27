@@ -336,7 +336,7 @@ export const ROOMS_A1: RoomDef[] = [
       {kind: "E1", x: 44, y: 14},
       {kind: "E3", x: 49, y: 14},
       {kind: "lore", x: 40, y: 14, props: {text: "段々畑。綿の木はもう実をつけない。"}},
-      {kind: "npc", x: 24, y: 7, props: {id: "kokean", who: "mihari", name: "苔庵の主", lines: ["ko1", "ko2"], auto: "ko1", autoAfter: true, cond: {bosses: ["B4"]}}},
+      {kind: "npc", x: 27, y: 5, props: {id: "kokean", who: "mihari", name: "苔庵の主", lines: ["ko1", "ko2"], auto: "ko1", autoAfter: true, cond: {bosses: ["B4"]}}},
     ],
     deco: [
       {k: "cottonTree", x: 5.5, y: 14, h: 3, state: "bare"},
