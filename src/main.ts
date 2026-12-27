@@ -12,7 +12,7 @@ import { artCfg, setArt, recordFrame, opPrewarm } from './art';
 import { setOpView } from './art/opening';
 import { drawObjectiveArt } from './art/hud';
 import { skipTagAt } from './art/caption';
-import { drawTitleArt, drawPauseArt, drawEndingArt, drawEndingVillage } from './art/ui';
+import { drawTitleArt, drawPauseArt, drawEndingArt, drawEndingVillage, drawEndingSheet } from './art/ui';
 import { coyoteFor } from './input';
 import { initMobile, KEYS_HELP_TOUCH, MenuUi, view, touchDevice } from './mobile';
 import { hudTouch } from './mobile/layout';
@@ -136,8 +136,16 @@ function drawTitle(time: number) {
 function drawEnding() {
   const t = g.endingT, W = VIEW_W, H = VIEW_H;
   const pre = g.story.endingPre;
-  if (pre) { // エンディングの前の一段（OPENING §5.5）: 端切れの里、縫い留められた空、要の柱、東を見上げるヨリと住人
-    if (artCfg.enabled) { drawEndingVillage(ctx, pre.t, pre.dur, time); return; }
+  if (pre) { // エンディングの 3 枚（STORY §8）: 一 縫い留め・二 糸が還る（墨の地に結び目: 代用）・三 里の朝（OPENING §5.5 の一段の絵）
+    const el = g.story.endingLines()!, sd = pre.sheets[pre.sheet];
+    if (pre.sheet < 2) {
+      if (artCfg.enabled) { drawEndingSheet(ctx, pre.sheet, pre.st, sd, el.lines, el.voice, time); return; }
+      ctx.fillStyle = '#1e1a17'; ctx.fillRect(0, 0, W, H);
+      el.lines.forEach((ln, i) => text(ctx, ln, W / 2, 100 + i * 20, '#f0e0c0', 'center', 12));
+      if (el.voice && pre.st > sd * 0.5) text(ctx, el.voice[0], W / 2, 160, '#d4ad4a', 'center', 10);
+      return;
+    }
+    if (artCfg.enabled) { drawEndingVillage(ctx, pre.st, sd, time); return; }
     ctx.fillStyle = '#e8e0c8'; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#9a8a60'; ctx.fillRect(0, 200, W, 72);
     ctx.strokeStyle = '#c8a040'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(120, 60); ctx.lineTo(300, 40); ctx.stroke(); ctx.lineWidth = 1;
@@ -317,6 +325,21 @@ const mv = {
     view: () => g.story.view(),
     /** 「飛ばす ▸▸」札の位置（ロジカル座標） */
     tagRect: () => skipTagAt(hudTouch.roomShift),
+    // ---- STORY ST-1（テスト用）: k（縫い留めた結び目の数）と物語の拍を操作する
+    /** 表示上の k と緊張の段 */
+    k: () => ({ k: g.story.state().k, stage: g.story.state().stage }),
+    /** k を n にする（B1＋order の先頭 n−1 体を撃破済みに。B8 は外す）。撃破後の三段は出さない */
+    setK: (n: number, order: string[] = ['B2', 'B3', 'B4', 'B5', 'B6', 'B7']) => {
+      const st = g.st; st.bosses = new Set(n > 0 ? ['B1', ...order.slice(0, n - 1)] : []);
+      if (n > 0) for (const f of ['op.tear', 'op.nest', 'op.knot1']) st.flags.add(f);
+      g.story.hold = null; return g.story.state().k;
+    },
+    /** ボスを倒した扱いにして撃破後の三段を流す（k は撃破後の数） */
+    kill: (boss: string) => { g.st.bosses.add(boss); g.story.onBossKilled(boss); return g.story.state(); },
+    /** ★を今の部屋で始める（id: a2 a3 a5 a6 y7 b8pre。first 省略時は一度見たかで決める） */
+    play: (id: string, first?: boolean) => { const f = first ?? !g.story.seen(id); g.story.start(id, g.story.eventScript(id, f), f); return g.story.state(); },
+    /** 物語のフラグ（st.*）を消す（★をもう一度起こすため） */
+    clearStory: () => { for (const f of [...g.st.flags]) if (f.startsWith('st.')) g.st.flags.delete(f); return [...g.st.flags]; },
   },
   rooms() { return ROOM_LIST.map((r) => r.id); },
   room(id?: string) { const r = ROOMS[id ?? (g.room ? g.room.def.id : '')]; return r ? { id: r.id, name: r.name, area: r.area, gx: r.gx, gy: r.gy, w: r.w, h: r.h, exits: r.exits, entities: r.entities } : null; },

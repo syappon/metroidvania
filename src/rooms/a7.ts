@@ -579,6 +579,7 @@ export const ROOMS_A7: RoomDef[] = [
     entities: [
       {kind: "save", x: 8, y: 14},
       {kind: "door", x: 26, y: 11, props: {id: "A8_gate", knots: 7, h: 4}},
+      {kind: "npc", x: 24, y: 14, props: {id: "yori7", who: "yori", lines: ["y7d1", "y7d2"], act: "idle", facing: -1}},
       {kind: "grains", x: 14, y: 9, props: {n: 5}},
       {kind: "lore", x: 18, y: 14, props: {text: "芯の門。七つの結び目を縫い留めた者だけを、門は通す。"}},
     ],
