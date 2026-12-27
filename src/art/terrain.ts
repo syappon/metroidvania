@@ -5,13 +5,14 @@ import { AREA_ART, Baked, P, atL, bake, brush, harai, hashStr, mix, noise1, rgba
 
 // ---------------------------------------------------------------- 料紙（128×128 の繰り返し。エリアごとに 1 枚）
 const paperCache = new Map<string, { pat: CanvasPattern; s: number }>();
-export function paperPattern(ctx: CanvasRenderingContext2D, area: string, s: number, silk = false): CanvasPattern {
-  const key = area + ':' + s;
+export function paperPattern(ctx: CanvasRenderingContext2D, area: string, s: number, silk = false, bgOver?: string): CanvasPattern {
+  // bgOver（ST-1 §12.2 の空の時刻）: 地の色だけ替えた料紙（漉きむら・繊維は同じ種）。無ければ変更前と同じ
+  const key = area + ':' + s + (bgOver ? ':' + bgOver : '');
   const hit = paperCache.get(key);
   if (hit) return hit.pat;
   const A = AREA_ART[area], N = 128;
   const b = bake(N, N, s), x = b.x, R = rng(hashStr('paper' + area));
-  x.fillStyle = A.bg; x.fillRect(0, 0, N, N);
+  x.fillStyle = bgOver ?? A.bg; x.fillRect(0, 0, N, N);
   // 漉きむら
   for (let i = 0; i < 11; i++) {
     const r = 10 + R() * 20, px = R() * N, py = R() * N;

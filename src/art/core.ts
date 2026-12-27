@@ -23,7 +23,22 @@ export const AREA_ART: Record<string, { bg: string; body: string; deep: string; 
   A8: { bg: '#0c070c', body: '#6a4688', deep: '', top: '#d23a7a', acc: '#d4ad4a', deepL: 32, deep2L: 29 },
 };
 /** 地の L*（§2.2）。背景の帯 = 地 ±15（§2.4-1 Round 2 改訂） */
-export const BG_L: Record<string, number> = { A1: 79, A2: 15, A3: 14, A4: 17, A5: 10, A6: 64, A7: 85, A8: 2 };
+export const BG_L: Record<string, number> = { A1: 79, A2: 15, A3: 14, A4: 17, A5: 10, A6: 64, A7: 85, A8: 2,
+  // 物語（ST-1 §12.2）: A1 屋外の空の時刻 1〜4 の実効の地。背景の帯は skyArea(sky) を area として inBand に渡す（A1 の帯・上縁色・線はそのまま）
+  A1s1: 77, A1s2: 74, A1s3: 72, A1s4: 70 };
+/** ST-1 §12.2: 空の時刻 0〜4 の「エリア」の名（0 は 'A1' のまま＝変更前と同じ） */
+export function skyArea(sky: number | undefined): string { return sky && sky > 0 ? 'A1s' + Math.min(4, Math.round(sky)) : 'A1'; }
+/** ST-1 §12.2: 空の時刻の料紙の地（0 は既存の地）。地の下限は L70 */
+export function skyBg(sky: number): string {
+  const bg = '#d6c296';
+  switch (Math.round(sky)) {
+    case 1: return atL(mix(bg, P.odo, 0.10), 77);
+    case 2: return atL(mix(bg, P.ni, 0.14), 74);
+    case 3: return atL(mix(bg, P.ai, 0.18), 72);
+    case 4: return atL(mix(bg, P.ai, 0.22), 70);
+    default: return bg;
+  }
+}
 /** エリアの画材の読み替え: 暗い地（紺紙金泥の要領）・背景の線色・霞の色・粒の寄せ色 */
 export const AREA_STYLE: Record<string, { dark: boolean; line: string; kasumi: string; front: string; lt: string; dk: string; silk: boolean }> = {
   A1: { dark: false, line: '#5b544c', kasumi: '#f4efe2', front: '#f4efe2', lt: '#c19a4b', dk: '#6b3f2a', silk: false },
@@ -251,5 +266,22 @@ export function wrapM(ctx: CanvasRenderingContext2D, s: string, maxW: number, si
   if (line) out.push(line);
   return out;
 }
+// ---------------------------------------------------------------- ST-1: 人物の外縁（暗い地の住人の銀泥 0.5px・ヨリの霜の白群の縁）
+/** シルエットの外に色の縁を付けて描く（暗い地の人物の銀泥 0.5px など）。fn は ctx の今の変換のまま描く関数 */
+let rimC: HTMLCanvasElement | null = null, rimX: CanvasRenderingContext2D | null = null, rimS = 0;
+const RW = 96, RH = 96;
+/** offs: 縁をずらす向き（既定は上下左右。上向きの輪郭だけ＝霜の縁なら [[0,-d]]） */
+export function withEdge(ctx: CanvasRenderingContext2D, bx: number, by: number, fn: (c: CanvasRenderingContext2D) => void, color: string, d = 0.5, offs?: number[][]) {
+  const s = Math.max(1, Math.round(ctx.getTransform().a));
+  if (!rimC || rimS !== s) { rimC = document.createElement('canvas'); rimC.width = RW * s; rimC.height = RH * s; rimX = rimC.getContext('2d')!; rimS = s; }
+  const x = rimX!;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, rimC.width, rimC.height);
+  x.setTransform(s, 0, 0, s, (-bx + RW / 2) * s, (-by + RH / 2) * s); x.lineJoin = 'round'; x.lineCap = 'round';
+  fn(x);
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, rimC.width, rimC.height); x.globalCompositeOperation = 'source-over';
+  for (const [ox, oy] of offs ?? [[d, 0], [-d, 0], [0, d], [0, -d]]) ctx.drawImage(rimC, 0, 0, rimC.width, rimC.height, bx - RW / 2 + ox, by - RH / 2 + oy, RW, RH);
+  fn(ctx);
+}
+
 /** 導入演出の焼き込みがあったフレーム（perf の「焼き込みを除く最大」から外す）。演出が無ければ立たない */
 export const opBake = { hit: false };

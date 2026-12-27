@@ -3,8 +3,10 @@
 import { VIEW_H, VIEW_W } from '../constants';
 import { Baked, P, bake, fontM, hashStr, opBake, put, putPart, rgba, rng, scaleOf, textM } from './core';
 import { kotobaBand, paperBand } from './ui';
+import { GuardWho, MEM_H, MEM_W, MemK, bakeMemory, drawGuardEmblem, drawMemory } from './tale';
 
-export type CaptionKind = 'narr' | 'say' | 'voice';
+// ST-1 §12.6: guard＝d 守り手の声（金泥の字＋墨の縁、左に白描の印、消えるとき縦の帯に分かれて昇る）、memory＝e 結び目の記憶（小窓＋語り 2 行）
+export type CaptionKind = 'narr' | 'say' | 'voice' | 'guard' | 'memory';
 export interface CaptionView {
   kind: CaptionKind; lines: string[];        // 1 回 2 行まで（OPENING §5.1）
   chars: number;                             // 出し終えた字数（行をまたいで数える。Infinity で全部）
@@ -12,10 +14,14 @@ export interface CaptionView {
   speaker?: string;                          // say の話者名（小札）
   anchor?: { x: number; y: number };         // say: 話者の頭頂の画面座標（画面外でもそのまま渡す。描画側で端に寄せる）
   wait?: boolean;                            // 送り待ちの印を出す（ロック中）
+  // ---- 物語（ST-1 §12.6）。無ければ変更前と同じ
+  emblem?: GuardWho;                         // guard: 左の印（B2〜B7、エンディング一の終わりは 'loom'）
+  memory?: MemK;                             // memory: 何個目の結び目の記憶か（小窓の絵と料紙）。lines が空なら絵だけ（2 回目以降の周回）
+  voiceStage?: 1 | 2 | 3 | 4;                // voice: ほどく者の声の段（k1〜2: 1 / k3〜4: 2 / k5〜6: 3 / k7・B8: 4）。省略は 1（既存の絵）
 }
-type Rect = { x: number; y: number; w: number; h: number; btn?: boolean };
+type Rect = { x: number; y: number; w: number; h: number; btn?: boolean; lay?: 'v' | 'h' };
 const KURO = '#0c070c';
-const SIZE: Record<CaptionKind, number> = { narr: 11, say: 10.5, voice: 11 };
+const SIZE: Record<CaptionKind, number> = { narr: 11, say: 10.5, voice: 11, guard: 11, memory: 11 };
 
 let probe: CanvasRenderingContext2D | null = null;
 const P0 = () => (probe ??= bake(1, 1, 1).x);
@@ -48,16 +54,30 @@ export function captionRect(v: CaptionView, avoid: Rect[]): Rect {
     }
     return r;
   }
-  const w = Math.min(230, Math.ceil(tw + 26)), h = n === 2 ? 34 : 22;
-  // 上端 y=6、左右の空きの中央。重なるなら色紙形の下 y=30 へ（左の短冊も避ける）
-  //（それでも重なるなら、画面の上半分にある矩形の下端の段を順に試す。タッチのボタンの段より下へは行かない）
+  if (v.kind === 'guard') return topRow(Math.min(230, Math.ceil(14 + tw + 28)), 22, avoid);
+  if (v.kind === 'memory') { // 小窓 120×48 の下 4px に語り（幅 120〜200）。最小画面で重なるなら、語りを小窓の右に並べる横組み（120+6+150 × 48）
+    const lines = v.lines.length > 0, bw = Math.max(120, Math.min(200, Math.ceil(tw + 26))), bh = n === 2 ? 34 : 22;
+    if (!lines) return topRow(MEM_W, MEM_H, avoid);
+    const vr = fitRow(bw, MEM_H + 4 + bh, avoid, true); if (vr) return { ...vr, lay: 'v' };
+    const hr = fitRow(MEM_W + 6 + Math.max(150, bw), MEM_H, avoid, false); if (hr) return { ...hr, lay: 'h' };
+    return { ...topRow(bw, MEM_H + 4 + bh, avoid), lay: 'v' };
+  }
+  return topRow(Math.min(230, Math.ceil(tw + 26)), n === 2 ? 34 : 22, avoid);
+}
+/** 上端 y=6、左右の空きの中央。重なるなら色紙形の下 y=30 へ（左の短冊も避ける）
+ *（それでも重なるなら、画面の上半分にある矩形の下端の段を順に試す。タッチのボタンの段より下へは行かない）。first: y=6 と 30 だけ試す */
+function fitRow(w: number, h: number, avoid: Rect[], first = false): Rect | null {
   const ys = [6, 30, ...avoid.filter((a) => a.y + a.h < VIEW_H / 2).map((a) => Math.ceil(a.y + a.h + 3))].filter((y, i, A) => A.indexOf(y) === i && (i < 2 || y > 30)).sort((p, q) => p - q);
-  for (const y of ys) {
+  for (const y of first ? ys.slice(0, 2) : ys) {
     const row = avoid.filter((a) => a.y < y + h && y < a.y + a.h);
     let L = 4, Rr = VIEW_W - 4;
     for (const a of row) { if (a.x + a.w / 2 < VIEW_W / 2) L = Math.max(L, a.x + a.w + 4); else Rr = Math.min(Rr, a.x - 4); }
     if (Rr - L >= w) return { x: Math.round(L + (Rr - L - w) / 2), y, w, h };
   }
+  return null;
+}
+function topRow(w: number, h: number, avoid: Rect[]): Rect {
+  const r = fitRow(w, h, avoid); if (r) return r;
   const y = Math.max(30, ...avoid.filter((a) => a.y + a.h < VIEW_H / 2).map((a) => a.y + a.h)) + 3;
   return { x: Math.round(VIEW_W / 2 - w / 2), y, w, h };
 }
@@ -65,29 +85,44 @@ export function captionRect(v: CaptionView, avoid: Rect[]): Rect {
 // ---------------------------------------------------------------- 焼き込み（帯・文字を別々に。文言ごとに 1 回）
 const bakeCache = new Map<string, { band: Baked; text: Baked; whole?: Baked; halo?: Baked }>();
 function baked(v: CaptionView, r: Rect, s: number) {
-  const key = v.kind + '|' + v.lines.join('\n') + '|' + (v.speaker ?? '') + '|' + r.w + 'x' + r.h + '@' + s;
+  const vs = v.kind === 'voice' ? v.voiceStage ?? 1 : 1;
+  const key = v.kind + '|' + v.lines.join('\n') + '|' + (v.speaker ?? '') + '|' + r.w + 'x' + r.h + '@' + s + (vs > 1 ? '|vs' + vs : '') + (v.kind === 'guard' ? '|' + (v.emblem ?? '') : '');
   let b = bakeCache.get(key);
   if (b) return b;
   opBake.hit = true;
   const seed = hashStr(key), size = SIZE[v.kind], n = Math.min(2, v.lines.length);
-  const band = bake(r.w, r.h, s), text = bake(r.w, r.h, s);
+  const band = bake(r.w, r.h + (v.kind === 'guard' ? 7 : 0), s), text = bake(r.w, r.h, s);
   const lineY = (i: number) => (n === 2 ? (v.kind === 'say' ? 13.5 : 14.5) + i * (size + 3.5) : r.h / 2 + size * 0.36);
   if (v.kind === 'narr') kotobaBand(band.x, r.w, r.h, seed, 0.93, true);
   else if (v.kind === 'say') paperBand(band.x, r.w, r.h, 0.92, seed, true);
+  else if (v.kind === 'guard') guardBand(band.x, r.w, r.h, seed, v.emblem);
   else { // c ほどく者の声: 黒紙 α0.9、縁を深くちぎる（4〜6px の欠け）、ちぎれ目に紅 0.7px。金砂子なし
     const R = rng(seed), x = band.x, path = new Path2D();
+    // ST-1 §12.6 の段: 2 は欠け 6〜8px、4 は欠けが帯の高さの 1/3 まで（段 1 は既存の値のまま）
+    const dk = vs >= 4 ? Math.max(1.6, r.h / 3 / 6) : vs >= 2 ? 1.4 : 1, side = vs >= 4 ? Math.max(1.4, r.h / 3 / 5.5) : dk;
     path.moveTo(4, 1 + R() * 2);
-    for (let xx = 4; xx <= r.w - 4; xx += 5 + R() * 6) path.lineTo(xx, 0.8 + (R() < 0.3 ? 2 + R() * 3 : R() * 1.2));
-    for (let yy = 1; yy <= r.h - 1; yy += 2 + R() * 2.5) path.lineTo(r.w - 0.8 - R() * 5.5, yy);
-    for (let xx = r.w - 4; xx >= 4; xx -= 5 + R() * 6) path.lineTo(xx, r.h - 0.8 - (R() < 0.3 ? 2 + R() * 3 : R() * 1.2));
-    for (let yy = r.h - 1; yy >= 1; yy -= 2 + R() * 2.5) path.lineTo(0.8 + R() * 5.5, yy);
+    for (let xx = 4; xx <= r.w - 4; xx += 5 + R() * 6) path.lineTo(xx, 0.8 + (R() < 0.3 ? (2 + R() * 3) * dk : R() * 1.2));
+    for (let yy = 1; yy <= r.h - 1; yy += 2 + R() * 2.5) path.lineTo(r.w - 0.8 - R() * 5.5 * side, yy);
+    for (let xx = r.w - 4; xx >= 4; xx -= 5 + R() * 6) path.lineTo(xx, r.h - 0.8 - (R() < 0.3 ? (2 + R() * 3) * dk : R() * 1.2));
+    for (let yy = r.h - 1; yy >= 1; yy -= 2 + R() * 2.5) path.lineTo(0.8 + R() * 5.5 * side, yy);
     path.closePath();
     x.globalAlpha = 0.9; x.fillStyle = KURO; x.fill(path); x.globalAlpha = 1;
+    if (vs >= 2) { // 帯の内側の縁 3px に裏の絹の糸目（紫 0.5px α0.4）が覗く
+      x.save(); x.clip(path); x.strokeStyle = rgba(P.murasaki, 0.4); x.lineWidth = 0.5; x.beginPath();
+      const e = 3 + (dk - 1) * 4;
+      for (let xx = 2; xx < r.w - 2; xx += 2) { x.moveTo(xx, 0); x.lineTo(xx, e + 1); x.moveTo(xx, r.h - e - 1); x.lineTo(xx, r.h); }
+      for (let yy = 1; yy < r.h; yy += 2) { x.moveTo(0, yy); x.lineTo(e * side + 3, yy); x.moveTo(r.w - e * side - 3, yy); x.lineTo(r.w, yy); }
+      x.stroke(); x.restore();
+    }
     x.strokeStyle = P.beni; x.lineWidth = 0.7; x.stroke(path);
   }
   const ink = v.kind === 'voice' ? P.beni : P.sumi, w0 = textW(v.kind, v.lines.slice(0, 2));
-  const x0 = Math.round((r.w - w0) / 2);
-  for (let i = 0; i < n; i++) textM(text.x, v.lines[i], x0, lineY(i), ink, 'left', size);
+  const x0 = textX0(v.kind, r, w0);
+  if (v.kind === 'guard') { // 金泥の塗り＋下に墨 0.7px の縁（縁を先に描いて塗りを重ねる）
+    const t = text.x; t.font = fontM(size); t.textAlign = 'left'; t.textBaseline = 'alphabetic'; t.lineJoin = 'round';
+    t.strokeStyle = P.sumi; t.lineWidth = 1.4; t.strokeText(v.lines[0], x0, lineY(0));
+    t.fillStyle = P.kindei; t.fillText(v.lines[0], x0, lineY(0));
+  } else for (let i = 0; i < n; i++) textM(text.x, v.lines[i], x0, lineY(i), ink, 'left', size);
   b = { band, text };
   if (v.kind === 'say' && v.speaker) { // 話者名の小札は帯の外（左肩）に描くので別に焼く
     const x = P0(); x.font = fontM(8); const nw = Math.ceil(x.measureText(v.speaker).width + 8);
@@ -95,6 +130,7 @@ function baked(v: CaptionView, r: Rect, s: number) {
     tag.x.strokeStyle = P.sumi; tag.x.lineWidth = 0.6; tag.x.strokeRect(0.5, 0.5, nw - 1, 10); textM(tag.x, v.speaker, nw / 2, 8.3, P.sumi, 'center', 8);
     b.halo = tag;
   }
+  if (v.kind === 'guard') { const whole = bake(r.w, r.h + 7, s); put(whole.x, band, 0, 0); put(whole.x, text, 0, 0); b.whole = whole; }
   if (v.kind === 'voice') { // 滲み（字を 4 方向に 0.5px ずらして紅 α0.3 で重ねる。ぼかしは使わない）と、ほどける時の 1 枚
     const halo = bake(r.w, r.h, s);
     for (const [ox, oy] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) { halo.x.globalAlpha = 0.3; halo.x.drawImage(text.c, 0, 0, text.c.width, text.c.height, ox, oy, r.w, r.h); }
@@ -107,12 +143,21 @@ function baked(v: CaptionView, r: Rect, s: number) {
 }
 
 /** 帯を先に焼いておく（演出の開始時に呼ぶと、再生中のフレームで焼かない。焼き込みは文言と大きさで決まり、位置によらない） */
-export function prebakeCaption(v: CaptionView, s: number) { if (v.lines.length) baked(v, captionRect(v, []), s); }
+export function prebakeCaption(v: CaptionView, s: number) {
+  if (v.kind === 'memory') { // 小窓と語りの帯（縦組みの幅で。横組みも同じ文言・同じ高さなら焼き込みを共有しない＝両方焼く）
+    bakeMemory(v.memory ?? 1, s);
+    if (v.lines.length) { const n = Math.min(2, v.lines.length), pv: CaptionView = { kind: 'narr', lines: v.lines.slice(0, 2), chars: Infinity, inT: 1, outK: 0 }, r = captionRect(v, []); baked(pv, { x: 0, y: 0, w: r.w, h: n === 2 ? 34 : 22 }, s); }
+    return;
+  }
+  if (v.lines.length) baked(v, captionRect(v, []), s);
+}
 
 /** 詞書を描く（画面座標） */
 export function drawCaption(ctx: CanvasRenderingContext2D, v: CaptionView, time: number, avoid: Rect[]) {
+  if (v.kind === 'memory') { drawMemoryCaption(ctx, v, time, avoid); return; }
   if (!v.lines.length) return;
   const s = scaleOf(ctx), r = captionRect(v, avoid), b = baked(v, r, s);
+  if (v.kind === 'guard') { drawGuard(ctx, v, r, b, m0(v)); return; }
   const m = metrics(v.kind, v.lines.slice(0, 2)), size = SIZE[v.kind];
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   // 出入り
@@ -120,6 +165,11 @@ export function drawCaption(ctx: CanvasRenderingContext2D, v: CaptionView, time:
   if (v.kind === 'narr') { const k = Math.min(1, v.inT / 0.25); a = k * (1 - Math.min(1, v.outK)); dy = -2 * (1 - k); }
   else if (v.kind === 'say') { const k = Math.min(1, v.inT / 0.2); a = k * (1 - Math.min(1, v.outK)); dy = -4 * (1 - k); }
   const X = r.x, Y = r.y + dy;
+  const vs = v.kind === 'voice' ? v.voiceStage ?? 1 : 1;
+  if (vs >= 3) { // ST-1 §12.6 c の段 3・4: 帯全体が右へ 1.5° 傾く（段 4 は 0.5px・8Hz で震える。字も一緒に）
+    const qy = vs >= 4 ? Math.sin(time * Math.PI * 2 * 8) * 0.5 : 0;
+    ctx.translate(X + r.w / 2, Y + r.h / 2 + qy); ctx.rotate(1.5 * Math.PI / 180); ctx.translate(-(X + r.w / 2), -(Y + r.h / 2));
+  }
   if (v.kind === 'voice' && v.outK > 0) {
     // ほどけて消える 0.4 秒: 焼いた帯を高さ 1px の横の帯に分け、各帯を左右へ（種固定の乱数で）0〜24px ずらしながら α→0
     const k = Math.min(1, v.outK), R = rng(hashStr(v.lines.join('')));
@@ -132,6 +182,13 @@ export function drawCaption(ctx: CanvasRenderingContext2D, v: CaptionView, time:
     ctx.globalAlpha = k; put(ctx, b.band, X, Y);
     ctx.globalAlpha = Math.min(1, k * 2); revealed(ctx, b.halo!, m, v.chars, X, Y, r, v.kind);
     ctx.globalAlpha = Math.max(0, k * 2 - 1); revealed(ctx, b.text, m, v.chars, X, Y, r, v.kind);
+    if (vs >= 3) { // 帯の右端（芯の側）から紅の糸 2〜3 本が右へ引かれて伸びる（0.6px、8〜14px、まっすぐ。1.5 秒周期で 1px 伸び縮み）
+      ctx.globalAlpha = k; ctx.strokeStyle = P.beni; ctx.lineWidth = 0.6; ctx.lineCap = 'butt';
+      const st = Math.sin(time * Math.PI * 2 / 1.5) * 0.5 + 0.5, R = rng(hashStr(v.lines.join('') + 'pull'));
+      ctx.beginPath();
+      for (let i = 0; i < (vs >= 4 ? 3 : 2); i++) { const y0 = Y + r.h * (0.3 + i * 0.22) + (R() - 0.5) * 2, L = 8 + R() * 6 + st, a = (R() - 0.5) * 0.25; ctx.moveTo(X + r.w - 2, y0); ctx.lineTo(X + r.w - 2 + Math.cos(a) * L, y0 + Math.sin(a) * L); }
+      ctx.stroke();
+    }
     ctx.restore(); return;
   }
   ctx.globalAlpha = a;
@@ -150,9 +207,59 @@ export function drawCaption(ctx: CanvasRenderingContext2D, v: CaptionView, time:
   ctx.restore();
   void size;
 }
+/** 文字の左端（guard は印の右）。焼き込みと字送りのクリップで同じ値を使う */
+function textX0(kind: CaptionKind, r: Rect, w0: number): number { return kind === 'guard' ? 26 : Math.round((r.w - w0) / 2); }
+const m0 = (v: CaptionView) => metrics(v.kind, v.lines.slice(0, 2));
+/** ST-1 §12.6 d の帯: 鳥の子 α0.93 の料紙（金砂子・天地の界線なし）、左右の端が経糸にほつれる（金泥 0.5px の縦の糸 3〜4 本が 4〜6px 垂れる）、左に白描の印 */
+function guardBand(x: CanvasRenderingContext2D, w: number, h: number, seed: number, who?: GuardWho) {
+  const R = rng(seed), path = new Path2D();
+  path.moveTo(4, 0.8);
+  for (let xx = 4; xx <= w - 4; xx += 6) path.lineTo(xx, 0.6 + R() * 0.5);
+  for (let yy = 0.8; yy <= h - 0.8; yy += 1.8) path.lineTo(w - 0.6 - R() * 3, yy);
+  for (let xx = w - 4; xx >= 4; xx -= 6) path.lineTo(xx, h - 0.6 - R() * 0.5);
+  for (let yy = h - 0.8; yy >= 0.8; yy -= 1.8) path.lineTo(0.6 + R() * 3, yy);
+  path.closePath();
+  x.save(); x.clip(path); x.globalAlpha = 0.93; x.fillStyle = P.torinoko; x.fillRect(0, 0, w, h); x.globalAlpha = 1;
+  for (let i = 0; i < 3; i++) { x.fillStyle = rgba('#ffffff', 0.08 + R() * 0.06); x.fillRect(0, R() * h, w, 1 + R() * 3); }
+  x.restore();
+  x.strokeStyle = rgba(P.sumi, 0.5); x.lineWidth = 0.4; x.stroke(path);
+  // 経糸のほつれ（両端）
+  x.strokeStyle = P.kindei; x.lineWidth = 0.5; x.beginPath();
+  for (const side of [0, 1]) { const n = 3 + Math.floor(R() * 2); for (let i = 0; i < n; i++) { const px = side ? w - 3 - i * 1.6 - R() * 0.6 : 3 + i * 1.6 + R() * 0.6, L = 4 + R() * 2; x.moveTo(px, h - 3); x.quadraticCurveTo(px + (R() - 0.5) * 1.5, h + L * 0.5, px + (R() - 0.5) * 2, h - 1 + L); } }
+  x.stroke();
+  if (who) drawGuardEmblem(x, who, 8, (h - 12) / 2);
+}
+/** d を描く: 入り 0.25 秒（a と同じ）、消える 0.5 秒＝焼いた帯を幅 1px の縦の帯に分け、各帯が上へ 6〜10px 昇りながら α→0 */
+function drawGuard(ctx: CanvasRenderingContext2D, v: CaptionView, r: Rect, b: { band: Baked; text: Baked; whole?: Baked }, m: number[][]) {
+  ctx.save();
+  if (v.outK > 0) {
+    const k = Math.min(1, v.outK), R = rng(hashStr(v.lines.join('') + 'rise'));
+    ctx.globalAlpha = 1 - k;
+    for (let xx = 0; xx < r.w; xx++) { const up = (6 + R() * 4) * k; putPart(ctx, b.whole!, xx, 0, 1, r.h + 7, r.x + xx, r.y - up); }
+    ctx.restore(); return;
+  }
+  const k = Math.min(1, v.inT / 0.25); ctx.globalAlpha = k; const Y = r.y - 2 * (1 - k);
+  put(ctx, b.band, r.x, Y); revealed(ctx, b.text, m, v.chars, r.x, Y, r, 'guard');
+  ctx.restore();
+}
+/** e を描く: 小窓を右から左へ繰り開く 0.4 秒 → 語りは a と同じ字送り（開き終えてから）→ 消えるとき 0.3 秒で α→0 */
+function drawMemoryCaption(ctx: CanvasRenderingContext2D, v: CaptionView, time: number, avoid: Rect[]) {
+  const r = captionRect(v, avoid), k = (v.memory ?? 1) as MemK, open = Math.min(1, v.inT / 0.4), s = scaleOf(ctx);
+  ctx.save(); ctx.globalAlpha = 1 - Math.min(1, v.outK);
+  const hz = r.lay === 'h', wx = hz ? r.x : Math.round(r.x + (r.w - MEM_W) / 2);
+  drawMemory(ctx, k, wx, r.y, open);
+  if (v.lines.length && open >= 1) {
+    const n = Math.min(2, v.lines.length), bh = n === 2 ? 34 : 22, bw = hz ? r.w - MEM_W - 6 : r.w;
+    const pv: CaptionView = { kind: 'narr', lines: v.lines.slice(0, 2), chars: v.chars, inT: 1, outK: 0 }, pr: Rect = { x: hz ? r.x + MEM_W + 6 : r.x, y: hz ? r.y + Math.round((MEM_H - bh) / 2) : r.y + MEM_H + 4, w: bw, h: bh };
+    const b = baked(pv, pr, s);
+    put(ctx, b.band, pr.x, pr.y); revealed(ctx, b.text, m0(pv), v.chars, pr.x, pr.y, pr, 'narr');
+    if (v.wait && v.chars >= m0(pv).reduce((q, l) => q + l.length, 0)) drawWaitMark(ctx, pr.x + pr.w - 6, pr.y + pr.h - 5, time);
+  }
+  ctx.restore();
+}
 /** 焼いた文字を、出し終えた字数まで行ごとのクリップ幅で見せる */
 function revealed(ctx: CanvasRenderingContext2D, t: Baked, m: number[][], chars: number, X: number, Y: number, r: Rect, kind: CaptionKind) {
-  const n = m.length, w0 = Math.max(0, ...m.map((l) => l[l.length - 1] ?? 0)), x0 = Math.round((r.w - w0) / 2), size = SIZE[kind];
+  const n = m.length, w0 = Math.max(0, ...m.map((l) => l[l.length - 1] ?? 0)), x0 = textX0(kind, r, w0), size = SIZE[kind];
   let left = chars;
   for (let i = 0; i < n; i++) {
     if (left <= 0) break;
