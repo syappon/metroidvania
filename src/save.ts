@@ -11,7 +11,15 @@ export interface SaveData {
   cleared?: boolean; clearTimeSec?: number; clearCollected?: number; clearDeaths?: number;
   /** 物語のフラグ（OPENING W6。無い古いセーブは空として読み、§W6 の救済をかける） */
   flags?: string[];
+  /** 物語の版（STORY ST-1 で 1）。無いセーブは ST-1 より前: rescueStory をかける */
+  story?: number;
 }
+
+/** ★イベントの部屋とフラグ（STORY §6.1）。古いセーブの救済にも使う */
+export const STORY_EVENTS: Record<string, { room: string; flag: string }> = {
+  a2: { room: 'A2_02', flag: 'st.a2' }, a3: { room: 'A3_03', flag: 'st.a3' }, a5: { room: 'A5_19', flag: 'st.a5' },
+  a6: { room: 'A6_15', flag: 'st.a6' }, y7: { room: 'A7_13', flag: 'st.y7' }, b8pre: { room: 'A8_11', flag: 'st.b8pre' },
+};
 
 function storage(): Storage | null { try { return window.localStorage; } catch { return null; } }
 
@@ -26,7 +34,7 @@ export function writeSave(st: GameState) {
     visited: [...st.visited], warps: [...st.warps], playTimeSec: Math.floor(st.playTimeSec), deaths: st.deaths,
     seenItems: [...st.seenItems], seenGates: [...st.seenGates], color: st.color,
     cleared: st.cleared, clearTimeSec: st.clearTimeSec, clearCollected: st.clearCollected, clearDeaths: st.clearDeaths,
-    flags: [...st.flags],
+    flags: [...st.flags], story: 1,
   };
   try { s.setItem(SAVE_KEY, JSON.stringify(d)); } catch { /* quota */ }
 }
@@ -47,6 +55,7 @@ export function loadSave(): GameState | null {
     st.cleared = !!d.cleared; st.clearTimeSec = d.clearTimeSec ?? 0; st.clearCollected = d.clearCollected ?? 0; st.clearDeaths = d.clearDeaths ?? 0;
     if (d.flags) d.flags.forEach((f) => st.flags.add(f));
     else rescueFlags(st);
+    if (!d.story) rescueStory(st);
     st.hp = st.maxHp; st.energy = st.maxEnergy;
     return st;
   } catch { return null; }
@@ -58,6 +67,13 @@ export function rescueFlags(st: GameState) {
   const ahead = [...st.visited].some((r) => r !== 'A1_01' && r !== 'A1_02');
   if (ahead || st.bosses.size > 0) st.flags.add('op.tear');
   if (st.bosses.has('B1')) { st.flags.add('op.nest'); st.flags.add('op.knot1'); }
+}
+
+/** ST-1 より前のセーブの救済（STORY §9）: もう入ったことのある部屋の★は済ませた扱いにする（つづきから戻った部屋で、
+ *  通り過ぎた後の出来事を急に見せない。水門番は消えた後・ヨリは門の前にいる＝終わりの状態）。B8 撃破済みなら開戦前も済み */
+export function rescueStory(st: GameState) {
+  for (const e of Object.values(STORY_EVENTS)) if (st.visited.has(e.room)) st.flags.add(e.flag);
+  if (st.bosses.has('B8')) st.flags.add(STORY_EVENTS.b8pre.flag);
 }
 
 /** タイトル画面用: クリアの印と初回クリアの記録（なければ null） */

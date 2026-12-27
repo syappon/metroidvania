@@ -7,7 +7,7 @@ import { Baked, P, bake, fontM, hashStr, mix, put, putPart, rgba, rng, scaleOf, 
 import { knot } from './props';
 import { hintText } from '../hints';
 import { drawFolk, drawYori } from './npc';
-import { OP_DEMO } from './opening';
+import { OP_DEMO, drawKanameKnot } from './opening';
 
 // ---------------------------------------------------------------- 焼き込みのキャッシュ
 const cache = new Map<string, Baked>();
@@ -498,4 +498,28 @@ export function drawEndingVillage(ctx: CanvasRenderingContext2D, t: number, dur:
   // 0〜0.4 秒で胡粉から溶け出し、終わりは既存の drawEndingArt の胡粉のフェードへつなぐ
   const a = t < 0.4 ? 1 - t / 0.4 : t > dur - 0.4 ? Math.min(1, (t - (dur - 0.4)) / 0.4) : 0;
   if (a > 0) { ctx.fillStyle = rgba(P.gofun, a); ctx.fillRect(0, 0, W, H); }
+}
+
+// ---------------------------------------------------------------- エンディングの 3 枚の一・二（STORY §8。P0: 本番の絵 ST-A18 までの代用）
+/** 墨の地に要の結び目（既存の drawKanameKnot）を置き、語りの帯（kotobaBand）を重ねるだけ。i=0 縫い留め（結び目が締まる）、i=1 糸が還る（結び目から金の糸が四方へ） */
+export function drawEndingSheet(ctx: CanvasRenderingContext2D, i: number, t: number, dur: number, lines: string[], voice: string[] | null, time: number) {
+  const W = VIEW_W, H = VIEW_H, s = scaleOf(ctx), cx = W / 2, cy = H / 2 + 24;
+  ctx.fillStyle = P.sumi; ctx.fillRect(0, 0, W, H);
+  if (i === 1) { // 金の糸が四方の布地へ流れ出る
+    const k = Math.min(1, t / Math.max(0.3, dur * 0.7));
+    ctx.save(); ctx.strokeStyle = P.kinpaku; ctx.lineWidth = 0.8; ctx.globalAlpha = 0.85;
+    for (let a = 0; a < 12; a++) { const th = (a / 12) * Math.PI * 2 + 0.2, r = 26 + k * 230; ctx.beginPath(); ctx.moveTo(cx + Math.cos(th) * 12, cy + Math.sin(th) * 12); ctx.quadraticCurveTo(cx + Math.cos(th + 0.3) * r * 0.5, cy + Math.sin(th + 0.3) * r * 0.5, cx + Math.cos(th) * r, cy + Math.sin(th) * r); ctx.stroke(); }
+    ctx.restore();
+  }
+  const kk = i === 0 ? Math.min(1, t / Math.max(0.3, dur * 0.6)) : 1; // 一: 輪が 1 つずつ結ばれて締まる（ほどける動きの逆回し）
+  drawKanameKnot(ctx, cx, cy, 24, kk < 1 ? 'unravel' : 'whole', kk < 1 ? 0.7 * (1 - kk) : 0, time);
+  if (t > 0.2 && lines.length) {
+    const bw = 220, bh = 12 + lines.length * 15, msg = lines.join('/');
+    const b = cachedUI('endSheet:' + msg, bw, bh, s, (x) => { kotobaBand(x, bw, bh, hashStr(msg), 0.93, true); lines.forEach((ln, j) => textM(x, ln, bw / 2, 16 + j * 15, P.sumi, 'center', 11)); });
+    ctx.save(); ctx.globalAlpha = Math.min(1, (t - 0.2) / 0.25); put(ctx, b, Math.round(W / 2 - bw / 2), 6); ctx.restore();
+  }
+  // ほどく者の最後の一言（d の色＝金泥の文字。一の後半だけ）
+  if (voice && t > dur * 0.5) { ctx.save(); ctx.globalAlpha = Math.min(1, (t - dur * 0.5) / 0.3); voice.forEach((ln, j) => textM(ctx, ln, cx, cy + 46 + j * 14, P.kindei, 'center', 10)); ctx.restore(); }
+  const a = t < 0.25 ? 1 - t / 0.25 : 0;
+  if (a > 0) { ctx.fillStyle = rgba(P.sumi, a); ctx.fillRect(0, 0, W, H); }
 }

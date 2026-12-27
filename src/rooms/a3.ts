@@ -98,6 +98,7 @@ export const ROOMS_A3: RoomDef[] = [
     entities: [
       {kind: "save", x: 15, y: 14},
       {kind: "lore", x: 8, y: 9, props: {text: "詰め所の棚に、女工たちの名札が縫い付けてある。"}},
+      {kind: "npc", x: 10, y: 9, props: {id: "ohari", who: "ohari", name: "お針", lines: ["a3b1", "a3b2"], act: "sew", facing: -1}},
       {kind: "grains", x: 3, y: 9, props: {n: 6}},
     ],
     deco: [

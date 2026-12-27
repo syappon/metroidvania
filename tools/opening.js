@@ -218,13 +218,13 @@ async function oldSave(b) {
     const wrote = await p.evaluate(() => {
       __mv.newGame(); __mv.warp('A1_09'); const g = __mv.game;
       ['A1_02', 'A1_03', 'A1_04'].forEach((r) => g.st.visited.add(r));
-      const e = g.ents.find((x) => x.kind === 'save'); g.interact(e); g.mode = 'play';
+      const e = g.ents.find((x) => x.kind === 'save'); g.interact(e); g.mode = 'title'; // 以後ゲームが書き直さないように止める
       return !!localStorage.getItem('tsumugi_save_v1');
     });
     const d = mut(await p.evaluate(() => JSON.parse(localStorage.getItem('tsumugi_save_v1'))));
     delete d.flags;
     await p.evaluate((d) => localStorage.setItem('tsumugi_save_v1', JSON.stringify(d)), d);
-    await p.reload(); await sleep(400);
+    await p.reload(); await until(p, () => typeof __mv === 'object' && __mv.game.mode === 'title', 5000); await sleep(200);
     await p.evaluate(() => __mv.continueGame({ opening: true })); await sleep(600);
     const s = await op(p);
     ok('古いセーブ: ' + name, wrote && JSON.stringify(s.flags.sort()) === JSON.stringify(want) && s.objective === obj && s.scene !== 's2', { flags: s.flags, obj: s.objective, scene: s.scene });
@@ -279,8 +279,9 @@ async function bossAndAfter(b) {
   // 各ボスの声（B2）
   await p.evaluate(() => { __mv.game.debugWarp('A2_01'); }); await sleep(400);
   await p.evaluate(() => { const g = __mv.game; g.st.bosses.add('B2'); g.story.onBossKilled('B2'); });
-  const v2 = await until(p, () => __mv.op.state().captions.find((c) => c.id === 'voiceB2'), 5000);
-  ok('B2 撃破でほどく者の声（ボスごと）', v2 && v2.lines[0] === '水の結び目まで、縫うか', v2 && v2.lines[0]);
+  // STORY ST-1 §5.2: ボスごとの声は k ごとの声に置き換わった（守り手の礼 → 結び目の記憶 → ほどく者の声）。B2 が 2 体目なら k2
+  const v2 = await until(p, () => __mv.op.state().captions.find((c) => c.id === 'voice2'), 10000);
+  ok('B2 撃破（k2）でほどく者の声（STORY §5.2 の k ごと）', v2 && v2.lines[0] === '端の布が、まだ逆らうか', v2 && v2.lines[0]);
   await sleep(400); await shot(p, '17-voice-b2');
   // 裂け目の段階
   const stages = [];
@@ -294,11 +295,11 @@ async function bossAndAfter(b) {
   await p.evaluate(() => { const g = __mv.game; g.st.bosses.add('B8'); g.beginEnding(); });
   await sleep(1200);
   const e1 = await p.evaluate(() => ({ mode: __mv.game.mode, pre: __mv.op.state().endingPre }));
-  ok('エンディングの前の一段（里の朝）', e1.mode === 'ending' && e1.pre && e1.pre.dur === 2.5, e1);
-  await shot(p, '19-ending-village');
-  await p.keyboard.press('Space'); await sleep(200);
+  // STORY ST-1 §8: 一段は 3 枚（3.0 / 2.5 / 2.5 秒）に置き換わった。跳で 1 枚ずつ送る（tools/story.js で詳しく見る）
+  ok('エンディングの前の 3 枚（STORY §8）', e1.mode === 'ending' && e1.pre && e1.pre.dur === 8, e1);
+  for (let i = 0; i < 3; i++) { await p.keyboard.press('Space'); await sleep(350); }
   const e2 = await p.evaluate(() => ({ mode: __mv.game.mode, pre: __mv.op.state().endingPre, t: __mv.game.endingT }));
-  ok('跳で一段を飛ばして既存のエンディングへ', e2.mode === 'ending' && !e2.pre, e2);
+  ok('跳で 3 枚を送って既存のエンディングへ', e2.mode === 'ending' && !e2.pre, e2);
   ok('ページエラーなし', errs.length === 0, errs.join(' | '));
   await ctx.close();
 }
@@ -434,7 +435,7 @@ async function voiceAcross(b) {
   // 他のボス（B2）: 撃破直後に部屋を出ても声は出る
   await p.evaluate(() => { __mv.game.debugWarp('A2_01'); }); await sleep(400);
   await p.evaluate(() => { const g = __mv.game; g.st.bosses.add('B2'); g.story.onBossKilled('B2'); g.debugWarp('A1_04', 25, 14); });
-  const v2 = await until(p, () => __mv.op.state().captions.find((c) => c.id === 'voiceB2'), 6000);
+  const v2 = await until(p, () => __mv.op.state().captions.find((c) => c.id === 'voice2'), 12000); // STORY §5.2: k2 の声（三段の 3 段目）
   ok('B2: 撃破直後に部屋を出ても次の部屋で声', !!v2, v2 && v2.lines[0]);
   ok('ページエラーなし', errs.length === 0, errs.join(' | '));
   await ctx.close();
