@@ -261,12 +261,19 @@ async function apex(p, items, d, kind = 'E1') {
       const g = T.g(); T.arena(); g.st.flags.delete('strikeTaught'); g.toast = null; g.input.setNotation('BM');
       const pl = g.player; const e = T.foe('E1', pl.b.x + 14, pl.b.y + 14, 1);
       T.press('attack'); T.step(1); T.release('attack'); T.step(2);
-      const t1 = g.toast && g.toast.text; g.toast = null;
+      const t1 = g.toast && g.toast.text, dur = g.toast && g.toast.t; g.toast = null;
       T.step(20); pl.attackCd = 0; const e2 = T.foe('E1', pl.b.x + 14, pl.b.y + 14, 1);
       T.press('attack'); T.step(1); T.release('attack'); T.step(2);
-      return { dead: e.dead && e2.dead, t1, t2: g.toast && g.toast.text, flag: g.st.flags.has('strikeTaught') };
+      return { dead: e.dead && e2.dead, t1, dur, t2: g.toast && g.toast.text, flag: g.st.flags.has('strikeTaught') };
     });
-    ok(`[${label}] first kill shows strike tutorial once (B-mouse notation)`, r.dead && r.t1 === 'W+クリック で上を斬る／空中で S+クリック で下突き（敵を突くと跳ねる）' && !r.t2 && r.flag, JSON.stringify(r));
+    ok(`[${label}] first kill shows strike tutorial once (B-mouse notation)`, r.dead && r.t1 === 'W+クリック で上を斬る／空中で S+クリック で下突き（着地の直前に押すと敵で跳ねる）' && !r.t2 && r.flag, JSON.stringify(r));
+
+    ok(`[${label}] strike tutorial shows for 5 s (STORY §15.4-5)`, r.dur > 4.9 && r.dur <= 5, JSON.stringify(r.dur));
+    const pad = await p.evaluate(() => { const g = T.g(), was = g.input.source; g.st.flags.delete('strikeTaught'); g.toast = null; g.input.source = 'gamepad'; g.onEnemyKilled(); const r = g.toast && g.toast.text; g.input.source = was; g.toast = null; return r; });
+    ok(`[${label}] strike tutorial pad wording`, pad === '↑+X で上を斬る／空中で ↓+X で下突き（着地の直前に押すと敵で跳ねる）', pad);
+    // --- A7_15 の E2 の初期位置（STORY §15.4-6: (30,6) → (16,6)。他の敵は不変）
+    const a7 = await p.evaluate(() => { const g = T.g(); g.debugWarp('A7_15'); return g.room.def.entities.filter((e) => /^E\d+$/.test(e.kind)).map((e) => e.kind + '@' + e.x + ',' + e.y).sort(); });
+    ok(`[${label}] A7_15 enemies: E2 at (16,6), E10 at (50,10)`, JSON.stringify(a7) === JSON.stringify(['E10@50,10', 'E2@16,6']), JSON.stringify(a7));
 
     // --- 操作一覧（中断メニュー）に上切り・下突き
     await p.evaluate(() => { T.g().speed = 1; T.releaseAll(); __mv.warp('A1_04'); T.g().enemies = []; T.g().player.inv = 1e9; });
@@ -324,7 +331,7 @@ async function apex(p, items, d, kind = 'E1') {
     ok('[touch] stick down + 針 in air = down-thrust', dn.held.down && dn.peak.down > 0, JSON.stringify(dn));
     // タッチの手ほどきの文
     const tt = await p.evaluate(() => { const g = __mv.game; g.st.flags.delete('strikeTaught'); g.toast = null; g.onEnemyKilled(); return g.toast && g.toast.text; });
-    ok('[touch] strike tutorial uses touch wording', tt === 'スティック上+針 で上を斬る／空中でスティック下+針 で下突き（敵を突くと跳ねる）', tt);
+    ok('[touch] strike tutorial uses touch wording', tt === 'スティック上+針 で上を斬る／空中でスティック下+針 で下突き（着地の直前に押すと敵で跳ねる）', tt);
     ok('[touch] no errors', errs.length === 0, errs.join('|'));
     await ctx.close();
   }
