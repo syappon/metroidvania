@@ -7,7 +7,7 @@ import { drawE8Bow } from './foes';
 import { drawKaname, drawRift } from './opening';
 import { STORY_FOLK, STORY_YORI, drawFolk, drawYori, headTop } from './npc';
 import { drawCaption, type CaptionView } from './caption';
-import {
+import { drawScene,
   GUARDS, drawCeilingCrack, drawCoreHole, drawCoreTug, drawFarCore, drawGuardEmblem, drawHusk, drawLamp, drawMemory, drawNameCloth, drawOffering,
   drawRedLine, drawReturnThread, drawSeats, drawTagUnravel, drawTakenThread, drawTreeUnravel, drawUnmakerHand, drawUnravel, drawYoriStaff, nameTagAt, type HuskShape, type MemK,
 } from './tale';
@@ -106,6 +106,14 @@ export function storySheet(scale = 2, time = 0.3): string {
     ([1, 2, 3, 4, 5, 6, 7] as MemK[]).forEach((k, i) => { const x = 10 + (i % 4) * 136, y = 6 + Math.floor(i / 4) * 62; drawMemory(c, k, x, y, 1); label(c, `記憶 ${k}`, x + 60, y + 57); });
     drawMemory(c, 4, 10 + 3 * 136, 6 + 62, 0.5); label(c, '繰り開き 0.5', 10 + 3 * 136 + 60, 6 + 62 + 57);
     c.save(); c.translate(560 - 240 + 200, 130); drawCaption(c, { kind: 'memory', memory: 2, lines: ['布地ごとに、ひとりの織り手。', '織り手は、布を愛した'], chars: Infinity, inT: 2, outK: 0 }, time, []); c.restore();
+  });
+  // 7b. 里の小窓（ST-2・ST-A19）: 記憶 4 と並べて（料紙と様式の見分け）・繰り開き 0.5・語りつき（横組み）
+  row('ST-A19 里の小窓 sato4（いま・語り a の料紙・平塗り）を 記憶 4（過去・白描）と並べて ／ 繰り開き 0.5 ／ 語りつき（横組み）', 62 + 56, (c) => {
+    paper(c, 'A1', 0, 0, W, 62 + 56);
+    drawMemory(c, 4, 10, 6, 1); label(c, '記憶 4（過去）', 70, 63);
+    drawScene(c, 'sato4', 146, 6, 1); label(c, '里の小窓 sato4（いま）', 206, 63);
+    drawScene(c, 'sato4', 282, 6, 0.5); label(c, '繰り開き 0.5', 342, 63);
+    c.save(); c.translate(560 - 240 + 150, 62); drawCaption(c, { kind: 'narr', scene: 'sato4', lines: ['里の要が、また鳴る。', '長老の姿が、ない。'], chars: Infinity, inT: 2, outK: 0 }, time, []); c.restore();
   });
   // 8. 帰りの糸・芯へ引かれる糸・手・礼・空席・灯・献花・杖・要の pulled
   row('帰りの糸（A7 / A8 の 2 版 × 張り 0 / 1）・芯へ引かれる糸 u=0.5 ・ほどく者の手 open 1 grip 0 / 1 と取られた糸（A6）', 140, (c) => {

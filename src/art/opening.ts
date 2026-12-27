@@ -291,7 +291,8 @@ export function drawUnmaker(ctx: CanvasRenderingContext2D, x: number, yFeet: num
 // ================================================================ 要の柱と要の結び目（§11.5）
 const PILLAR = M(P.hiwada, 0.5);
 /** 要の柱（ワールド座標。x は柱の中心、yFloor は床）。状態で結び目と撚り糸の端が変わる */
-export function drawKaname(ctx: CanvasRenderingContext2D, x: number, yFloor: number, state: KanameState, u: number, time: number, pullK = 4) {
+/** thread: pulled の紅の細糸を描くか（ST-2 の里の小窓は縮めた柱に、縮めない細糸を別に引く）。省略時は変更前と同じ */
+export function drawKaname(ctx: CanvasRenderingContext2D, x: number, yFloor: number, state: KanameState, u: number, time: number, pullK = 4, thread = true) {
   const top = yFloor - 72, r = 4.5;
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   // 丸柱（背景の帯 L64 前後）。頂は丸めず斜めに切った木口。根元は地面に埋まる（台座の板なし）
@@ -314,7 +315,7 @@ export function drawKaname(ctx: CanvasRenderingContext2D, x: number, yFloor: num
   if (state === 'tied' || state === 'restored') drawKanameKnot(ctx, x, ky, 24, 'whole', 0, time);
   else if (state === 'pulled') { // ST-1 §12.3: 結び目を東へ 10° 傾け、垂れを東へ 30° 流す（揺れ ±1px）。中心の玉から東の空へ紅の細糸（45° 上向き・まっすぐ）
     ctx.save(); ctx.translate(x, ky); ctx.rotate(10 * Math.PI / 180); drawKanameKnot(ctx, 0, 0, 24, 'whole', 0, time, undefined, 40 * Math.PI / 180) /* 結び目の回転 10° と合わせて垂れは東へ 30° */; ctx.restore();
-    drawKanamePull(ctx, x, ky, pullK, time);
+    if (thread) drawKanamePull(ctx, x, ky, pullK, time);
   } else { // 撚り糸の端 5 本（金泥 0.5）: cut は東へ引かれて斜めに流れる、bare は垂れて 2.4 秒周期で東へなびく
     ctx.strokeStyle = P.kindei; ctx.lineWidth = 0.5;
     for (let i = 0; i < 5; i++) {
@@ -330,8 +331,9 @@ export function drawKaname(ctx: CanvasRenderingContext2D, x: number, yFloor: num
 }
 /** ST-1 §12.3: 要の pulled の紅の細糸（結び目の中心→東の空、45° 上向きのまっすぐな線。k4 0.6 / k5〜6 0.9 / k7 1.2px＋震え 0.5px・8Hz）。
  *  長さ 150px（床 240 の柱で y≈12 まで）で、先の 36px を α 3 段で消す（L2 の遠霞に入って消える。グラデーションにしない） */
-export function drawKanamePull(ctx: CanvasRenderingContext2D, x: number, y: number, k: number, time: number) {
-  const w = k >= 7 ? 1.2 : k >= 5 ? 0.9 : 0.6, a = 45 * Math.PI / 180, L = 150, q = k >= 7 ? Math.sin(time * TAU * 8) * 0.5 : 0;
+/*  shape（ST-2 の里の小窓）: 角度（度）と長さを替える。省略時は変更前と同じ 45°・150px */
+export function drawKanamePull(ctx: CanvasRenderingContext2D, x: number, y: number, k: number, time: number, shape?: { deg: number; len: number }) {
+  const w = k >= 7 ? 1.2 : k >= 5 ? 0.9 : 0.6, a = (shape?.deg ?? 45) * Math.PI / 180, L = shape?.len ?? 150, q = k >= 7 ? Math.sin(time * TAU * 8) * 0.5 : 0;
   const ux = Math.cos(a), uy = -Math.sin(a);
   ctx.save(); ctx.strokeStyle = P.beni; ctx.lineWidth = w; ctx.lineCap = 'butt';
   const seg = (t0: number, t1: number, al: number) => { ctx.globalAlpha = al; ctx.beginPath(); ctx.moveTo(x + ux * L * t0, y + uy * L * t0 + q * t0); ctx.lineTo(x + ux * L * t1, y + uy * L * t1 + q * t1); ctx.stroke(); };

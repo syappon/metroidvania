@@ -34,6 +34,8 @@ const soft = (c: string, k = 0.35) => inBand(mix(c, BG, Math.min(0.85, k + SOFTK
 const band = (c: string) => inBand(c, decoArea || 'A1');
 let WOOD = soft(P.hiwada, 0.25), WOOD_L = soft(P.taisha, 0.3);
 const LN = 0.75;
+/** いまの deco のエリア（演出の小窓を焼くとき、A1 の版に切り替えて戻すため） */
+export function decoAreaNow(): string { return decoArea; }
 export function setDecoArea(area: string) {
   if (area === decoArea) return; decoArea = area;
   const st = styleOf(area);

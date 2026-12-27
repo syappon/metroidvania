@@ -3,7 +3,7 @@
 import { VIEW_H, VIEW_W } from '../constants';
 import { Baked, P, bake, fontM, hashStr, opBake, put, putPart, rgba, rng, scaleOf, textM } from './core';
 import { kotobaBand, paperBand } from './ui';
-import { GuardWho, MEM_H, MEM_W, MemK, bakeMemory, drawGuardEmblem, drawMemory } from './tale';
+import { GuardWho, MEM_H, MEM_W, MemK, SceneId, bakeMemory, bakeSato4, drawGuardEmblem, drawMemory, drawScene } from './tale';
 
 // ST-1 §12.6: guard＝d 守り手の声（金泥の字＋墨の縁、左に白描の印、消えるとき縦の帯に分かれて昇る）、memory＝e 結び目の記憶（小窓＋語り 2 行）
 export type CaptionKind = 'narr' | 'say' | 'voice' | 'guard' | 'memory';
@@ -18,6 +18,9 @@ export interface CaptionView {
   emblem?: GuardWho;                         // guard: 左の印（B2〜B7、エンディング一の終わりは 'loom'）
   memory?: MemK;                             // memory: 何個目の結び目の記憶か（小窓の絵と料紙）。lines が空なら絵だけ（2 回目以降の周回）
   voiceStage?: 1 | 2 | 3 | 4;                // voice: ほどく者の声の段（k1〜2: 1 / k3〜4: 2 / k5〜6: 3 / k7・B8: 4）。省略は 1（既存の絵）
+  // ---- ST-2（STORY §15.3）。あれば kind によらず、語り a の帯の左に 120×48 の小窓（記憶 e と同じ枠・同じ繰り開き 0.4 秒）を付けてその絵を描く。
+  //      lines が空なら小窓だけ。無ければ変更前と同じ
+  scene?: SceneId;                           // 'sato4': 里の小窓（夕の広場・ヨリの杖だけ・東へ引かれる干し布・おびえる群衆・要から芯への紅の細糸）
 }
 type Rect = { x: number; y: number; w: number; h: number; btn?: boolean; lay?: 'v' | 'h' };
 const KURO = '#0c070c';
@@ -53,6 +56,13 @@ export function captionRect(v: CaptionView, avoid: Rect[]): Rect {
       r = o.btn ? { ...r, x: Math.max(8, o.x + o.w / 2 > VIEW_W / 2 ? Math.floor(o.x - 4 - r.w) : Math.ceil(o.x + o.w + 4)) } : { ...r, y: o.y + o.h + 3 + 7 };
     }
     return r;
+  }
+  if (v.scene) { // 小窓の右に語り（横組み 120+6+帯 × 48）。入らなければ小窓の下 4px に語り（縦組み）
+    const bw = Math.max(110, Math.min(200, Math.ceil(textW('narr', v.lines.slice(0, 2)) + 26))), bh = n === 2 ? 34 : 22;
+    if (!v.lines.length) return topRow(MEM_W, MEM_H, avoid);
+    const hr = fitRow(MEM_W + 6 + bw, MEM_H, avoid, true); if (hr) return { ...hr, lay: 'h' };
+    const vr = fitRow(Math.max(MEM_W, bw), MEM_H + 4 + bh, avoid, false); if (vr) return { ...vr, lay: 'v' };
+    return { ...topRow(MEM_W + 6 + bw, MEM_H, avoid), lay: 'h' };
   }
   if (v.kind === 'guard') return topRow(Math.min(230, Math.ceil(14 + tw + 28)), 22, avoid);
   if (v.kind === 'memory') { // 小窓 120×48 の下 4px に語り（幅 120〜200）。最小画面で重なるなら、語りを小窓の右に並べる横組み（120+6+150 × 48）
@@ -144,6 +154,15 @@ function baked(v: CaptionView, r: Rect, s: number) {
 
 /** 帯を先に焼いておく（演出の開始時に呼ぶと、再生中のフレームで焼かない。焼き込みは文言と大きさで決まり、位置によらない） */
 export function prebakeCaption(v: CaptionView, s: number) {
+  if (v.scene) { // 里の小窓と語りの帯（選ばれる組みの幅で）
+    bakeSato4(s);
+    if (v.lines.length) { // 横組みと縦組みの両方の幅で（HUD・ボタンの避け方でどちらにもなる）
+      const n = Math.min(2, v.lines.length), bh = n === 2 ? 34 : 22, pv: CaptionView = { kind: 'narr', lines: v.lines.slice(0, 2), chars: Infinity, inT: 1, outK: 0 };
+      const bw = Math.max(110, Math.min(200, Math.ceil(textW('narr', pv.lines) + 26)));
+      for (const w of new Set([bw, Math.max(MEM_W, bw)])) baked(pv, { x: 0, y: 0, w, h: bh }, s);
+    }
+    return;
+  }
   if (v.kind === 'memory') { // 小窓と語りの帯（縦組みの幅で。横組みも同じ文言・同じ高さなら焼き込みを共有しない＝両方焼く）
     bakeMemory(v.memory ?? 1, s);
     if (v.lines.length) { const n = Math.min(2, v.lines.length), pv: CaptionView = { kind: 'narr', lines: v.lines.slice(0, 2), chars: Infinity, inT: 1, outK: 0 }, r = captionRect(v, []); baked(pv, { x: 0, y: 0, w: r.w, h: n === 2 ? 34 : 22 }, s); }
@@ -154,7 +173,7 @@ export function prebakeCaption(v: CaptionView, s: number) {
 
 /** 詞書を描く（画面座標） */
 export function drawCaption(ctx: CanvasRenderingContext2D, v: CaptionView, time: number, avoid: Rect[]) {
-  if (v.kind === 'memory') { drawMemoryCaption(ctx, v, time, avoid); return; }
+  if (v.kind === 'memory' || v.scene) { drawMemoryCaption(ctx, v, time, avoid); return; }
   if (!v.lines.length) return;
   const s = scaleOf(ctx), r = captionRect(v, avoid), b = baked(v, r, s);
   if (v.kind === 'guard') { drawGuard(ctx, v, r, b, m0(v)); return; }
@@ -247,7 +266,7 @@ function drawMemoryCaption(ctx: CanvasRenderingContext2D, v: CaptionView, time: 
   const r = captionRect(v, avoid), k = (v.memory ?? 1) as MemK, open = Math.min(1, v.inT / 0.4), s = scaleOf(ctx);
   ctx.save(); ctx.globalAlpha = 1 - Math.min(1, v.outK);
   const hz = r.lay === 'h', wx = hz ? r.x : Math.round(r.x + (r.w - MEM_W) / 2);
-  drawMemory(ctx, k, wx, r.y, open);
+  if (v.scene) drawScene(ctx, v.scene, wx, r.y, open); else drawMemory(ctx, k, wx, r.y, open);
   if (v.lines.length && open >= 1) {
     const n = Math.min(2, v.lines.length), bh = n === 2 ? 34 : 22, bw = hz ? r.w - MEM_W - 6 : r.w;
     const pv: CaptionView = { kind: 'narr', lines: v.lines.slice(0, 2), chars: v.chars, inT: 1, outK: 0 }, pr: Rect = { x: hz ? r.x + MEM_W + 6 : r.x, y: hz ? r.y + Math.round((MEM_H - bh) / 2) : r.y + MEM_H + 4, w: bw, h: bh };

@@ -2,9 +2,11 @@
 // 帰りの糸・芯へ引かれる糸、空席・灯・献花・ヨリの杖、遠景の芯、エンディング 3 枚、AD 確認用の storySheet。
 // 描画関数は渡された値だけで絵を決める（ゲームの状態を書かない・Math.random を使わない。揺れは time と種から）
 import { VIEW_H, VIEW_W } from '../constants';
-import { AREA_ART, Baked, P, atL, bake, brush, harai, hashStr, hiso, inBand, mix, opBake, put, putPart, rgba, rng, scaleOf, styleOf, toLab, withEdge } from './core';
-import { SILK } from './opening';
-import { drawFolk, headTop, tailorOf, twisted, type FolkKind } from './npc';
+import { AREA_ART, Baked, P, atL, bake, brush, harai, hashStr, hiso, inBand, mix, opBake, put, putPart, rgba, rng, scaleOf, skyBg, styleOf, sunago, toLab, withEdge } from './core';
+import { SILK, drawKaname, drawKanamePull } from './opening';
+import { drawCrowd, drawFolk, headTop, tailorOf, twisted, type FolkKind } from './npc';
+import { decoAreaNow, drawDecoArt, setDecoArea } from './props';
+import type { DecoDef } from '../rooms/types';
 
 const TAU = Math.PI * 2;
 const KURO = '#0c070c';
@@ -89,6 +91,70 @@ export function drawMemory(ctx: C, k: MemK, x: number, y: number, open = 1) {
   const w = (MEM_W + 6) * o; putPart(ctx, b, MEM_W + 6 - w, 0, w, MEM_H + 6, x - 3 + MEM_W + 6 - w, y - 3);
   // 繰る巻物の軸（墨 0.6 の縦の線と、巻かれた紙の厚み 1.5px）
   const ex = x - 3 + MEM_W + 6 - w; ctx.save(); ctx.fillStyle = memPaper(k); ctx.fillRect(ex - 1.6, y - 1, 1.6, MEM_H + 2); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.strokeRect(ex - 1.6, y - 1, 1.6, MEM_H + 2); ctx.restore();
+}
+
+// ================================================================ 里の小窓 sato4（STORY §15.3・ST-A19）120×48
+// 記憶の小窓 e と同じ枠（ちぎった縁・天地の金泥の界線・外の墨）だが「いま」の絵: 料紙は語り a の鳥の子（両端に金砂子）、
+// 絵は白描にせず、ゲームの里と同じ平塗り＋墨の描き起こし。夕の空（sky 2）・A1_04 の広場の地面・ヨリの杖だけ・東へ引かれる干し布・
+// おびえる群衆・要の柱から芯の方角（右上）へ紅の細糸 1 本。描くのは既存の関数の組み合わせだけ（新しい人物・物はない）
+export type SceneId = 'sato4';
+const sceneCache = new Map<string, Baked>();
+/** 里の小窓を焼く（scale ごとに 1 回）。bakeMemory と同じく上下左右 3px の余白（置くときは -3,-3） */
+export function bakeSato4(s: number): Baked {
+  const key = 'sato4@' + s; const hit = sceneCache.get(key); if (hit) return hit;
+  opBake.hit = true;
+  const W = MEM_W, H = MEM_H, b = bake(W + 6, H + 6, s), x = b.x, R = rng(hashStr('sato4'));
+  x.translate(3, 3); x.lineJoin = 'round'; x.lineCap = 'round';
+  const edge = new Path2D(); edge.moveTo(1.5, 1 + R());
+  for (let xx = 4; xx <= W - 2; xx += 3 + R() * 4) edge.lineTo(xx, 0.4 + R() * 1.6);
+  for (let yy = 2; yy <= H - 2; yy += 2 + R() * 3) edge.lineTo(W - 0.4 - R() * 2.6, yy);
+  for (let xx = W - 4; xx >= 2; xx -= 3 + R() * 4) edge.lineTo(xx, H - 0.4 - R() * 1.6);
+  for (let yy = H - 2; yy >= 2; yy -= 2 + R() * 3) edge.lineTo(0.4 + R() * 2.6, yy);
+  edge.closePath();
+  const AR = 'A1s2', sky = skyBg(2), T0 = 2.6, G = 40; // 天の界線・地面の上端
+  x.fillStyle = P.torinoko; x.fill(edge); // 天地の余白＝語り a の料紙
+  x.save(); x.clip(edge);
+  // 空（夕 = 段 2 の地）と上端のすやり霞 2 枚（夕映え: 下の 1 枚の下縁に金泥 0.5）
+  x.fillStyle = sky; x.fillRect(0, T0, W, H - 2 * T0);
+  const kc = inBand(atL(mix(AREA_ART.A1.bg, P.ni, 0.30), 66), AR);
+  kasumiBar(x, 34, 8, 54, 5, kc, 0.9);
+  kasumiBar(x, 92, 15, 46, 4.5, kc, 0.9);
+  x.strokeStyle = P.kindei; x.lineWidth = 0.5; x.beginPath(); x.moveTo(72, 17.4); x.quadraticCurveTo(92, 18.6, 113, 17.2); x.stroke();
+  // 遠い山並み（代赭寄り、帯の中）
+  x.fillStyle = inBand(atL(mix(P.usuzumi, P.taisha, 0.25), 67), AR); x.beginPath(); x.moveTo(0, G);
+  for (let xx = 0; xx <= W; xx += 6) x.lineTo(xx, G - 4 - Math.abs(Math.sin(xx * 0.06 + 1.1)) * 5 - R() * 1.2);
+  x.lineTo(W, G); x.closePath(); x.fill();
+  // A1_04 の広場の地面の帯（上端は墨の筆線）
+  x.fillStyle = inBand(atL(mix(sky, P.taisha, 0.35), 62), AR); x.fillRect(0, G, W, H - G);
+  x.fillStyle = P.sumi; brush(x, [[0, G + 0.2], [W * 0.4, G - 0.2], [W, G + 0.3]], hiso(0.7));
+  // 要の柱（遠く、縮めて左端に）: pulled の傾いた結び目。細糸は縮めずに別に引く
+  const kx = 17, ks = 0.3, kf = G - 0.5;
+  x.save(); x.translate(kx, kf); x.scale(ks, ks); drawKaname(x, 0, 0, 'pulled', 0, 0, 4, false); x.restore();
+  // ヨリの杖だけ（ヨリはいない）
+  drawYoriStaff(x, 31, G + 1.5, 0);
+  // 干し布の綱（東へ引かれる）: A1 の版で描いて、いまの deco のエリアに戻す（小窓の焼き込みは部屋のエリアに依らない）
+  const prev = decoAreaNow(), ls = 0.55; setDecoArea('A1');
+  x.save(); x.translate(45, G + 1 - 16 * ls); x.scale(ls, ls); drawDecoArt(x, { k: 'laundry', x: 0, y: 0, w: 4.2, h: 2.6, state: 'pulled' } as unknown as DecoDef, 0, false); x.restore();
+  setDecoArea(prev);
+  // おびえる群衆（小さく）
+  x.save(); x.translate(73, H - 3.2); x.scale(0.75, 0.75); drawCrowd(x, 0, 0, 30, 4, 'cower', 0, 4); x.restore();
+  // 要の結び目から芯の方角（右上）へ紅の細糸 1 本（要の pulled の糸と同じ描き方: 0.6px・まっすぐ・先を α 3 段で消す）
+  drawKanamePull(x, kx, kf - 78 * ks, 4, 0, { deg: 7, len: 104 });
+  // 語り a の料紙の約束: 両端に金砂子
+  sunago(x, R, 0, 0, 9, H, 3, 0.9); sunago(x, R, W - 9, 0, 9, H, 3, 0.9);
+  x.restore();
+  x.strokeStyle = P.kindei; x.lineWidth = 0.6; x.beginPath(); x.moveTo(3, 2.6); x.lineTo(W - 3, 2.4); x.moveTo(3, H - 2.5); x.lineTo(W - 3, H - 2.7); x.stroke();
+  x.strokeStyle = P.sumi; x.lineWidth = 0.5; x.stroke(edge);
+  sceneCache.set(key, b); if (sceneCache.size > 4) sceneCache.delete(sceneCache.keys().next().value as string);
+  return b;
+}
+/** 里の小窓を描く（画面座標の左上 x,y、120×48）。open は繰り開き 0..1（記憶の小窓と同じ右から左へ） */
+export function drawScene(ctx: C, id: SceneId, x: number, y: number, open = 1) {
+  void id; const b = bakeSato4(scaleOf(ctx)), o = clamp01(open);
+  if (o <= 0) return;
+  if (o >= 1) { put(ctx, b, x - 3, y - 3); return; }
+  const w = (MEM_W + 6) * o; putPart(ctx, b, MEM_W + 6 - w, 0, w, MEM_H + 6, x - 3 + MEM_W + 6 - w, y - 3);
+  const ex = x - 3 + MEM_W + 6 - w; ctx.save(); ctx.fillStyle = P.torinoko; ctx.fillRect(ex - 1.6, y - 1, 1.6, MEM_H + 2); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.strokeRect(ex - 1.6, y - 1, 1.6, MEM_H + 2); ctx.restore();
 }
 
 /** 織り手の後ろ姿（k2・k7・エンディング一の破れ穴と同じ輪郭）: 高さ h、袿の重ねの裾が広がる大きな影。顔・手の指なし */
