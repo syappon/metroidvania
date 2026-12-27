@@ -39,12 +39,16 @@ function noise(dur: number, vol = 0.4, hp = 800) {
   s.connect(f); f.connect(g); g.connect(master); s.start();
 }
 
-export type Sfx = 'jump' | 'attack' | 'hurt' | 'major' | 'hp' | 'item' | 'save' | 'dash' | 'hit' | 'break' | 'slam' | 'death' | 'select' | 'deny' | 'boss' | 'heal' | 'door' | 'hook' | 'dye' | 'grain' | 'check' | 'rumble' | 'rip' | 'string' | 'knot';
+export type Sfx = 'jump' | 'attack' | 'hurt' | 'major' | 'hp' | 'item' | 'save' | 'dash' | 'hit' | 'break' | 'slam' | 'death' | 'select' | 'deny' | 'boss' | 'heal' | 'door' | 'hook' | 'dye' | 'grain' | 'check' | 'rumble' | 'rip' | 'string' | 'knot' | 'attackUp' | 'pogo';
 export function sfx(name: Sfx) {
   if (!ctx || !soundOn) return;
   switch (name) {
     case 'jump': tone('square', 220, 440, 0.08, 0.25); break;
     case 'attack': noise(0.05, 0.3, 2000); break;
+    // 上切り（CB-1 §3.5.4）: 攻撃の音を半音 3 つ上げる
+    case 'attackUp': noise(0.05, 0.3, 2000 * Math.pow(2, 3 / 12)); break;
+    // 下突きの跳ね返り: 糸を弾く「ぽん」＝三角波 660→990 Hz 0.06 秒＋短いノイズの擦れ
+    case 'pogo': tone('triangle', 660, 990, 0.06, 0.35); noise(0.03, 0.15, 3000); break;
     case 'hurt': tone('sawtooth', 400, 80, 0.25, 0.4); break;
     case 'major': [523, 659, 784, 1047].forEach((f, i) => tone('triangle', f, f, 0.25, 0.4, i * 0.1)); break;
     case 'hp': tone('triangle', 440, 440, 0.15, 0.4); tone('triangle', 660, 660, 0.25, 0.4, 0.12); break;

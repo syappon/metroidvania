@@ -63,6 +63,8 @@ export class Game {
   endingStats = { time: 0, collected: 0, deaths: 0 };
   fadeT = 0;
   freezeT = 0;
+  /** 下突きの跳ね返りのヒットストップ（残りフレーム数。CB-1 §3.5.2） */
+  hitStopF = 0;
   toast: { text: string; t: number } | null = null;
   banner: { title: string; desc: string; t: number; tutorial?: string; tutT: number; low?: boolean; id?: string } | null = null;
   loreText: string | null = null;
@@ -89,7 +91,7 @@ export class Game {
   /** 周回ごとの一時状態を初期化（レビュー 重-2 / 軽-4） */
   private resetRun() {
     this.player = new Player(0, 0);
-    this.dyingT = 0; this.freezeT = 0; this.fadeT = 0;
+    this.dyingT = 0; this.freezeT = 0; this.fadeT = 0; this.hitStopF = 0;
     this.banner = null; this.loreText = null; this.toast = null;
     this.passedSession.clear();
     this.tele.run++;
@@ -277,6 +279,8 @@ export class Game {
       if (p0.holdBlock < 0 && !inp.held('left')) p0.holdBlock = 0;
       if (p0.holdBlock > 0 && !inp.held('right')) p0.holdBlock = 0; }
     if (this.freezeT > 0) { this.freezeT -= dt; return; }
+    // ヒットストップ: ゲーム全体を止める。止まっている間の押下は明けた最初のフレームへ持ち越す
+    if (this.hitStopF > 0) { this.hitStopF--; inp.carryOver(); return; }
     if (this.fadeT > 0) { this.fadeT -= dt; if (this.fadeT > 0.1) return; }
     if (this.banner) {
       this.banner.t += dt;
@@ -308,6 +312,7 @@ export class Game {
     for (const e of this.enemies) {
       if (e.dead || !e.tangible(this) || !e.contactActive(this) || e.contact <= 0) continue;
       if (e.isBoss && (!this.bossActive || (e as Boss).introT > 0)) continue;
+      if (p.pogoSafe > 0) continue; // 跳ね返り直後 0.10 秒は敵・ボスの体の接触なし（CB-1 §3.5.2）
       if (overlap(e.b.x + 1, e.b.y + 1, e.b.w - 2, e.b.h - 2, p.b.x, p.b.y, p.b.w, p.b.h)) this.damagePlayer(e.contact, e.kind, e.cx);
     }
     this.enemies = this.enemies.filter((e) => !e.dead);
@@ -351,11 +356,18 @@ export class Game {
       if (e.isBoss && (!this.bossActive || (e as Boss).introT > 0)) continue;
       if (!overlap(box.x, box.y, box.w, box.h, e.b.x, e.b.y, e.b.w, e.b.h)) continue;
       p.attackHits.add(e);
-      if (e.hit(this, dmg, p.cx, box.down)) { sfx('hit'); this.gainEnergy(st.hitEnergy); this.burst(e.cx, e.cy, '#fff8e0', 4); }
-      if (box.down) p.pogo(this);
+      const target = e.isBoss ? (e as Boss).bossId : e.kind;
+      const ok = e.hit(this, dmg, p.cx, box.down);
+      if (ok) { sfx('hit'); this.gainEnergy(st.hitEnergy); this.burst(e.cx, e.cy, '#fff8e0', 4); }
+      this.tele.emit('attackHit', ok ? { dir: box.dir, target, room: this.room.def.id } : { dir: box.dir, target, room: this.room.def.id, blocked: true });
+      // 下突きの跳ね返り（CB-1 §3.5.2）: 敵・ボスのみ（ダメージが通らなくても跳ねる）。棘では跳ねない
+      if (box.down && p.pogo(this, e.b.y)) {
+        this.hitStopF = PHYS.pogoStopFrames; this.shake(0.06); sfx('pogo');
+        this.pogoFx = { x: p.cx, y: Math.max(e.b.y, box.y), t: 0 };
+        this.tele.emit('pogo', { target, room: this.room.def.id, vy: Math.round(p.b.vy) });
+      }
     }
     this.story.onAttackBox(box); // NPC は斬られても身をすくめるだけ（当たり判定なし）
-    if (box.down && this.room.overlapsChar(box.x, box.y, box.w, box.h, '^')) p.pogo(this);
     // 隠し壁
     const r = this.room;
     const x0 = Math.floor(box.x / TILE), x1 = Math.floor((box.x + box.w - 0.01) / TILE);
@@ -475,12 +487,7 @@ export class Game {
     }
     // 調べる（↑）
     if (inp.pressed('up') && p.b.onGround) {
-      let best: RtEnt | null = null; let bd = 1e9;
-      for (const e of this.ents) {
-        if (e.kind !== 'save' && e.kind !== 'warp' && e.kind !== 'lore') continue;
-        const dx = Math.abs(p.cx - (e.x + 8)), dy = Math.abs(p.feet - (e.y + 16));
-        if (dx < 20 && dy < 20 && dx < bd) { bd = dx; best = e; }
-      }
+      const { best, bd } = this.examineEnt();
       const npc = this.story.nearestNpc();
       if (npc && (!best || npc.dx < bd)) this.story.talk(npc.n);
       else if (best) this.interact(best);
@@ -498,6 +505,33 @@ export class Game {
       for (const e of this.room.def.entities) if (e.kind === 'grains') st.shortcuts.add(`${this.room.def.id}:grains${e.x},${e.y}`);
     }
   }
+
+  /** ↑ で調べられる物（糸車・渡し機・刺繍文）のうち最寄り（横 20px・縦 20px 以内） */
+  private examineEnt(): { best: RtEnt | null; bd: number } {
+    const p = this.player;
+    let best: RtEnt | null = null; let bd = 1e9;
+    for (const e of this.ents) {
+      if (e.kind !== 'save' && e.kind !== 'warp' && e.kind !== 'lore') continue;
+      const dx = Math.abs(p.cx - (e.x + 8)), dy = Math.abs(p.feet - (e.y + 16));
+      if (dx < 20 && dy < 20 && dx < bd) { bd = dx; best = e; }
+    }
+    return { best, bd };
+  }
+  /** いま ↑ を押せば調べ（話し）になるか。上切りより「調べる」を優先するのに使う（CB-1 §3.5） */
+  canExamine(): boolean {
+    if (!this.player.b.onGround) return false;
+    return !!this.examineEnt().best || !!this.story.nearestNpc();
+  }
+  /** 雑魚を倒した（Enemy.die）。初めての撃破で一度だけ上切り・下突きの手ほどき（CB-1 §3.5.2。導入演出のロック中は出さない） */
+  onEnemyKilled() {
+    const st = this.st;
+    if (st.flags.has('strikeTaught') || this.story.locked || this.mode !== 'play') return;
+    st.flags.add('strikeTaught');
+    this.showHint('strike', 4);
+    writeSave(st);
+  }
+  /** 跳ね返りの演出（当たった点に白い輪）。描画専用 */
+  pogoFx: { x: number; y: number; t: number } | null = null;
 
   /** 縫い留めた結び目の数（B1〜B7。B8 は数えない） */
   knotCount(): number { let n = 0; for (const b of ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7']) if (this.st.bosses.has(b)) n++; return n; }
@@ -958,6 +992,7 @@ export class Game {
     }
   }
   private updateParticles(dt: number) {
+    if (this.pogoFx) { this.pogoFx.t += dt; if (this.pogoFx.t > 0.25) this.pogoFx = null; }
     for (const p of this.particles) { p.t += dt; p.vy += 300 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
     this.particles = this.particles.filter((p) => p.t < p.life);
     if (this.saveSpinT > 0) this.saveSpinT -= dt;

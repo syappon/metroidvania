@@ -7,7 +7,18 @@ import { coyoteFor } from './input';
 const approach = (v: number, t: number, d: number) => (v < t ? Math.min(t, v + d) : Math.max(t, v - d));
 const CLING = (c: string) => c === '#' || c === 'h' || c === 'x';
 
-export interface AttackBox { x: number; y: number; w: number; h: number; down: boolean }
+export type AttackDir = 'side' | 'up' | 'down';
+export interface AttackBox { x: number; y: number; w: number; h: number; down: boolean; dir: AttackDir }
+
+/** 下突きの跳ね返りの初速（DESIGN §3.5.2）: 足元から rise px 上が頂点になる初速。
+ *  離散の積分（毎フレーム 重力→移動）で頂点が rise ちょうどに来るように逆算する */
+export function pogoSpeed(rise: number, dt = 1 / 60): number {
+  const a = PHYS.gravity * dt;
+  const apex = (v: number) => { let y = 0, vy = v, best = 0; for (let i = 0; i < 200 && vy > 0; i++) { vy -= a; if (vy > 0) y += vy * dt; best = Math.max(best, y); } return best; };
+  let lo = Math.sqrt(2 * PHYS.gravity * rise), hi = lo + a * 2;
+  for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (apex(m) < rise) lo = m; else hi = m; }
+  return hi;
+}
 
 export class Player {
   b: Body;
@@ -25,9 +36,12 @@ export class Player {
   lastPeg: { tx: number; ty: number } | null = null;
   glide = false;
   downHold = 0;
-  attackT = 0; attackCd = 0; attackDown = false;
+  attackT = 0; attackCd = 0; attackDown = false; attackUp = false; attackH = 24;
   attackHits = new Set<object>();
   pogoDone = false;
+  /** 跳ね返り直後の、敵・ボスの体の接触ダメージを受けない残り秒（DESIGN §3.5.2） */
+  pogoSafe = 0;
+  get attackDir(): AttackDir { return this.attackDown ? 'down' : this.attackUp ? 'up' : 'side'; }
   holdX = 0; thrown = false;
   healT = 0;
   inv = 0; hurtLock = 0;
@@ -70,16 +84,26 @@ export class Player {
     if (this.attackT <= 0) return null;
     const b = this.b;
     const aw = g.st.attackW;
-    if (this.attackDown) return { x: this.cx - 8, y: b.y + b.h - 4, w: 16, h: aw, down: true };
-    return { x: this.facing > 0 ? b.x + b.w : b.x - aw, y: b.y + 4, w: aw, h: PHYS.attackH, down: false };
+    if (this.attackDown) return { x: this.cx - 8, y: b.y + b.h - 4, w: 16, h: aw, down: true, dir: 'down' };
+    // 上切り（CB-1 §3.5.1）: 幅 20 × 高さ aw、下端は頭に 4px 重なる
+    if (this.attackUp) return { x: this.cx - PHYS.upSlashW / 2, y: b.y + 4 - aw, w: PHYS.upSlashW, h: aw, down: false, dir: 'up' };
+    return { x: this.facing > 0 ? b.x + b.w : b.x - aw, y: b.y + 4, w: aw, h: PHYS.attackH, down: false, dir: 'side' };
   }
 
-  pogo(g: Game) {
-    if (this.pogoDone) return;
+  /** 下突きの跳ね返り（CB-1 §3.5.2）。頂点 = max(敵の上端, 足元) − H（W05 で 3.75 タイル）、足元から最低 1.5 タイル。
+   *  跳ねたら true（1 振りにつき 1 回） */
+  pogo(g: Game, enemyTop: number): boolean {
+    if (this.pogoDone) return false;
     this.pogoDone = true;
-    this.b.vy = -(g.st.has('W05') ? PHYS.pogo2 : PHYS.pogo);
-    this.canDouble = true; this.airDashLeft = g.st.airDashes; this.cutable = false;
-    this.slam = false;
+    const H = g.st.has('W05') ? PHYS.pogoApex2 : PHYS.pogoApex;
+    const ref = Math.max(enemyTop, this.feet);
+    const rise = Math.max(this.feet - (ref - H), PHYS.pogoMinRise);
+    this.b.vy = -pogoSpeed(rise);
+    this.canDouble = true; this.airDashLeft = g.st.airDashes; this.cutable = false; this.coyote = 0;
+    this.slam = false; this.dashT = 0; this.cling = 0; this.glide = false;
+    this.pogoSafe = PHYS.pogoSafe;
+    this.combo.add('pogo');
+    return true;
   }
 
   update(g: Game, dt: number) {
@@ -88,7 +112,7 @@ export class Player {
     if (this.dead) return;
     // timers
     this.coyote -= dt; this.buffer -= dt; this.dashCd -= dt; this.wallLock -= dt;
-    this.attackT -= dt; this.attackCd -= dt; this.inv -= dt; this.hurtLock -= dt; this.dropT -= dt;
+    this.attackT -= dt; this.attackCd -= dt; this.pogoSafe -= dt; this.inv -= dt; this.hurtLock -= dt; this.dropT -= dt;
 
     const L = inp.held('left'), R = inp.held('right'), U = inp.held('up'), D = inp.held('down');
     if (this.holdBlock < 0 && !L) this.holdBlock = 0;
@@ -115,11 +139,16 @@ export class Player {
     } else this.healT = 0;
 
     // --- 攻撃
-    if (inp.pressed('attack') && this.attackCd <= 0 && !this.hook && !healing) {
+    // 向きは押したフレームの入力で決める（CB-1 §3.5）: 空中↓=下突き > ↑=上切り > 横切り。
+    // 地上で ↑ を押した瞬間に調べられる物が近ければ「調べる」を優先して振らない
+    const examine = grounded && inp.pressed('up') && g.canExamine();
+    if (inp.pressed('attack') && this.attackCd <= 0 && !this.hook && !healing && !examine) {
       this.attackT = PHYS.attackTime; this.attackCd = st.attackCd;
       this.attackDown = !grounded && D && !swim;
+      this.attackUp = !this.attackDown && U;
+      this.attackH = st.attackW; // 描画用（旧描画の上切りの弧）
       this.attackHits.clear(); this.pogoDone = false;
-      sfx('attack');
+      sfx(this.attackUp ? 'attackUp' : 'attack');
     }
     if (inp.held('attack')) {
       this.holdX += dt;
@@ -332,9 +361,14 @@ export class Player {
     ctx.strokeStyle = '#c8d0d8'; ctx.lineWidth = 1;
     ctx.beginPath();
     if (this.attackT > 0 && this.attackDown) { ctx.moveTo(0, 20); ctx.lineTo(0, 34); }
+    else if (this.attackT > 0 && this.attackUp) { ctx.moveTo(2, 12); ctx.lineTo(2, -12); }
     else if (this.attackT > 0) { ctx.moveTo(6, 14); ctx.lineTo(22, 14); }
     else { ctx.moveTo(5, 18); ctx.lineTo(9, 6); }
     ctx.stroke();
+    if (this.attackT > 0 && this.attackUp) { // 上切りの弧（頭上 120°、0.10 秒）
+      const aw = this.attackH; ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.beginPath(); ctx.ellipse(0, 4, 10, aw, 0, Math.PI * 7 / 6, Math.PI * 11 / 6); ctx.stroke();
+    }
     if (this.glide) { ctx.fillStyle = 'rgba(240,220,180,0.7)'; ctx.fillRect(-12, 0, 24, 3); }
     ctx.restore();
     if (this.hook) {
