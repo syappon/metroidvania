@@ -576,6 +576,9 @@ export function drawHamiActor(ctx: CanvasRenderingContext2D, x: number, yFeet: n
 }
 
 /** 敵を描く。対象外は false を返す（旧描画へ） */
+/** ST-1 §12.2: 夜の A1（空の時刻 3・4）の敵の縁の色（鳥の子）。null で縁なし（既定＝変更前と同じ） */
+let nightRim: string | null = null;
+export function setNightRim(c: string | null) { nightRim = c; }
 export function drawFoe(ctx: CanvasRenderingContext2D, e: Enemy, g: Game): boolean {
   const boss = e as Enemy & { bossId?: string };
   let fn: ((c: CanvasRenderingContext2D, e: any, g: Game) => void) | null = null;
@@ -600,7 +603,7 @@ export function drawFoe(ctx: CanvasRenderingContext2D, e: Enemy, g: Game): boole
   if (!fn) return false;
   ctx.save();
   if (e.flash > 0) ctx.globalAlpha = 0.55;
-  const rim = rimOf(g.room.def.area);
+  const rim = rimOf(g.room.def.area) ?? nightRim;
   if (boss.bossId === 'B1' && e.st === 'windup') { // B1 突進の溜め（0.6 秒）: 体全体が丹に明滅＋輪郭が光る（旧描画の「体全体が朱に点滅」と同等以上）
     const on = Math.floor(e.stT * 12) % 2 === 0;
     withGlow(ctx, e.cx, e.cy - 4, (c) => fn!(c, e, g), on ? P.ni : P.gofun, on ? 2 : 1.4, on ? 0.6 : 0.2);

@@ -5,11 +5,11 @@ import { AREAS, ROOMS } from '../rooms';
 import { RoomRT } from '../world';
 import type { DecoDef } from '../rooms/types';
 import { drawDecos } from '../deco';
-import { AREA_ART, P, artCfg, artOn, brush, harai, hashStr, opBake, rgba, rimOf, rng, scaleOf, setArt, styleOf, sunago } from './core';
+import { AREA_ART, P, artCfg, artOn, brush, harai, hashStr, opBake, rgba, rimOf, rng, scaleOf, setArt, skyArea, skyBg, styleOf, sunago } from './core';
 import { RoomArt, bakeParts, bakeRoom, drawDynFloor, drawWater, dynFloorOf, paperPattern, roomKey } from './terrain';
 import { BgArt, bakeBg, drawBgLayers, drawFrontKasumi, hasSky, isInterior, kasumi } from './bg';
 import { drawFigure, drawGuideThread, drawSlash, poseFromPlayer, basePose, Pose } from './tsumugi';
-import { HAMI_POSES, drawFoe, drawHamiActor, setHamiKnot, withRim } from './foes';
+import { HAMI_POSES, drawFoe, drawHamiActor, setHamiKnot, setNightRim, withRim } from './foes';
 import { drawCrusherArt, drawDecoArt, drawDoorArt, drawFenceCell, drawGrainArt, drawItemArt, drawLoreArt, drawProjArt, drawWarpArt, drawWheelArt, setDecoArea } from './props';
 import { captionRects, drawHudArt, drawObjectiveArt, hudRects, objectiveRect } from './hud';
 import { ActorView, NpcView, OP_DEMO, OpView, RiftStage, bakeNear, bakeRift, drawKaname, drawKanameKnot, drawOmenThreads, drawRift, drawUnmaker, getOpView, omenLanternAngle, omenWindowAlpha, opDev, riftGeom, setOpView } from './opening';
@@ -51,18 +51,22 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   const cx = Math.round(g.cam.x + sx), cy = Math.round(g.cam.y + sy);
   // 焼き込み（部屋入場・壁の破壊・scale 変更の時だけ）
   const key = roomKey(r, g.st.brokenWalls.size, s);
+  // ST-1 §12.2: A1 屋外の空の時刻（OpView.sky。無ければ 0＝変更前と同じ鍵・同じ絵）
+  const op0 = getOpView(), skyN = op0?.sky && hasSky(r.def.id, r.def.area) ? op0.sky : 0;
+  const bk = r.def.id + ':' + s + (skyN ? ':sky' + skyN : '');
   if (!roomArt || roomArt.room !== r || roomArt.key !== key) {
     roomArt = bakeRoom(r, s, key); perf.baked = true;
     if (roomArt.hasDye) prepDye(r, s);
     if (roomArt.dynFloor) prepDyeAll(s);
-    const bk = r.def.id + ':' + s;
     let bgMs = 0;
-    if (!bgArt || bgArt.key !== bk) { bgArt = bakeBg(r, s, bk); bgMs = bgArt.ms; }
+    if (!bgArt || bgArt.key !== bk) { bgArt = bakeBg(r, s, bk, skyN); bgMs = bgArt.ms; }
     // 足元霞の鍵は地形と同じ（壊した壁の数を含む: review/art-1 軽-2）。B8 の床は崩れる前の形で決める（床が変わっても焼き直さない）
     if (!veil || veil.key !== key) { const t1 = performance.now(); veil = { key, b: bakeVeil(r, s, veilTiles(r)) }; bgMs += performance.now() - t1; }
     perf.bakeMs.push({ room: r.def.id, terrain: Math.round(roomArt.bakeMs * 10) / 10, bg: Math.round(bgMs * 10) / 10 });
     if (perf.bakeMs.length > 60) perf.bakeMs.shift();
   }
+  if (bgArt && bgArt.key !== bk) { bgArt = bakeBg(r, s, bk, skyN); opBake.hit = true; } // 空の段が変わった（部屋の中で k が増えた）
+  setNightRim(skyN >= 3 ? P.torinoko : null); // 夜の A1 の敵: 墨の外に鳥の子 0.5px の縁（§12.2 信号の読み）
   if (!decoSplit || decoSplit.room !== r.def) {
     const all = r.def.deco ?? [];
     decoSplit = { room: r.def, art: all.filter((d) => ART_DECO.has(d.k)), old: all.filter((d) => !ART_DECO.has(d.k)) };
@@ -72,7 +76,7 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
 
   // L0 料紙の地（ワールド固定）
   ctx.save(); ctx.translate(-cx, -cy);
-  ctx.fillStyle = paperPattern(ctx, AREA_ART[r.def.area] ? r.def.area : 'A1', s, styleOf(r.def.area).silk); ctx.fillRect(cx, cy, VIEW_W, VIEW_H);
+  ctx.fillStyle = paperPattern(ctx, AREA_ART[r.def.area] ? r.def.area : 'A1', s, styleOf(r.def.area).silk, skyN ? skyBg(skyN) : undefined); ctx.fillRect(cx, cy, VIEW_W, VIEW_H);
   ctx.restore();
   if (artCfg.veilOnly) { // AD 確認用: 地＋足元霞だけ（veilMatte: 地の代わりに黒/白の無地に置く＝霞の不透明度を画素ごとに測るため）
     if (artCfg.veilMatte) { ctx.fillStyle = artCfg.veilMatte; ctx.fillRect(0, 0, VIEW_W, VIEW_H); }
@@ -99,7 +103,7 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
   ctx.save();
   ctx.translate(-cx, -cy);
   if (bga.yatai && bga.yataiAt) ctx.drawImage(bga.yatai.c, 0, 0, bga.yatai.c.width, bga.yatai.c.height, bga.yataiAt.x, bga.yataiAt.y, bga.yatai.w, bga.yatai.h);
-  setDecoArea(r.def.area);
+  setDecoArea(skyN ? skyArea(skyN) : r.def.area);
   for (const d of decoSplit.art) if (!d.fg) drawDecoArt(ctx, d, time, interior);
   if (decoSplit.old.length) drawDecos(ctx, decoSplit.old, false, area, time);
   if (opDev.deco.length) for (const d of opDev.deco) if (!d.fg) drawDecoArt(ctx, d, time, interior); // AD 確認用の仮置き

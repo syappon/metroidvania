@@ -2,7 +2,7 @@
 // すべて部屋入場時に実解像度のオフスクリーンへ焼き、毎フレームは drawImage だけ
 import { TILE, VIEW_H, VIEW_W } from '../constants';
 import type { RoomRT } from '../world';
-import { AREA_ART, Baked, P, bake, brush, hashStr, inBand, mix, putPart, rgba, rng, styleOf, sunago } from './core';
+import { AREA_ART, Baked, P, atL, bake, brush, hashStr, inBand, mix, putPart, rgba, rng, skyArea, styleOf, sunago, toLab } from './core';
 
 /** 背景の帯（§2.4-1）: 背景の面の色はすべて地 ±13 に収める（重ねても帯を出ない）。CUR は焼き込み中のエリア */
 let CUR = 'A1';
@@ -78,10 +78,12 @@ function minka(x: CanvasRenderingContext2D, R: () => number, bx: number, by: num
   void R;
 }
 
-export function bakeBg(r: RoomRT, s: number, key: string): BgArt {
+/** sky（ST-1 §12.2）: A1 屋外の空の時刻 1〜4。0（既定）は変更前と同じ絵。地下・屋内・A1 以外では読まない */
+export function bakeBg(r: RoomRT, s: number, key: string, sky = 0): BgArt {
   const t0 = performance.now();
   const id = r.def.id, A = AREA_ART.A1, bg = A.bg;
   CUR = r.def.area;
+  if (sky > 0 && hasSky(id, r.def.area)) CUR = skyArea(sky); else sky = 0;
   const seed = hashStr(id + 'bg');
   const layers: Layer[] = [];
   const under = UNDERGROUND.has(id);
@@ -91,7 +93,11 @@ export function bakeBg(r: RoomRT, s: number, key: string): BgArt {
     layers.push(...L);
   }
   // 色（背景模様は地から ΔL* ≤ 15: §2.4-1）
-  const mtn = M(bg, P.byakuroku, 0.55), mtn2 = M(bg, P.byakuroku, 0.35);
+  let mtn = M(bg, P.byakuroku, 0.55), mtn2 = M(bg, P.byakuroku, 0.35);
+  if (sky) { // 山並み（§12.2 の表）: 昼過ぎ −2、夕は代赭寄り、夜は薄墨寄り L60 / 深い夜 L58（どれも実効の帯の中）
+    const tone = (c: string, dL: number) => sky === 1 ? atL(c, toLab(c)[0] - 2) : sky === 2 ? M(c, P.taisha, 0.2) : inBand(atL(mix(c, P.usuzumi, 0.3), (sky === 3 ? 60 : 58) + dL), CUR);
+    mtn = tone(mtn, 0); mtn2 = tone(mtn2, 2);
+  }
   const line = rgba(P.usuzumi, 0.4);
   const roof = M(bg, P.hiwada, 0.3), wall = M(bg, K(P.gofun), 0.45), grass = M(bg, P.rokusho, 0.35);
 
@@ -120,6 +126,7 @@ export function bakeBg(r: RoomRT, s: number, key: string): BgArt {
       }
       // 遠い屋根
       for (let i = 0; i < 3 + Math.floor(sz.w / 220); i++) minka(x, R, 20 + R() * (sz.w - 60), horizon + 4 + R() * 8, 14 + R() * 8, M(bg, P.hiwada, 0.18), M(bg, P.gofun, 0.3), rgba(P.usuzumi, 0.3), 0.5);
+      if (sky >= 3) skyNight(x, sz.w, sky, rng(seed ^ 11));
       layers.push({ b, f });
     }
     // L2 遠霞（遠景の下半分を切る）
@@ -132,8 +139,11 @@ export function bakeBg(r: RoomRT, s: number, key: string): BgArt {
       px = -80 + R() * 60;
       while (px < sz.w + 60) {
         const len = 150 + R() * 200, yy = sz.h * (0.14 + R() * 0.16);
-        kasumi(x, R, px + len / 2, yy, len, 12 + R() * 10, K(P.gofun), 0.5);
-        if (R() < 0.6) kasumi(x, R, px + len * 0.75, yy + 11, len * 0.55, 9 + R() * 5, K(P.gofun), 0.45);
+        const sc = skyKasumi(sky), hh = 12 + R() * 10;
+        kasumi(x, R, px + len / 2, yy, len, hh, sc, 0.5);
+        if (sky === 3 || sky === 4) kasumi(x, R, px + len * 0.35, yy - 12, len * 0.45, 8 + R() * 4, sc, 0.45); // 夜霞は 3 枚
+        if (R() < 0.6) { const l2 = len * 0.55, h2 = 9 + R() * 5; kasumi(x, R, px + len * 0.75, yy + 11, l2, h2, sc, 0.45); if (sky === 2) skyEdge(x, px + len * 0.75, yy + 11, l2, h2); }
+        else if (sky === 2) skyEdge(x, px + len / 2, yy, len, hh);
         px += len + 80 + R() * 160;
       }
       layers.push({ b, f });
@@ -298,6 +308,29 @@ export function drawBgLayers(ctx: CanvasRenderingContext2D, bgA: BgArt, cx: numb
     if (a > 0) { if (a < 1) ctx.globalAlpha = a; putPart(ctx, L.b, Math.round(cx * L.f * 2) / 2, Math.round(cy * L.f * 2) / 2, VIEW_W, VIEW_H, 0, 0); ctx.globalAlpha = 1; }
     hook.after?.(i);
   });
+}
+// ---------------------------------------------------------------- ST-1 §12.2 空の時刻（空の帯＝上空のすやり霞の色・夕映えの金泥の縁・星と月）
+function skyKasumi(sky: number): string {
+  if (sky === 1) return K(mix(P.gofun, P.torinoko, 0.5));
+  if (sky === 2) return inBand(atL(mix(AREA_ART.A1.bg, P.ni, 0.30), 66), CUR);
+  if (sky === 3) return inBand(atL(P.ai, 60), CUR);
+  if (sky === 4) return inBand(atL(P.ai, 57), CUR);
+  return K(P.gofun);
+}
+/** 夕映えの霞の約束: 下の 1 枚の下縁にだけ金泥 0.5px（霞の塗りは重ねない＝α0 で縁だけ） */
+function skyEdge(x: CanvasRenderingContext2D, cx: number, cy: number, len: number, hgt: number) {
+  x.save(); x.beginPath(); x.rect(cx - len, cy + 0.5, len * 2, hgt + 8); x.clip();
+  const l = cx - len / 2, rr = cx + len / 2, b = cy + hgt / 2, n = Math.max(3, Math.round(len / 24)), rad = hgt / 2;
+  x.beginPath(); x.moveTo(rr - rad, b);
+  for (let i = 1; i <= n; i++) { const px = rr - rad - (len - 2 * rad) * (i / n); x.quadraticCurveTo(px + len / n / 2, b + (i % 2 ? 2.2 : -0.8), px, b); }
+  x.strokeStyle = P.kindei; x.lineWidth = 0.5; x.stroke(); x.restore();
+}
+/** 夜（3）: 星＝金箔 1px 14〜20 粒/画面＋月（胡粉 L95 の円 9px、西の空）。深い夜（4）: 星 20〜28 粒、月なし。L1 の上 90px の中、静止 */
+function skyNight(x: CanvasRenderingContext2D, w: number, sky: number, R: () => number) {
+  const per = sky === 3 ? 14 + Math.floor(R() * 7) : 20 + Math.floor(R() * 9), n = Math.round(per * w / VIEW_W);
+  x.fillStyle = P.kinpaku;
+  for (let i = 0; i < n; i++) x.fillRect(Math.floor(R() * w) + 0.25, 6 + Math.floor(R() * 74) + 0.25, 1, 1);
+  if (sky === 3) { x.beginPath(); x.arc(64, 28, 4.5, 0, Math.PI * 2); x.fillStyle = atL(P.gofun, 95); x.fill(); x.strokeStyle = P.usuzumi; x.lineWidth = 0.5; x.stroke(); }
 }
 /** 導入演出: その部屋の背景が「屋外の A1」（L0 の後に L1 遠景を持つ）か（裂け目・近い芯を出せる部屋） */
 export function hasSky(id: string, area: string): boolean { return area === 'A1' && !INTERIORS[id] && !UNDERGROUND.has(id); }

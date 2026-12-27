@@ -27,13 +27,25 @@ export interface RiftView {
   /** 追加（案）: S2 の里へ向かうもう 1 本の大糸の伸び 0..1（0 で描かない）。行き先は OpView.kaname の柱の頭から 40px 上 */
   village?: number;
 }
-export type KanameState = 'tied' | 'cut' | 'bare' | 'restored';
+export type KanameState = 'tied' | 'cut' | 'bare' | 'restored' | 'pulled'; // pulled: ST-1 §12.3（k4 以降の常設）
 export type KnotState = 'whole' | 'gnawed' | 'unravel';
 export type NpcWho = 'yori' | FolkKind | 'crowd';
 export interface NpcView { who: NpcWho; x: number; yFeet: number; pose: string; u: number; facing: 1 | -1; n?: number; mark?: string; seed?: number }
 export type ActorView =
   | { who: 'hami'; x: number; yFeet: number; pose: HamiPose; u: number; facing: 1 | -1; knot?: boolean; layer: 'fg' | 'bg' }
   | { who: 'knot'; x: number; y: number; size: 18 | 24; state: KnotState; u: number; to?: { x: number; y: number } };
+/** 物語（ST-1 §12.11）の演出用アクター。既存の ActorView（classic の描画も読む）を広げないよう別の欄 OpView.tale に入れる。
+ *  座標はワールド。tree は L1（視差 0.2）の背景の座標（= ワールド x − カメラ x × 0.8 の要領で実装者が換算）、hand は画面座標 */
+export type TaleActor =
+  | { who: 'unravel'; kind: FolkKind; area: string; x: number; yFeet: number; u: number; facing: 1 | -1 }           // ほどける住人（§12.4）
+  | { who: 'redline'; x: number; yTop: number; yEnd: number; u: number }                                           // 空から降りる紅の細糸（ロック中だけ）
+  | { who: 'tag'; x: number; y: number; u: number }                                                                 // 名札がほどけて飛ぶ（§12.8）
+  | { who: 'tree'; x: number; yFloor: number; u: number }                                                           // ほどける大樹（背景の層）
+  | { who: 'hand'; x: number; y: number; open: number; grip: number; tx: number; ty: number }                     // ほどく者の手（窓の外の層）
+  | { who: 'bow'; x: number; yFeet: number; u: number; color: 'r' | 'b' }                                         // 色影の礼（E8 の差分）
+  | { who: 'husk'; x: number; yFeet: number; shape: 'lie' | 'sit' | 'reach' | 'frozen'; area: string; facing: 1 | -1; drop?: number; seed?: number }; // 抜け殻（★の落ちる途中 drop 0..1）
+/** 空の時刻（ST-1 §12.2）: 0 朝・1 昼過ぎ・2 夕・3 夜・4 深い夜 */
+export type SkyStage = 0 | 1 | 2 | 3 | 4;
 export interface OpView {
   rift?: RiftView;
   omen?: number;                                              // S0 の予兆 0..1（1.5 秒の進み。window/lantern/糸くず）
@@ -51,6 +63,13 @@ export interface OpView {
   skipTag?: boolean;                                          // タッチの「飛ばす ▸▸」
   skipHint?: number;                                          // 「もう一度で飛ばす」の進み 0..1（0 で描かない）
   skipText?: string;                                          // その文言（入力源の表記で: hints.ts の skipAgain）
+  // ---- 物語（ST-1 §12.1・§12.11）。どれも無ければ変更前と画素差分 0
+  sky?: SkyStage;                                             // A1 屋外だけが読む（§12.2）
+  core?: { scale: 1 | 1.3 | 1.6; quiver: number };           // 芯の倍率・大糸の震え 0..1（§12.2）
+  kanamePull?: number;                                        // 要の pulled の細糸の段 k（4..7。§12.3）
+  ret?: { tension: number };                                  // 帰りの糸（起点はツムギの糸巻き、向きは西。§12.9）
+  coreTug?: { u: number; dir: number };                       // 芯へ引かれる糸 0..1・角度（rad、0=東、-π/2=上。§12.9）
+  tale?: TaleActor[];                                         // 物語の演出用アクター（§12.11 の描く順で描く）
 }
 let VIEW: OpView | null = null;
 /** drawWorldArt / drawHudArt が読む。演出が無ければ null（そのとき画面は変更前と画素差分 0） */
@@ -265,7 +284,7 @@ export function drawUnmaker(ctx: CanvasRenderingContext2D, x: number, yFeet: num
 // ================================================================ 要の柱と要の結び目（§11.5）
 const PILLAR = M(P.hiwada, 0.5);
 /** 要の柱（ワールド座標。x は柱の中心、yFloor は床）。状態で結び目と撚り糸の端が変わる */
-export function drawKaname(ctx: CanvasRenderingContext2D, x: number, yFloor: number, state: KanameState, u: number, time: number) {
+export function drawKaname(ctx: CanvasRenderingContext2D, x: number, yFloor: number, state: KanameState, u: number, time: number, pullK = 4) {
   const top = yFloor - 72, r = 4.5;
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   // 丸柱（背景の帯 L64 前後）。頂は丸めず斜めに切った木口。根元は地面に埋まる（台座の板なし）
@@ -286,7 +305,10 @@ export function drawKaname(ctx: CanvasRenderingContext2D, x: number, yFloor: num
   ctx.strokeStyle = rgba(P.sumi, 0.6); ctx.lineWidth = 0.3; ctx.stroke();
   const ky = yFloor - 78;
   if (state === 'tied' || state === 'restored') drawKanameKnot(ctx, x, ky, 24, 'whole', 0, time);
-  else { // 撚り糸の端 5 本（金泥 0.5）: cut は東へ引かれて斜めに流れる、bare は垂れて 2.4 秒周期で東へなびく
+  else if (state === 'pulled') { // ST-1 §12.3: 結び目を東へ 10° 傾け、垂れを東へ 30° 流す（揺れ ±1px）。中心の玉から東の空へ紅の細糸（45° 上向き・まっすぐ）
+    ctx.save(); ctx.translate(x, ky); ctx.rotate(10 * Math.PI / 180); drawKanameKnot(ctx, 0, 0, 24, 'whole', 0, time, undefined, 40 * Math.PI / 180) /* 結び目の回転 10° と合わせて垂れは東へ 30° */; ctx.restore();
+    drawKanamePull(ctx, x, ky, pullK, time);
+  } else { // 撚り糸の端 5 本（金泥 0.5）: cut は東へ引かれて斜めに流れる、bare は垂れて 2.4 秒周期で東へなびく
     ctx.strokeStyle = P.kindei; ctx.lineWidth = 0.5;
     for (let i = 0; i < 5; i++) {
       const sx = x + r - 0.5, sy = wy + i * 2.2 - 0.6;
@@ -299,17 +321,28 @@ export function drawKaname(ctx: CanvasRenderingContext2D, x: number, yFloor: num
   }
   ctx.restore();
 }
-/** 要の結び目（直径 24 / 18px の大きな花結び）: 輪 8 つ＋中心の玉＋垂れ 2 本。円光・金砂子のまたたきなし */
-export function drawKanameKnot(ctx: CanvasRenderingContext2D, x: number, y: number, size: 18 | 24, state: KnotState, u: number, time: number, to?: { x: number; y: number }) {
+/** ST-1 §12.3: 要の pulled の紅の細糸（結び目の中心→東の空、45° 上向きのまっすぐな線。k4 0.6 / k5〜6 0.9 / k7 1.2px＋震え 0.5px・8Hz）。
+ *  長さ 150px（床 240 の柱で y≈12 まで）で、先の 36px を α 3 段で消す（L2 の遠霞に入って消える。グラデーションにしない） */
+export function drawKanamePull(ctx: CanvasRenderingContext2D, x: number, y: number, k: number, time: number) {
+  const w = k >= 7 ? 1.2 : k >= 5 ? 0.9 : 0.6, a = 45 * Math.PI / 180, L = 150, q = k >= 7 ? Math.sin(time * TAU * 8) * 0.5 : 0;
+  const ux = Math.cos(a), uy = -Math.sin(a);
+  ctx.save(); ctx.strokeStyle = P.beni; ctx.lineWidth = w; ctx.lineCap = 'butt';
+  const seg = (t0: number, t1: number, al: number) => { ctx.globalAlpha = al; ctx.beginPath(); ctx.moveTo(x + ux * L * t0, y + uy * L * t0 + q * t0); ctx.lineTo(x + ux * L * t1, y + uy * L * t1 + q * t1); ctx.stroke(); };
+  seg(0.02, 0.76, 1); seg(0.76, 0.84, 0.6); seg(0.84, 0.92, 0.35); seg(0.92, 1, 0.15);
+  ctx.restore();
+}
+/** 要の結び目（直径 24 / 18px の大きな花結び）: 輪 8 つ＋中心の玉＋垂れ 2 本。円光・金砂子のまたたきなし。
+ *  flow（ST-1 §12.3 の pulled）: 垂れを東へ流す角度（rad）。揺れは ±1px に減らす（張られている）。省略時は変更前と同じ */
+export function drawKanameKnot(ctx: CanvasRenderingContext2D, x: number, y: number, size: 18 | 24, state: KnotState, u: number, time: number, to?: { x: number; y: number }, flow?: number) {
   const k = size / 24;
   ctx.save(); ctx.translate(x, y); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  const sw = Math.sin(time * TAU / 2.4) * 2;
+  const sw = Math.sin(time * TAU / 2.4) * (flow !== undefined ? 1 : 2);
   const loops = state === 'unravel' ? Math.max(0, 8 - Math.floor(Math.min(1, u / 0.7) * 8.99)) : 8;
   // 垂れ 2 本（長さ 14px、風に 2.4 秒周期で ±2px）
   if (state !== 'unravel' || u < 0.5) {
     for (const sg of [-1, 1]) {
-      const p0x = sg * 1.4 * k, p0y = 3 * k, ex = (sg * 2.6 + sw) * k, ey = (3 + 14) * k;
-      ctx.strokeStyle = P.sumi; ctx.lineWidth = 2.2 * k; ctx.beginPath(); ctx.moveTo(p0x, p0y); ctx.quadraticCurveTo(sg * 2.4 * k + sw * 0.4 * k, 10 * k, ex, ey); ctx.stroke();
+      const fl = flow ?? 0, p0x = sg * 1.4 * k, p0y = 3 * k, ex = (sg * 2.6 + sw + Math.sin(fl) * 14) * k, ey = (3 + 14 * Math.cos(fl)) * k;
+      ctx.strokeStyle = P.sumi; ctx.lineWidth = 2.2 * k; ctx.beginPath(); ctx.moveTo(p0x, p0y); ctx.quadraticCurveTo(sg * 2.4 * k + sw * 0.4 * k + Math.sin(flow ?? 0) * 4 * k, 10 * k, ex, ey); ctx.stroke();
       ctx.strokeStyle = P.kindei; ctx.lineWidth = 1.2 * k; ctx.stroke();
       ctx.fillStyle = P.kindei; ctx.beginPath(); ctx.ellipse(ex, ey + 0.6 * k, 1.1 * k, 1.6 * k, 0, 0, TAU); ctx.fill(); ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.6; ctx.stroke(); // 房
     }
