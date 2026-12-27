@@ -199,7 +199,7 @@ function drawKeys() {
       text(ctx, v, VIEW_W / 2 + 12, 52 + i * 17, '#ffe8a0', 'left', 10);
     });
   } else {
-    const cur = NOTATION_COL[input.notation], xs = [14, 118, 218, 340], top = 40, lh = 15;
+    const cur = NOTATION_COL[input.notation], xs = [14, 118, 218, 340], top = 38, lh = Math.min(15, Math.floor((VIEW_H - 22 - top) / (KEY_TABLE.length + 1)));
     ctx.fillStyle = 'rgba(255,232,160,0.12)';
     ctx.fillRect(xs[cur] - 5, top - 11, (cur < 3 ? xs[cur + 1] : VIEW_W - 8) - xs[cur], lh * (KEY_TABLE.length + 1) + 4);
     KEY_TABLE_HEAD.forEach((h, c) => text(ctx, h + (c === cur ? '（いま）' : ''), xs[c], top, c === cur ? '#ffe8a0' : '#a09080', 'left', 9));

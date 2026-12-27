@@ -71,6 +71,7 @@ export abstract class Enemy {
   }
   die(g: Game) {
     this.dead = true;
+    if (!this.isBoss) g.onEnemyKilled();
     g.burst(this.cx, this.cy, '#ffffff', 10);
     const n = 1 + Math.floor(Math.random() * 3);
     for (let i = 0; i < n; i++) g.spawnGrain(this.cx, this.cy);
