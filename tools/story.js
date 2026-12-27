@@ -19,7 +19,7 @@ async function until(p, fn, ms = 10000, arg) {
 }
 async function page(b, opts = {}, hash = '') {
   const ctx = await b.newContext({ viewport: { width: 960, height: 544 }, ...opts });
-  if (opts.seed !== undefined) await ctx.addInitScript((raw) => { if (!sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); localStorage.clear(); for (const [k, v] of Object.entries(raw)) localStorage.setItem(k, v); } }, opts.seed);
+  if (opts.seed !== undefined) await ctx.addInitScript((raw) => { const nav = performance.getEntriesByType('navigation')[0]; if (!(nav && nav.type === 'reload') && !sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); localStorage.clear(); for (const [k, v] of Object.entries(raw)) localStorage.setItem(k, v); } }, opts.seed);
   const p = await ctx.newPage();
   const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
   await p.goto(URL + hash); await sleep(400);

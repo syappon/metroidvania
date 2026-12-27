@@ -20,7 +20,7 @@ async function until(p, fn, ms = 10000, arg) {
 }
 async function page(b, opts = {}, hash = '') {
   const ctx = await b.newContext({ viewport: { width: 960, height: 544 }, ...opts });
-  if (opts.seed !== undefined) await ctx.addInitScript((raw) => { if (!sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); localStorage.clear(); for (const [k, v] of Object.entries(raw)) localStorage.setItem(k, v); } }, opts.seed);
+  if (opts.seed !== undefined) await ctx.addInitScript((raw) => { const nav = performance.getEntriesByType('navigation')[0]; if (!(nav && nav.type === 'reload') && !sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); localStorage.clear(); for (const [k, v] of Object.entries(raw)) localStorage.setItem(k, v); } }, opts.seed);
   const p = await ctx.newPage();
   const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
   await p.goto(URL + hash); await sleep(400);
@@ -225,8 +225,10 @@ async function oldSave(b) {
     delete d.flags;
     await p.evaluate((d) => localStorage.setItem('tsumugi_save_v1', JSON.stringify(d)), d);
     await p.reload(); await until(p, () => typeof __mv === 'object' && __mv.game.mode === 'title', 5000); await sleep(200);
+    const saved = await p.evaluate(() => { const x = JSON.parse(localStorage.getItem('tsumugi_save_v1') || 'null'); return x && { flags: x.flags, visited: (x.visited || []).length, room: x.saveRoom }; });
     await p.evaluate(() => __mv.continueGame({ opening: true })); await sleep(600);
     const s = await op(p);
+    if (!(JSON.stringify(s.flags.sort()) === JSON.stringify(want))) console.log('  diag', JSON.stringify({ saved, state: s }));
     ok('古いセーブ: ' + name, wrote && JSON.stringify(s.flags.sort()) === JSON.stringify(want) && s.objective === obj && s.scene !== 's2', { flags: s.flags, obj: s.objective, scene: s.scene });
     await ctx.close();
   }
@@ -481,7 +483,7 @@ async function mobileYori(b) {
     const ctx = await b.newContext({ viewport: C.viewport, deviceScaleFactor: C.dpr, isMobile: true, hasTouch: true, userAgent: C.ua });
     const p = await ctx.newPage();
     const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
-    await p.addInitScript((s) => { if (!sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); localStorage.clear(); } localStorage.setItem('tsumugi_touch_v1', JSON.stringify({ version: 1, tutorialDone: true, iosHint: true })); const set = () => { const r = document.documentElement.style; r.setProperty('--sim-safe-l', s[0] + 'px'); r.setProperty('--sim-safe-r', s[1] + 'px'); r.setProperty('--sim-safe-b', s[2] + 'px'); }; document.addEventListener('DOMContentLoaded', set); }, C.safe);
+    await p.addInitScript((s) => { const nav = performance.getEntriesByType('navigation')[0]; if (!(nav && nav.type === 'reload') && !sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); localStorage.clear(); } localStorage.setItem('tsumugi_touch_v1', JSON.stringify({ version: 1, tutorialDone: true, iosHint: true })); const set = () => { const r = document.documentElement.style; r.setProperty('--sim-safe-l', s[0] + 'px'); r.setProperty('--sim-safe-r', s[1] + 'px'); r.setProperty('--sim-safe-b', s[2] + 'px'); }; document.addEventListener('DOMContentLoaded', set); }, C.safe);
     await p.goto(URL); await sleep(400);
     await p.evaluate(() => window.dispatchEvent(new Event('resize'))); await sleep(100);
     const cdp = await ctx.newCDPSession(p);

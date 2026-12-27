@@ -45,7 +45,7 @@ async function setup(b, dev, opts = {}) {
 async function setupCfg(b, raw, dev = devices['Pixel 7 landscape']) {
   const ctx = await b.newContext({ ...dev });
   await ctx.addInitScript(TEXT_HOOK);
-  if (raw !== undefined) await ctx.addInitScript((raw) => { if (!sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); localStorage.clear(); if (raw !== null) localStorage.setItem('tsumugi_touch_v1', raw); } }, raw);
+  if (raw !== undefined) await ctx.addInitScript((raw) => { const nav = performance.getEntriesByType('navigation')[0]; if (!(nav && nav.type === 'reload') && !sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); localStorage.clear(); if (raw !== null) localStorage.setItem('tsumugi_touch_v1', raw); } }, raw);
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', (e) => errs.push(String(e)));
   await page.goto(URL); await sleep(400);
