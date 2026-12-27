@@ -252,10 +252,10 @@ export function twisted(ctx: CanvasRenderingContext2D, q: number[][], inv: boole
   }
   ctx.restore();
 }
-/** ヨリが凍えて座る／立ち上がる（ST-1 §12.9）: 実高 19px。立ち姿を 9px 沈めて床で切り、裾を床に広げる。
+/** ヨリが凍えて座る／立ち上がる（ST-1 §12.9）: 実高 21px（糸巻きの頭まで）。立ち姿を 12px 沈めて床で切り、裾を床に広げる。
  *  霜＝上を向いた輪郭に白群 0.5px の縁＋胡粉 1px の静止した点 ≤ 6（胡粉の大きな面にしない）。rise は 0.5 秒で立ち、霜の点 3〜4 粒が 1 秒で落ちる */
 function drawYoriSit(ctx: CanvasRenderingContext2D, x: number, yFeet: number, pose: YoriPose, u: number, facing: 1 | -1, time: number) {
-  const sit = pose === 'frozenSit' ? 1 : 1 - Math.min(1, Math.max(0, u) / 0.5), dy = 9 * sit;
+  const sit = pose === 'frozenSit' ? 1 : 1 - Math.min(1, Math.max(0, u) / 0.5), dy = 12 * sit;
   const fig = (c: CanvasRenderingContext2D) => {
     c.save(); c.beginPath(); c.rect(x - 30, yFeet - 60, 60, 60 + (sit < 0.05 ? 2 : 0)); c.clip();
     drawYoriStand(c, x, yFeet + dy, pose, u, facing, time);
@@ -272,10 +272,10 @@ function drawYoriSit(ctx: CanvasRenderingContext2D, x: number, yFeet: number, po
   withEdge(ctx, x, yFeet - 16, fig, P.byakugun, 0.5, [[0, -0.5], [0.3, -0.4], [-0.3, -0.4]]);
   // 胡粉 1px の静止した点（糸巻きの上・肩・膝）≤ 6
   const R = rng(hashStr('yori-frost'));
-  const spots: V[] = [[0.4, -19.6], [-2.6, -19.2], [3.2, -18.8], [-6.4, -12.6], [7.0, -6.6], [-9.4, -4.6]];
+  const spots: V[] = [[0.4, -18.6], [-2.6, -18.2], [3.2, -17.8], [-6.4, -11.6], [7.0, -6.6], [-9.4, -4.6]];
   ctx.save(); ctx.translate(x, yFeet); ctx.scale(facing, 1); ctx.fillStyle = P.gofun;
   for (let i = 0; i < spots.length; i++) {
-    let [sx, sy] = spots[i]; sy += (1 - sit) * -9 * (sy < -10 ? 1 : 0.4);
+    let [sx, sy] = spots[i]; sy += (1 - sit) * -12 * (sy < -10 ? 1 : 0.4);
     if (pose === 'rise' && i < 4) { const fall = Math.min(1, Math.max(0, u)); if (fall >= 1) continue; sy += fall * fall * 24; sx += (R() - 0.5) * 3 * fall; ctx.globalAlpha = 1 - fall; } else ctx.globalAlpha = 1;
     ctx.fillRect(sx - 0.5, sy - 0.5, 1, 1);
   }
@@ -319,11 +319,11 @@ function folkBody(ctx: CanvasRenderingContext2D, kind: FolkKind, act: FolkAct, t
   const dark = f(pal ? pal.dark : FOLK_DARK[kind]);
   const ink = o.fade > 0 ? mix(P.sumi, BG, o.fade * 0.6) : P.sumi;
   const oh = kind === 'ohari', ko = kind === 'kokean';
-  if (oh) { p.lean += 0.2; p.shrink += 2; }   // お針: 背が丸い（高さ 15、1 本の大きな弧）
-  if (ko) p.shrink += 5;                      // 苔庵の主: 座り（高さ 12）
+  if (oh) { p.lean += 0.08; p.shrink += 2; }  // お針: 背が丸い（高さ 15、1 本の大きな弧）
+  if (ko) { p.shrink += 5; p.armF = Math.min(p.armF, -1.2); p.armB = Math.max(p.armB, 1.1); } // 苔庵の主: 座り（高さ 12）。手は膝と杖へ（床の下へ垂らさない）
   ctx.save(); ctx.rotate(p.lean);
   const top = (hos ? -10.3 : -9.2) + p.shrink, hemY = hos ? -1.6 : 0;
-  const bodyPts: V[] = oh ? [[-2.4, top + 0.2], [3.0, top], [4.6, hemY - 0.2], [-5.0, hemY - 0.2], [-6.0, top + 4.2]]
+  const bodyPts: V[] = oh ? [[-2.0, top - 0.2], [3.0, top], [4.6, hemY - 0.2], [-5.0, hemY - 0.2], [-5.4, top + 3.2]]
     : ko ? [[-3.4, top], [2.6, top], [6.6, hemY - 0.2], [-5.4, hemY - 0.2]]
     : [[-3.2, top], [3.0, top], [4.6, hemY - 0.2], [-5.0, hemY - 0.2]];
   // 後ろの腕
@@ -451,8 +451,9 @@ function folkBody(ctx: CanvasRenderingContext2D, kind: FolkKind, act: FolkAct, t
     for (const hx of [0.4, 3.4]) { ctx.beginPath(); ctx.arc(hx, cy + 0.2, 0.9, 0, TAU); ctx.fill(); ctx.stroke(); }
   } else arm(true, p.armF);
   if (kind === 'watashimori' && o.mark) { // 渡し守: 竿（檜皮 1px、長さ 40px、鉛直から 20° 傾けて持つ。lean は地に突いて寄りかかる）
-    const a = 20 * Math.PI / 180, bx = act === 'lean' ? 7 : -3.5, by = act === 'lean' ? 0.4 : 6, L = 40;
-    const ex = bx + Math.sin(a) * L * (act === 'lean' ? -1 : 1), ey = by - Math.cos(a) * L; // lean は先を後ろへ（寄りかかる）
+    // 持つ: 根もとは前の足もと、前の手を通って後ろ上へ（20°）。lean: さらに前に突いて 15° で寄りかかる
+    const a = (act === 'lean' ? 15 : 20) * Math.PI / 180, bx = act === 'lean' ? 9.5 : 7.5, by = -0.4, L = 40;
+    const ex = bx - Math.sin(a) * L, ey = by - Math.cos(a) * L;
     ctx.strokeStyle = ink; ctx.lineWidth = 1.8; ctx.lineCap = 'butt'; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(ex, ey); ctx.stroke();
     ctx.strokeStyle = f(P.hiwada); ctx.lineWidth = 1.0; ctx.stroke(); ctx.lineCap = 'round';
   }

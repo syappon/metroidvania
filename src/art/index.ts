@@ -99,7 +99,7 @@ export function drawWorldArt(ctx: CanvasRenderingContext2D, g: Game, time: numbe
       alpha: (i) => (i === 0 && rv && rv.near > 0 ? 1 - Math.min(1, rv.near) : 1),
       after: (i) => {
         if (i === 0 && rv) drawRift(ctx, rv, r.def.id, r.pw, r.ph, cx, cy, time, s, k ? { x: k.x - cx, y: k.yFloor - 72 - 40 - cy } : undefined, op.core);
-        if (i === 0 && taleBg?.length) drawTaleBg(ctx, taleBg, cx, cy, time); // ほどける大樹（L1 の座標）・ほどく者の手（画面座標）
+        if (i === 0 && taleBg?.length) drawTaleBg(ctx, taleBg, cx, cy, time); // ほどける大樹（L1 の座標）・ほどく者の手（画面座標。L2 遠霞の前＝§12.11）
         if (i === 1 && bgActs?.length) { ctx.save(); ctx.translate(-Math.round(cx * 0.3), -Math.round(cy * 0.3)); for (const a of bgActs) if (a.who === 'hami') drawHamiActor(ctx, a.x, a.yFeet, a.pose, a.u, a.facing, time); ctx.restore(); }
       },
     });
@@ -365,8 +365,8 @@ function drawNpc(ctx: CanvasRenderingContext2D, n: NpcView, time: number) {
 function dropY(q: number): number { return q < 0.6 ? 4 * (1 - (q / 0.6) ** 2) : 1 * Math.sin(Math.PI * (q - 0.6) / 0.4); }
 function drawTaleBg(ctx: CanvasRenderingContext2D, acts: TaleActor[], cx: number, cy: number, time: number) {
   for (const a of acts) {
-    if (a.who === 'tree') { ctx.save(); ctx.translate(-Math.round(cx * 0.2 * 2) / 2, -Math.round(cy * 0.2 * 2) / 2); drawTreeUnravel(ctx, a.x, a.yFloor, a.u, time); ctx.restore(); }
-    else if (a.who === 'hand') drawUnmakerHand(ctx, a.x, a.y, a.open, a.grip);
+    if (a.who === 'hand') drawUnmakerHand(ctx, a.x, a.y, a.open, a.grip);
+    else if (a.who === 'tree') { ctx.save(); ctx.translate(-Math.round(cx * 0.2 * 2) / 2, -Math.round(cy * 0.2 * 2) / 2); drawTreeUnravel(ctx, a.x, a.yFloor, a.u, time); ctx.restore(); }
   }
 }
 function drawTaleActor(ctx: CanvasRenderingContext2D, a: TaleActor, time: number, cy: number) {

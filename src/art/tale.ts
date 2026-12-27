@@ -296,6 +296,7 @@ export function drawHusk(ctx: C, x: number, yFeet: number, shape: HuskShape, are
   const cA = bandTop(atL(mix(t.a, bg, 0.45), top), area, lo, hi), cB = bandTop(atL(mix(t.b, bg, 0.45), top - 2), area, lo, hi), cD = bandTop(atL(mix(t.dark, bg, 0.45), top - 4), area, lo, hi);
   const ln = TALE_LINE[area] ?? P.usuzumi, R = rng(hashStr('husk' + shape) ^ seed);
   ctx.save(); ctx.translate(x, yFeet); ctx.scale(facing, 1); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (shape !== 'frozen') ctx.scale(0.92, 0.9); // 線の太さ込みで 幅 ≤ 18・高さ ≤ 8 に収める
   const patch = (pts: number[][], c: string) => { poly(ctx, pts, c, rgba(ln, 0.7), 0.5); };
   const seam = (pts: number[][]) => { ctx.setLineDash([1, 1]); line(ctx, pts, 0.5, ln); ctx.setLineDash([]); };
   if (shape === 'lie') { // 寝た形: 幅 17・高さ 3.5、継ぎ布 3 枚がずれて重なる。頭の包みはしぼんで端が 2 本。全体を 8° 傾ける
