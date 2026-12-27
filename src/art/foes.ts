@@ -378,6 +378,11 @@ function drawE8(ctx: CanvasRenderingContext2D, e: Enemy & { color: 'r' | 'b'; ma
     ctx.setLineDash([2, 2]); ctx.strokeStyle = kin; ctx.lineWidth = 0.75; ctx.stroke(path); ctx.setLineDash([]);
     ctx.globalAlpha *= 0.5; eye(ctx, 2.2, -19.6, 0.8); ctx.restore(); return;
   }
+  e8Solid(ctx, path, col, kin, blink);
+  ctx.restore();
+}
+/** E8 の実体の絵（足元中心が原点に translate 済み） */
+function e8Solid(ctx: CanvasRenderingContext2D, path: Path2D, col: string, kin: string, blink: boolean) {
   ctx.strokeStyle = kin; ctx.lineWidth = 2.3; ctx.stroke(path);           // 截金の縁（墨の外に 0.65）
   ctx.fillStyle = blink ? P.gofun : col; ctx.fill(path);
   ctx.save(); ctx.clip(path);
@@ -392,6 +397,18 @@ function drawE8(ctx: CanvasRenderingContext2D, e: Enemy & { color: 'r' | 'b'; ma
   // 目（墨の輪に朱。朱の影法師の上でも沈まない）
   ctx.fillStyle = P.sumi; ctx.beginPath(); ctx.ellipse(2.3, -19.6, 1.5, 1.05, 0, 0, Math.PI * 2); ctx.fill();
   eye(ctx, 2.3, -19.6, 0.85);
+}
+/** 色影の礼（ST-1 §12.8 A5_19、E8 の差分 bow）: 2 コマ（各 0.5 秒。u 0..1 で 0〜0.5 が 1 コマ目＝上体 30° 前、0.5〜1 が 2 コマ目＝45°＋頭を下げる）。
+ *  実体の絵のまま（ロック中は止まった敵の扱い＝実体化の点滅なし）。x,yFeet は足元中心、facing は前の向き */
+export function drawE8Bow(ctx: CanvasRenderingContext2D, x: number, yFeet: number, u: number, color: 'r' | 'b', facing: 1 | -1 = 1) {
+  const col = color === 'r' ? P.shuBlock : P.aiBlock, kin = color === 'r' ? P.kindei : P.gindei, path = shadePath();
+  const a = (u < 0.5 ? 30 : 45) * Math.PI / 180, hip = -8;
+  ctx.save(); ctx.translate(x, yFeet); ctx.scale(facing, 1); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.save(); ctx.beginPath(); ctx.rect(-14, hip, 28, 12); ctx.clip(); e8Solid(ctx, path, col, kin, false); ctx.restore();   // 腰から下はそのまま
+  ctx.save(); ctx.translate(0, hip); ctx.rotate(a); ctx.translate(0, -hip);                                                  // 腰から上を前へ倒す
+  ctx.beginPath(); ctx.rect(-14, -30, 28, 30 + hip + 0.6); ctx.clip();
+  if (u >= 0.5) { ctx.translate(2.3, -19.6); ctx.rotate(0.2); ctx.translate(-2.3, 19.6); } // 頭を下げる（目の辺りで 0.2rad）
+  e8Solid(ctx, path, col, kin, false); ctx.restore();
   ctx.restore();
 }
 
@@ -576,6 +593,9 @@ export function drawHamiActor(ctx: CanvasRenderingContext2D, x: number, yFeet: n
 }
 
 /** 敵を描く。対象外は false を返す（旧描画へ） */
+/** ST-1 §12.2: 夜の A1（空の時刻 3・4）の敵の縁の色（鳥の子）。null で縁なし（既定＝変更前と同じ） */
+let nightRim: string | null = null;
+export function setNightRim(c: string | null) { nightRim = c; }
 export function drawFoe(ctx: CanvasRenderingContext2D, e: Enemy, g: Game): boolean {
   const boss = e as Enemy & { bossId?: string };
   let fn: ((c: CanvasRenderingContext2D, e: any, g: Game) => void) | null = null;
@@ -600,7 +620,7 @@ export function drawFoe(ctx: CanvasRenderingContext2D, e: Enemy, g: Game): boole
   if (!fn) return false;
   ctx.save();
   if (e.flash > 0) ctx.globalAlpha = 0.55;
-  const rim = rimOf(g.room.def.area);
+  const rim = rimOf(g.room.def.area) ?? nightRim;
   if (boss.bossId === 'B1' && e.st === 'windup') { // B1 突進の溜め（0.6 秒）: 体全体が丹に明滅＋輪郭が光る（旧描画の「体全体が朱に点滅」と同等以上）
     const on = Math.floor(e.stT * 12) % 2 === 0;
     withGlow(ctx, e.cx, e.cy - 4, (c) => fn!(c, e, g), on ? P.ni : P.gofun, on ? 2 : 1.4, on ? 0.6 : 0.2);
