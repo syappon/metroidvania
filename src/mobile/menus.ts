@@ -9,6 +9,8 @@ import { view, toCss, toLogical } from './screen';
 import { Controls, CORNERS, cornerPos, uiScale } from './controls';
 import { drawCorner, tag } from './overlay';
 import { SettingsScreen } from './settingsui';
+import { skipTagAt } from '../art/caption';
+import { hudTouch } from './layout';
 
 /** log: 中断メニューの「詞書の帳」を開いている（TEXT §7）。logTop: いちばん上に見えている項目 */
 export interface MenuUi { titleSel: number; confirm: boolean; confirmSel: number; pauseSel: number; settings: boolean; edit: boolean; log: boolean; logTop: number }
@@ -146,7 +148,10 @@ export class Menus {
       return true;
     }
     if (g.mode === 'lore') { if (performance.now() - this.loreAt >= 250) this.tap('jump'); return true; }
-    if (g.mode === 'ending') { if (g.story.endingPre || g.endingT > 7) this.tap('jump'); return true; } // エンディングの前の一段はタップで飛ばす
+    if (g.mode === 'ending') { // エンディングの 3 枚はタップで送り。「飛ばす ▸▸」の札は 1 タップで飛ばす（TEXT §TX-2.6: ロック中と同じ）
+      if (g.story.endingPre) { const t = skipTagAt(hudTouch.roomShift); if (lx >= t.x - 6 && lx <= t.x + t.w + 6 && ly >= t.y - 6 && ly <= t.y + t.h + 6) { g.story.skipEnding(this.input); return true; } }
+      if (g.story.endingPre || g.endingT > 7) this.tap('jump'); return true;
+    }
     return false;
   }
   move(f: F) {

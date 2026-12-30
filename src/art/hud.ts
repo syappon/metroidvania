@@ -10,7 +10,7 @@ import { hudTouch, bossBarTouch } from '../mobile/layout';
 import { BTNS, CORNERS, btnPos, cornerPos, stickHome } from '../mobile/controls';
 import { toLogical, view } from '../mobile/screen';
 import { getOpView } from './opening';
-import { captionRect, drawCaption, drawSkipHint, drawSkipTag, skipTagRect } from './caption';
+import { captionLayout, captionRect, drawCaption, drawNextCard, drawSkipHint, drawSkipTag, drawWaitMark, markRectAt, placeCard, skipTagRect, type CapLayout } from './caption';
 
 const cache = new Map<string, Baked>();
 function cached(key: string, w: number, h: number, s: number, draw: (x: CanvasRenderingContext2D) => void): Baked {
@@ -137,7 +137,7 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
   // ---- アイテム取得: 詞書の帯（名称・説明、意匠を左に）
   const lr = g.lesson && g.mode !== 'map' ? lessonRect(g, op?.objective?.text) : null;
   if (g.banner) { // 手ほどきの短冊が出ていれば、その下へ（TEXT §4）
-    const b = g.banner, bY = b.low ? 150 : lr ? Math.max(70, lr.y + lr.h + 4) : 70;
+    const b = g.banner, bY = bannerY(g, lr);
     {
       const k = g.freezeT > 0 ? Math.min(1, (0.8 - g.freezeT) / 0.2 + 0.2) : Math.max(0, Math.min(1, 1 - (b.t - b.hold) / 0.3)); // 帯が開いて、H の後 0.3 秒で薄れる
       ctx.globalAlpha = k;
@@ -149,6 +149,11 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
       }), VIEW_W / 2 - 135, bY);
       const id = ITEMS.find((it) => it.name === b.title)?.id;
       if (id) drawItemArt(ctx, id, VIEW_W / 2 - 110, bY + 27, time, 1.25);
+      if (b.wait) { // 三段・S10 の 1 枚目（TEXT §TX-2.1・§TX-2.3）: 印は帯の右下の内側、札は帯の外（下 3px、右寄せ）
+        const L = bannerLayout(g, lr);
+        drawWaitMark(ctx, VIEW_W / 2 + 135 - 10, bY + 54 - 2, b.wait.waitT);
+        if (b.wait.next && L?.nextRect) drawNextCard(ctx, L.nextRect, b.wait.next);
+      }
       ctx.globalAlpha = 1;
     }
     // 操作の案内（tutorial）は帯が消えた直後に手ほどきの短冊へ（TEXT §3.4）
@@ -227,6 +232,20 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
   }
   ctx.restore();
 }
+/** 取得帯の上端（ツムギと重ならない側。手ほどきの短冊が出ていればその下） */
+function bannerY(g: Game, lr: { y: number; h: number } | null): number { const b = g.banner!; return b.low ? 150 : lr ? Math.max(70, lr.y + lr.h + 4) : 70; }
+/** 取得帯の配置（テスト用にも: TEXT §TX-2.3）。帯 270×54、字は名（15px）と説明（9px）の外接矩形 */
+export function bannerLayout(g: Game, lr0?: { x: number; y: number; w: number; h: number } | null): CapLayout | null {
+  const b = g.banner; if (!b) return null;
+  const op = getOpView(), lr = lr0 !== undefined ? lr0 : g.lesson && g.mode !== 'map' ? lessonRect(g, op?.objective?.text) : null;
+  const y = bannerY(g, lr), rect = { x: VIEW_W / 2 - 135, y, w: 270, h: 54 };
+  const x = probe ??= bake(1, 1, 1).x;
+  const box = (t: string, cx: number, by: number, size: number, bold: boolean) => { x.font = fontM(size, bold); const m = x.measureText(t), w = m.width; return { x: cx - w / 2 - 0.5, y: by - (m.actualBoundingBoxAscent || size * 0.88) - 0.5, w: w + 1, h: (m.actualBoundingBoxAscent || size * 0.88) + (m.actualBoundingBoxDescent || size * 0.12) + 1 }; };
+  const t1 = box(b.title, rect.x + 152, y + 25, 15, true), t2 = box(b.desc, rect.x + 152, y + 45, 9, false);
+  const textRect = { x: Math.min(t1.x, t2.x), y: t1.y, w: Math.max(t1.x + t1.w, t2.x + t2.w) - Math.min(t1.x, t2.x), h: t2.y + t2.h - t1.y };
+  const avoid = [...hudRects(g), ...touchRects(g)];
+  return { rect, textRect, box: rect, markRect: b.wait ? markRectAt(rect.x + rect.w, rect.y + rect.h) : null, nextRect: b.wait?.next ? placeCard(b.wait.next, rect, avoid) : null };
+}
 /** 2 本目以降の帯は前の帯の下へ（語り＋声が同時に出るとき）: 語り・声の帯の段を全幅で避ける */
 function stackCaption(c: { kind: string; lines: string[] }, avoid: { x: number; y: number; w: number; h: number }[]) {
   if (c.kind === 'say' || !c.lines.length) return;
@@ -238,6 +257,13 @@ export function captionRects(g: Game): { kind: string; x: number; y: number; w: 
   const avoid: { x: number; y: number; w: number; h: number; btn?: true }[] = [...hudRects(g), ...touchRects(g)];
   if (op.skipTag) { const r = skipTagRect(0, 0), lh = 17, ly = 5; avoid.push({ x: VIEW_W - r.w - 6 - hudTouch.roomShift, y: ly + lh + 4, w: r.w, h: r.h }); }
   return op.captions.map((c) => { const r = { kind: c.kind, ...captionRect(c, avoid) }; stackCaption(c, avoid); return r; });
+}
+/** 帯ごとの配置（rect・textRect・markRect・nextRect。drawHudArt と同じ順に避ける: TEXT §TX-2.3 のテスト用） */
+export function captionLayouts(g: Game, op0?: ReturnType<typeof getOpView>): (CapLayout & { kind: string })[] {
+  const op = op0 ?? getOpView(); if (!op?.captions?.length) return [];
+  const avoid: { x: number; y: number; w: number; h: number; btn?: true }[] = [...hudRects(g), ...touchRects(g)];
+  if (op.skipTag) { const r = skipTagRect(0, 0), lh = 17, ly = 5; avoid.push({ x: VIEW_W - r.w - 6 - hudTouch.roomShift, y: ly + lh + 4, w: r.w, h: r.h }); }
+  return op.captions.map((c) => { const r = { kind: c.kind, ...captionLayout(c, avoid) }; stackCaption(c, avoid); return r; });
 }
 /** 話しかけた吹き出しの画面の矩形（タッチの送りの当たり: TEXT §5.1） */
 export function talkRect(g: Game, v: Parameters<typeof captionRect>[0]) { return captionRect(v, [...hudRects(g), ...touchRects(g)]); }

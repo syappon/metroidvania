@@ -92,9 +92,18 @@ export const ADV_GUARD = 0.5;
 export const ADV_FIRST = 0.2;
 /** 送り待ちの印が出てから「次へ」の札を出すまで（TEXT §2.4） */
 export const NEXT_CARD = 2.5;
+/** 動いて始まる場面の 1 枚目（TEXT §TX-2.2）: 全文から 1.0 秒たった後の押下、かつその直前 0.6 秒に送りの押下が無い */
+export const ADV_GUARD_FIRST = 1.0;
+export const ADV_QUIET = 0.6;
+/** 報酬が無い撃破から三段を始めるまで（TEXT §TX-2.1。まだボス部屋にいれば） */
+export const POST_NOREWARD = 1.0;
+/** 取得帯を 1 枚目にした三段・S10 の取得帯のデータ（Game.banner と同じ形） */
+export type BannerData = { title: string; desc: string; id: string; t: number; hold: number; tutorial?: string; tutT: number; low?: boolean; wait?: { waitT: number; next: string | null } | null };
 /** 詞書の帳の件数（TEXT §7） */
 export const LOG_MAX = 80;
 export { SPEAKER };
+/** 動いている最中に始まる場面（TEXT §TX-2.2）: 撃破後の三段・S10・S3b・★すべて・b8a（エンディングは stepEnding で） */
+const MOVING = /^(s3|s10|post\w+|a2|a3|a5|a6|y7|b8pre)$/;
 const SPEAKER: Record<string, string> = { yori: 'ヨリ', hoshite: '干し手', mihari: '見張り', itoguruma: '糸車番', monban: '門番', suimonban: '水門番', watashimori: '渡し守', ohari: 'お針', kokean: '苔庵の主' };
 /** 足元から頭頂までの高さ（art/npc の headTop と同じ値。art を読み込まないよう写す） */
 const headTop = (who: string) => (who === 'yori' ? 31 : who === 'ohari' ? 15 : who === 'kokean' ? 12 : 17);
@@ -137,6 +146,7 @@ export type Step =
   | { t: 'set'; key: string; v: unknown }
   | { t: 'spawn' } | { t: 'flag'; name: string } | { t: 'objective' } | { t: 'sfx'; name: Sfx }
   | { t: 'parallel'; steps: Step[] }
+  | { t: 'banner'; data: BannerData; hasTut: boolean }        // 取得帯を場面の 1 枚目の送り待ちに（TEXT §TX-2.1。描画は HUD の取得帯）
   | { t: 'fn'; f: (s: Story) => void };
 
 /** スクリプトが一時的に上書きする見た目（終わると消える。消えた後は flags から決まる常設の見た目に戻る） */
@@ -160,7 +170,13 @@ export const voiceStageOf = (k: number): VoiceStage => (k <= 2 ? 1 : k <= 4 ? 2 
 export const skyOf = (k: number): SkyStage => (k <= 1 ? 0 : k <= 3 ? 1 : k === 4 ? 2 : k <= 6 ? 3 : 4);
 export const coreOf = (k: number): { scale: 1 | 1.3 | 1.6; quiver: number } => ({ scale: k >= 7 ? 1.6 : k >= 5 ? 1.3 : 1, quiver: k >= 7 ? 1 : 0 });
 /** 画面の文（TEXT §1）: wait＝送り待ち（ロック中の物語の文。送りでだけ消える）／timed＝住人の入室の一言（キューの H で消える）／talk＝話しかけた吹き出し（↑ で送る・離れたら閉じる） */
-interface Cap { id: string; scene?: string; kind: 'say' | CapKind; emblem?: GuardWho; mem?: MemK; vs?: VoiceStage; lines: string[]; who?: string;
+interface Cap { id: string; scene?: string; kind: 'say' | 'banner' | CapKind; emblem?: GuardWho;
+  /** 動いて始まる場面の 1 枚目（TEXT §TX-2.2: 全文＋1.0 秒・直前 0.6 秒は押下なし） */
+  first?: boolean;
+  /** 「次へ」の札を出した（nextCardShown を 1 回だけ） */
+  cardShown?: boolean;
+  /** 取得帯（kind 'banner'） */
+  banner?: { data: BannerData; hasTut: boolean; done?: boolean }; mem?: MemK; vs?: VoiceStage; lines: string[]; who?: string;
   /** 出てからの秒・字送りを始めるまで（記憶・里の小窓が開く 0.4 秒） */
   t: number; delay: number;
   full: boolean; fullT: number; wait?: boolean; timed?: TItem; talk?: boolean;
@@ -182,7 +198,7 @@ class Runner {
       if (this.left > 0 && !instant) { this.left -= dt; if (this.left > 0) return false; dt = -this.left; this.left = 0; }
       this.left = 0;
       const end = this.pc >= this.steps.length, nx = end ? null : this.steps[this.pc];
-      if (this.top && !instant && (end || nx!.t === 'say' || nx!.t === 'caption' || nx!.t === 'unlock' || nx!.t === 'await') && S.pending(this.sc)) {
+      if (this.top && !instant && (end || nx!.t === 'say' || nx!.t === 'caption' || nx!.t === 'banner' || nx!.t === 'unlock' || nx!.t === 'await') && S.pending(this.sc)) {
         if (!this.blocked) { this.blocked = true; this.blockT = 0; }
         return false;
       }
@@ -197,7 +213,9 @@ class Runner {
   }
 }
 /** waitT: 送り待ちの合計秒（TEXT §9.1: 演出の尺 = lock − wait） */
-interface Scene { id: string; story: Story; runner: Runner; t: number; first: boolean; locked: boolean; skipped: boolean; room: string; tweens: Tween[]; auto: boolean; lockT: number; waitT: number }
+interface Scene { id: string; story: Story; runner: Runner; t: number; first: boolean; locked: boolean; skipped: boolean; room: string; tweens: Tween[]; auto: boolean; lockT: number; waitT: number;
+  /** 動いて始まる場面（TEXT §TX-2.2: 1 枚目だけ全文＋1.0 秒・直前 0.6 秒は押下なし）・出した送り待ちの文の数・札をその場で出す理由（TX-2.4） */
+  moving: boolean; nWait: number; cardNow: 'attack' | null }
 
 // ================================================================ NPC（W5: 部屋データの entity kind 'npc'）
 type Phase = 'pre' | 'chase' | 'after';
@@ -229,7 +247,7 @@ export class Story {
   /** いまの送り待ちの文（場面に 1 つまで） */
   waitCap: Cap | null = null;
   /** 話しかけた吹き出し（TEXT §5.1）: 住人・文の id の列・いまの行 */
-  talkB: { npc: string; ids: string[]; i: number; cap: Cap } | null = null;
+  talkB: { npc: string; ids: string[]; i: number; cap: Cap; cardNow?: 'jump' | 'attack' } | null = null;
   /** ロックの開始時に押されていた送りの入力（離すまで数えない: TEXT §2.3） */
   private heldAtLock = new Set<string>();
   /** テスト用: 送り待ちを自動で進める（送れるようになってから s 秒後。null で人間と同じ） */
@@ -249,16 +267,20 @@ export class Story {
   private advance = false;
   /** 目的・空の裂け目の表示を止める（ボス撃破〜声の後まで。OPENING §4 S10・§5.3） */
   hold: { knots: number; b1: boolean } | null = null;
-  pendingPost: { boss: string; reward: string | null; room: string } | null = null;
-  /** 部屋を出た後、次の部屋で始める撃破後の三段（ロックつきなので部屋の切り替えの後に） */
-  private postGo: { boss: string; reward: string | null; room: string } | null = null;
+  /** 撃破後の三段・S10 の待ち（TEXT §TX-2.1）: 報酬ありは拾った時に、報酬なしは撃破から 1.0 秒（t）でボス部屋の中で始める。始めずに部屋を出たら帳へ */
+  pendingPost: { boss: string; reward: string | null; room: string; t: number } | null = null;
+  /** 送りの入力（跳・↑・ok・タップ）の最後の押下の時刻（tele.rt）と、このフレームより前の最後の押下（TEXT §TX-2.2 の直前 0.6 秒。ロックの前から数える） */
+  lastAdvPress = -1e9;
+  private advPrev = -1e9;
   shownObj: { id: string; text: string; icon: 'chase' | 'knot' | 'gate' } | null = null;
   objHiT = 0;
   near = 0;
   guideT = 0;
   /** エンディングの 3 枚（STORY §8）: t は通しの秒、st はいまの枚の秒 */
   /** sub: 一枚目の end1v を足した（1）。ct: 文の時計（負は出し始めまでの待ち）。full/fullT: 全文が出た時。waitT: 送り待ちの合計 */
-  endingPre: { t: number; dur: number; sheet: number; st: number; sheets: number[]; first: boolean; sub: number; ct: number; full: boolean; fullT: number; waitT: number } | null = null;
+  endingPre: { t: number; dur: number; sheet: number; st: number; sheets: number[]; first: boolean; sub: number; ct: number; full: boolean; fullT: number; waitT: number;
+    /** held: 始まりに押されていた送りの入力（離すまで数えない）。cardNow: 攻撃を押した（札を印と同時に）。cardShown: いまの文の札を出した */
+    held: Set<'jump' | 'up' | 'ok'>; cardNow: 'attack' | null; cardShown: boolean } | null = null;
   /** 最後に worldStage を送った k（SW6） */
   private lastK = -1;
   readonly nullInput = new Input();
@@ -307,7 +329,7 @@ export class Story {
     this.auto = auto; this.fresh = fresh;
     this.scene = null; this.sv = {}; this.actors.clear(); this.caps = []; this.waitCap = null; this.talkB = null;
     this.runOnce.clear(); this.camOv = null; this.camTw = null; this.postUnlockT = 0; this.skipArm = 0; this.advance = false;
-    this.hold = null; this.pendingPost = null; this.postGo = null; this.shownObj = this.objectiveNow(); this.objHiT = 0; this.endingPre = null; this.deferred = [];
+    this.hold = null; this.pendingPost = null; this.lastAdvPress = -1e9; this.advPrev = -1e9; this.shownObj = this.objectiveNow(); this.objHiT = 0; this.endingPre = null; this.deferred = [];
     this.lastK = this.shown().knots;
   }
 
@@ -341,9 +363,8 @@ export class Story {
     if (this.scene) this.finish(true, 'leave');
     this.closeTalk();
     this.deferred = [];
-    // 撃破後の三段: 報酬の取得帯が出ている（次の部屋へ持ち越す）なら帯が消えてから。報酬を拾わずに出たら次の部屋で始める
-    const pp = this.pendingPost;
-    if (pp && !(pp.reward && this.g.textQ.has('banner:' + pp.reward))) { this.pendingPost = null; this.postGo = pp; }
+    // 撃破後の三段（TEXT §TX-2.1）: 始めずにボス部屋を出たら流さない。文は帳に「読まずに出た」で入れ、目的の短冊を更新する
+    if (this.pendingPost) this.postLeft(this.pendingPost);
     for (const a of [...this.actors.values()]) if (a.who === 'knot' || a.layer === 'fg') this.actors.delete(a.id);
   }
   onEnterRoom(def: RoomDef, first: boolean) {
@@ -527,11 +548,11 @@ export class Story {
   }
   /** S10 縫い留め（TEXT §9.2: 送り待ちの場面）: 語り 2 行（記憶の小窓）→ ほどく者の声 → 導きの糸が巻き戻る → 目的「芯へ ― 結び目 1/7」→ 解除。
    *  2 回目以降は記憶の文を出さず、記憶の小窓の絵を声の帯の左に添える（TEXT §8） */
-  private s10(full: boolean): Step[] {
+  private s10(full: boolean, ban?: Step): Step[] {
     const head: Step[] = full ? [{ t: 'caption', kind: 'memory', mem: 1, id: 's10', s: 3, beat: { id: 'memory1', kind: 'memory', k: 1 } }]
       : [{ t: 'fn', f: (s) => s.logSeen(['s10'], 'memory', 1) }];
     return [
-      { t: 'lock' }, { t: 'set', key: 'guide.on', v: 1 }, { t: 'set', key: 'guide.rewind', v: 0 }, ...head,
+      { t: 'lock' }, ...(ban ? [ban] : []), { t: 'set', key: 'guide.on', v: 1 }, { t: 'set', key: 'guide.rewind', v: 0 }, ...head,
       { t: 'caption', kind: 'voice', id: 'voiceB1', lines: [VOICE.B1], s: 2.5, beat: { id: 'voice1', kind: 'voice', k: 1 }, ...(full ? {} : { picMem: 1 as MemK }) }, { t: 'await' },
       { t: 'tween', key: 'guide.rewind', from: 0, to: 1, s: 0.5 }, { t: 'sfx', name: 'knot' }, { t: 'wait', s: 0.5 }, { t: 'set', key: 'guide.on', v: 0 },
       { t: 'flag', name: 'op.knot1' }, { t: 'objective' }, { t: 'unlock' },
@@ -539,8 +560,8 @@ export class Story {
   }
   /** 撃破後の三段（STORY §5.2・SW1。TEXT §9.2 で送り待ちの場面: ロックする）: d 守り手の声 → e 結び目の記憶（k の順）→ c ほどく者の声（k ごと）→（k4）a 語り
    *  → 目的の短冊の更新 → 解除。各文は送り待ち。2 回目以降は記憶の文を出さず、記憶の小窓の絵を守り手の帯の左に添える（TEXT §8） */
-  postScript(boss: string, k: number): Step[] {
-    const out: Step[] = [{ t: 'lock' }];
+  postScript(boss: string, k: number, ban?: Step): Step[] {
+    const out: Step[] = [{ t: 'lock' }, ...(ban ? [ban] : [])]; // 報酬を拾って始めた時は取得帯が 1 枚目（TEXT §TX-2.1）
     const memId = 'memory' + k, mk = Math.max(1, Math.min(7, k)) as MemK, memNew = !!LINES[memId] && !this.seen(memId);
     if (LINES['guard' + boss]) out.push({ t: 'caption', kind: 'guard', emblem: boss as GuardWho, id: 'guard' + boss, s: POST_DUR.guard, beat: { id: 'guard' + boss, kind: 'guard', k }, ...(LINES[memId] && !memNew ? { picMem: mk } : {}) });
     // 同じ k の記憶は 2 回目以降の周回では文を出さない（帳には「前に見た」で入る。P0 は絵が無いので出さない: §5.3）
@@ -555,7 +576,6 @@ export class Story {
     out.push({ t: 'await' }, { t: 'objective' }, { t: 'unlock' });
     return out;
   }
-  private startPost(boss: string) { const k = this.g.knotCount(); this.start('post' + boss, this.postScript(boss, k), false); }
 
   // ---------------------------------------------------------------- ★主軸イベント（STORY §6.2）
   /** 部屋の NPC の位置（ワールド px） */
@@ -645,28 +665,49 @@ export class Story {
   }
 
   // ---------------------------------------------------------------- 出来事の受け口
+  /** ボス撃破（TEXT §TX-2.1）: 三段・S10 は報酬を拾った瞬間にボス部屋の中で始める（取得帯が 1 枚目）。報酬が無ければ 1.0 秒後（まだボス部屋にいれば） */
   onBossKilled(id: string) {
     if (!/^B[1-7]$/.test(id)) return;
     const reward = BOSSES[id]?.reward ?? null;
     this.hold = { knots: this.g.knotCount() - 1, b1: id === 'B1' ? false : this.g.st.bosses.has('B1') };
     const item = reward && !this.g.st.has(reward) ? this.g.ents.find((e) => e.kind === 'item' && e.id === reward) : undefined;
-    this.pendingPost = { boss: id, reward: item ? reward : null, room: this.g.room.def.id };
+    this.pendingPost = { boss: id, reward: item ? reward : null, room: this.g.room.def.id, t: 0 };
     if (id === 'B1') { // 巣の奥の要の結び目がほどけ、金の糸になって A01 の出現位置へ
       const to = item ? { x: item.x + 8, y: item.y + 8 } : { x: NEST.x, y: NEST.y + 40 };
       this.actors.set('nest', { id: 'nest', who: 'knot', pose: 'run', x: NEST.x, y: NEST.y, facing: 1, layer: 'fg', u: 0, size: 18, state: 'unravel', to, uw: { a: 0, b: 1, t: 0, dur: 0.8 } });
     }
-    if (!item) { this.postGo = this.pendingPost; this.pendingPost = null; } // 次のフレームで（同じフレームで部屋を出たら次の部屋で）
   }
-  /** 取得の帯が消えた（OPENING S10・TEXT §3.4: 帯が薄れ終えた次のフレーム） */
-  onBannerGone(itemId: string | undefined) {
+  /** 報酬を拾った（Game.collectItem から）: 撃破した部屋で、その報酬なら取得帯を 1 枚目の送り待ちにして今のフレームで場面を始める。始めたら true */
+  startPostAt(itemId: string, data: BannerData, hasTut: boolean): boolean {
     const pp = this.pendingPost;
-    if (pp && pp.reward && pp.reward === itemId) { this.pendingPost = null; this.postNow(pp); }
+    if (!pp || pp.reward !== itemId || pp.room !== this.g.room?.def.id) return false;
+    if (this.auto) { this.postNow(pp); return false; } // ボット: 今までどおり（取得帯はキューへ、場面は即座に終わりの状態）
+    const ban: Step = { t: 'banner', data, hasTut };
+    if (pp.boss === 'B1') { const first = !this.seen('s10'); this.start('s10', this.s10(first, ban), first); }
+    else this.start('post' + pp.boss, this.postScript(pp.boss, this.g.knotCount(), ban), false);
+    const sc = this.scene; if (sc && !sc.auto) sc.runner.update(0, false); // ロックと取得帯を拾ったフレームで
+    return true;
   }
-  private postNow(pp = this.pendingPost) {
-    if (!pp) return;
-    if (pp === this.pendingPost) this.pendingPost = null;
+  private postNow(pp: { boss: string }) {
+    this.pendingPost = null;
     if (pp.boss === 'B1') { const first = !this.seen('s10'); this.start('s10', this.s10(first), first); }
-    else this.startPost(pp.boss);
+    else this.start('post' + pp.boss, this.postScript(pp.boss, this.g.knotCount()), false);
+  }
+  /** 三段を始めずにボス部屋を出た（TEXT §TX-2.1）: 文は帳へ「（読まずに出た）」。記憶・転は一度見たにしない。hold を外して目的を更新 */
+  private postLeft(pp: { boss: string }) {
+    this.pendingPost = null;
+    if (!this.auto) {
+      const k = this.g.knotCount(), mk = Math.max(1, Math.min(7, k));
+      if (pp.boss === 'B1') { this.logAdd({ id: 's10', kind: 'memory', mark: 'left', pic: 1 }); this.logAdd({ id: 'voiceB1', kind: 'voice', mark: 'left' }); this.setFlag('op.knot1'); }
+      else {
+        if (LINES['guard' + pp.boss]) this.logAdd({ id: 'guard' + pp.boss, kind: 'guard', mark: 'left' });
+        if (LINES['memory' + k]) this.logAdd({ id: 'memory' + k, kind: 'memory', mark: 'left', pic: mk });
+        if (VOICE_K[k]) this.logAdd({ id: 'voice' + k, kind: 'voice', mark: 'left' });
+        if (k === 4) this.logAdd({ id: this.seen('turn4') ? 'turn4s' : 'turn4', kind: 'narr', mark: 'left', pic: 'sato4' });
+      }
+      this.g.tele.emit('postLeft', { boss: pp.boss, room: this.g.room?.def.id ?? null });
+    }
+    this.hold = null; this.syncObjective();
   }
   /** 攻撃の判定が NPC に触れた: 小さく身をすくめる（当たり判定なし） */
   onAttackBox(box: { x: number; y: number; w: number; h: number }) {
@@ -708,12 +749,12 @@ export class Story {
     const b = this.talkB; if (!b) return;
     const c = b.cap;
     if (!c.full) { if (c.t >= ADV_FIRST) { c.full = true; c.fullT = c.t; } return; }
-    if (c.t - c.fullT < ADV_GUARD) return;
+    if (c.t - c.fullT < this.guardOf(c)) return;
     this.g.tele.emit('captionAdvance', { id: c.id, input, tFull: +c.fullT.toFixed(2), tPress: +c.t.toFixed(2), talk: true });
     c.gone = 0;
     b.i++;
     const n = this.npcs.find((q) => q.id === b.npc);
-    if (b.i < b.ids.length && n) b.cap = this.talkCap(n, b.ids[b.i]);
+    if (b.i < b.ids.length && n) b.cap = this.talkCap(n, b.ids[b.i]); // cardNow はその会話の残りにも（TEXT §TX-2.5）
     else this.talkB = null;
   }
   /** 吹き出しを閉じる（離れた・部屋を出た・ロックが始まった）。残りの文は帳に入る */
@@ -757,7 +798,8 @@ export class Story {
   // ---------------------------------------------------------------- 実行
   start(id: string, steps: Step[], first: boolean, instant = false) {
     if (this.scene) this.finish(true);
-    const sc: Scene = { id, story: this, runner: null as unknown as Runner, t: 0, first, locked: false, skipped: false, room: this.g.room?.def.id ?? '', tweens: [], auto: this.auto || instant, lockT: 0, waitT: 0 };
+    const sc: Scene = { id, story: this, runner: null as unknown as Runner, t: 0, first, locked: false, skipped: false, room: this.g.room?.def.id ?? '', tweens: [], auto: this.auto || instant, lockT: 0, waitT: 0,
+      moving: MOVING.test(id), nWait: 0, cardNow: null };
     sc.runner = new Runner(steps, sc);
     this.scene = sc;
     this.g.tele.emit('cutsceneStart', { id, first, room: sc.room, auto: sc.auto || undefined });
@@ -793,6 +835,7 @@ export class Story {
     this.scene = null;
     // 送り待ちの文は場面と一緒に消える（最後まで見た時は送り済みなので、薄れている文だけ残る）
     if (this.waitCap && this.waitCap.scene === sc.id) this.waitCap = null;
+    for (const c of this.caps) if (c.scene === sc.id && c.banner) { this.bannerDone(c); if (instant || c.gone < 0) { if (this.g.banner === c.banner.data) this.g.banner = null; } }
     this.caps = this.caps.filter((c) => c.scene !== sc.id || (!instant && c.gone >= 0));
     const wasLocked = sc.locked;
     sc.locked = false;
@@ -831,6 +874,17 @@ export class Story {
         if (kind === 'voice' && !c.vs) c.vs = voiceStageOf(st.beat?.k ?? this.g.knotCount());
         void mk;
         this.showWait(c);
+        break;
+      }
+      case 'banner': { // 取得帯を 1 枚目の送り待ちに（TEXT §TX-2.1）: 拾ったフレームが全文表示。停止の 0.8 秒も送り待ちに数える
+        const d = st.data, id = 'item:' + d.id;
+        if (instant) { if (!sc.auto) { this.logAdd({ id, kind: 'item' }); if (st.hasTut) g.addLesson('tut:' + d.id); } break; }
+        if (!sc.locked) this.lockOn(sc);
+        const c: Cap = { id, scene: sc.id, kind: 'banner', lines: [d.title, d.desc], t: 0, delay: 0, full: true, fullT: 0, wait: true, gone: -1, locked: true, banner: { data: d, hasTut: st.hasTut } };
+        d.hold = 0;
+        Object.defineProperty(d, 't', { get: () => (c.gone >= 0 ? c.gone : 0), configurable: true }); // 送り待ちの間は薄れない。送ったら 0.3 秒で薄れる
+        Object.defineProperty(d, 'wait', { get: () => this.capMark(c), configurable: true });
+        this.showWait(c); g.banner = d;
         break;
       }
       case 'await': case 'waitCap': break;
@@ -904,6 +958,8 @@ export class Story {
   }
   /** 送り待ちの文を出す（場面に 1 つ。前の文は送り済み） */
   private showWait(c: Cap) {
+    const sc = this.scene;
+    if (sc && c.scene === sc.id) { c.first = sc.moving && sc.nWait === 0; sc.nWait++; }
     this.waitCap = c;
     this.caps = this.caps.filter((x) => !(x.wait && x.gone < 0));
     this.showCap(c);
@@ -921,7 +977,24 @@ export class Story {
     this.caps.push(c); c.shown = true; this.g.tele.emit('captionShown', { id: c.id });
     if (c.beat) this.beat(c.beat.id, c.beat.kind, c.beat.k, c.pic ? { scene: c.pic } : undefined);
     if (c.onShow) { if (c.onShow.sfx) sfx(c.onShow.sfx); if (c.onShow.shake) this.g.shake(c.onShow.shake); }
-    this.logAdd({ id: c.id, kind: c.kind, who: c.who ? this.speakerOf(c.who) : undefined, pic: c.pic ?? (c.kind === 'memory' ? c.mem : c.picMem) });
+    this.logAdd({ id: c.id, kind: c.kind === 'banner' ? 'item' : c.kind, who: c.who ? this.speakerOf(c.who) : undefined, pic: c.pic ?? (c.kind === 'memory' ? c.mem : c.picMem) });
+  }
+  /** 取得帯を送った・場面が終わった: 主要能力の手ほどきの短冊は取得帯を送った時に（TEXT §TX-2.1） */
+  private bannerDone(c: Cap) {
+    const b = c.banner; if (!b || b.done) return;
+    b.done = true;
+    if (b.hasTut) this.g.addLesson('tut:' + b.data.id);
+  }
+  /** 1 枚目の規則（TEXT §TX-2.2）なら 1.0 秒、ほかは 0.5 秒 */
+  private guardOf(c: Cap): number { return c.first ? ADV_GUARD_FIRST : ADV_GUARD; }
+  /** 送り待ちの印と「次へ」の札（TEXT §2.4・§TX-2.4・§TX-2.5）: 印は全文＋受付（0.5／1 枚目 1.0）から。札は印から 2.5 秒、攻撃（話しかけは跳・攻撃）を押した後は印と同時に */
+  capMark(c: Cap): { waitT: number; next: string | null; why: 'wait' | 'attack' | 'jump' | null } | null {
+    if (!(c.wait || c.talk) || c.gone >= 0 || !c.full) return null;
+    const gd = this.guardOf(c); if (c.t - c.fullT < gd) return null;
+    const waitT = c.t - c.fullT - gd;
+    const now = c.talk ? (this.talkB?.cap === c ? this.talkB.cardNow ?? null : null) : (this.scene && this.scene.id === c.scene ? this.scene.cardNow : null);
+    const why = waitT >= NEXT_CARD ? (c.cardShown && now ? now : 'wait') : now;
+    return { waitT, next: why ? hintText(c.talk ? 'talkCard' : 'nextCard', this.g.input) : null, why };
   }
   dropCap(c: Cap) { this.caps = this.caps.filter((x) => x !== c); }
   /** 送り待ち・話しかけの文の字送りと、送った文の薄れ（時間で消える文はキューが進める） */
@@ -932,6 +1005,11 @@ export class Story {
       c.t += dt;
       if (!c.full && (c.t - c.delay) * CHAR_RATE >= c.lines.join('').length) { c.full = true; c.fullT = c.t; }
     }
+    for (const c of this.caps) { // 「次へ」の札が出た（TEXT §TX-2.4: nextCardShown）
+      if (c.cardShown || c.gone >= 0 || !(c.wait || c.talk)) continue;
+      const m = this.capMark(c); if (m?.next) { c.cardShown = true; this.g.tele.emit('nextCardShown', { id: c.id, why: m.why }); }
+    }
+    for (const c of this.caps) if (c.banner && c.gone >= 0.3 && this.g.banner === c.banner.data) this.g.banner = null;
     this.caps = this.caps.filter((c) => c.gone < 0 || c.gone < (c.kind === 'voice' ? 0.4 : 0.3));
     // 話しかけた吹き出し: 話者から 3 タイル以上離れたら閉じる（TEXT §5.1）
     const b = this.talkB;
@@ -946,9 +1024,18 @@ export class Story {
     const c = this.waitCap;
     if (!c || c.gone >= 0) return;
     if (!c.full) { if (c.t - c.delay >= ADV_FIRST) { c.full = true; c.fullT = c.t; } return; }
-    if (c.t - c.fullT < ADV_GUARD) return;
-    this.g.tele.emit('captionAdvance', { id: c.id, input, tFull: +c.fullT.toFixed(2), tPress: +c.t.toFixed(2) });
+    if (c.t - c.fullT < this.guardOf(c)) return;
+    // 1 枚目（TEXT §TX-2.2）: 直前 0.6 秒に送りの押下があれば受け付けない（窓だけ延びる）
+    const quiet = this.g.tele.rt - this.advPrev;
+    if (c.first && input !== 'auto' && quiet < ADV_QUIET - 1e-6) return;
+    this.g.tele.emit('captionAdvance', { id: c.id, input, tFull: +c.fullT.toFixed(2), tPress: +c.t.toFixed(2), first: c.first || undefined, quiet: c.first ? +Math.min(99, quiet).toFixed(2) : undefined });
     c.gone = 0; this.waitCap = null;
+    if (c.banner) this.bannerDone(c);
+  }
+  /** 毎ステップの頭（Game.step）: 送りの入力の押下の時刻を記録する（ロックの前から。TEXT §TX-2.2） */
+  notePress(inp: Input) {
+    this.advPrev = this.lastAdvPress;
+    if (inp.pressed('jump') || inp.pressed('up') || inp.pressed('ok') || this.advance) this.lastAdvPress = this.g.tele.rt;
   }
 
   // ---------------------------------------------------------------- 毎ステップ（Game.step から）
@@ -963,18 +1050,25 @@ export class Story {
     const src = (['jump', 'up', 'ok'] as const).find((a) => inp.pressed(a) && !this.heldAtLock.has(a));
     if (src || this.advance) this.doAdvance(src ?? 'tap');
     this.advance = false;
+    // 攻撃は送りにしない（§2.2）が、送り待ちの文の札をその場で出す（TEXT §TX-2.4。Enter は ok なので除く）
+    const sc = this.scene;
+    if (sc && this.waitCap && this.waitCap.scene === sc.id && inp.pressed('attack') && !inp.pressed('ok') && !sc.cardNow) sc.cardNow = 'attack';
     inp.consume('pause'); inp.consume('map');
   }
   update(dt: number) {
     const g = this.g;
     if (this.skipArm > 0) this.skipArm = Math.max(0, this.skipArm - dt);
+    // 話しかけた吹き出しが出ている間に跳・攻撃・Enter を押した（ツムギは跳ぶ・斬る）: 札をその場で、その会話の残りは印と同時に（TEXT §TX-2.5）
+    if (this.talkB && !this.locked && !this.talkB.cardNow) { const inp = g.input; const w = inp.pressed('jump') ? 'jump' : inp.pressed('attack') || inp.pressed('ok') ? 'attack' : null; if (w) this.talkB.cardNow = w; }
     if (this.postUnlockT > 0) { this.postUnlockT -= dt; g.input.consume('jump'); g.input.consume('attack'); }
     if (this.objHiT > 0) this.objHiT = Math.max(0, this.objHiT - dt);
     this.guideT += dt;
     if (this.tugU >= 0) { this.tugU += dt / 0.3; if (this.tugU >= 1) this.tugU = -1; }
     if (this.coreTugOn() && !this.locked && g.mode === 'play') { this.tugT += dt; if (this.tugT >= 25) { this.tugT = 0; this.tugU = 0; } } else this.tugT = Math.min(this.tugT, 20);
     // 起点（1 フレームに 1 本まで。ボス戦・死亡・フェード中は見ない）
-    if (!this.scene && this.postGo && g.mode === 'play' && g.fadeT <= 0.1 && g.freezeT <= 0) { const pp = this.postGo; this.postGo = null; this.postNow(pp); }
+    // 報酬が無い撃破の三段（TEXT §TX-2.1）: 撃破から 1.0 秒、まだボス部屋にいれば（ボットは次のフレームで）
+    const pp = this.pendingPost;
+    if (pp && !pp.reward && g.mode === 'play') { pp.t += dt; if (pp.t >= (this.auto ? 0 : POST_NOREWARD) && !this.scene && g.room?.def.id === pp.room && g.fadeT <= 0.1) this.postNow(pp); }
     if (!this.scene && g.mode === 'play' && !g.bossActive && g.fadeT <= 0.1 && g.freezeT <= 0) this.triggers();
     const sc = this.scene;
     if (sc) {
@@ -983,7 +1077,7 @@ export class Story {
       const w = this.waitCap;
       if (sc.runner.blocked) { sc.runner.blockT += dt; if (w && w.t >= w.delay) sc.waitT += dt; }
       // テスト用の自動送り（__mv.op.autoAdvance）
-      if (this.autoAdv !== null && w && w.full && w.t - w.fullT >= ADV_GUARD + this.autoAdv) this.doAdvance('auto');
+      if (this.autoAdv !== null && w && w.full && w.t - w.fullT >= this.guardOf(w) + this.autoAdv) this.doAdvance('auto');
       for (const tw of sc.tweens) { tw.t += dt; const k = Math.min(1, tw.t / tw.dur); tw.set(tw.from + (tw.to - tw.from) * k); }
       sc.tweens = sc.tweens.filter((tw) => tw.t < tw.dur);
       if (sc.runner.update(dt, false)) this.finish(false);
@@ -1025,41 +1119,62 @@ export class Story {
     if (this.auto) return false;
     const first = !this.seen('end');
     const sheets = ENDING_SHEETS.map((e) => e.dur[first ? 0 : 1]);
-    this.endingPre = { t: 0, dur: sheets.reduce((a, b) => a + b, 0), sheet: 0, st: 0, sheets, first, sub: 0, ct: -(first ? 0.45 : 0.2), full: false, fullT: 0, waitT: 0 };
+    const inp = this.g.input;
+    this.endingPre = { t: 0, dur: sheets.reduce((a, b) => a + b, 0), sheet: 0, st: 0, sheets, first, sub: 0, ct: -(first ? 0.45 : 0.2), full: false, fullT: 0, waitT: 0,
+      held: new Set((['jump', 'up', 'ok'] as const).filter((a) => inp.held(a))), cardNow: null, cardShown: false };
+    this.skipArm = 0;
     this.markSeen('end');
-    this.g.tele.emit('cutsceneStart', { id: 'end', first });
+    this.g.tele.emit('cutsceneStart', { id: 'end', first, room: this.g.room?.def.id ?? null });
     this.beat(ENDING_SHEETS[0].id, 'ending');
     this.logAdd({ id: 'end1', kind: 'narr' });
     if (!first) this.logSeen(['end1v'], 'voice');
     return true;
   }
+  /** エンディングのいまの文が 1 枚目の規則か（TEXT §TX-2.2・§TX-2.6: B8 を斬った直後に始まる一枚目の本文） */
+  private endFirst(): boolean { const e = this.endingPre; return !!e && e.sheet === 0 && e.sub === 0; }
   /** いまの枚の文（main の描画用。TEXT §2.6）: chars は本文の出した字数、voice は end1v（一枚目の 2 つ目の送りの後）、
-   *  wait は送り待ちの印（全文＋0.5 秒から。値は印が出てからの秒）、next は「次へ」の札（印から 2.5 秒） */
-  endingLines(): { lines: string[]; voice: string[] | null; id: string; chars: number; vchars: number; wait: number; next: string | null } | null {
+   *  wait は送り待ちの印（全文＋0.5 秒、一枚目の本文は 1.0 秒から。値は印が出てからの秒）、next は「次へ」の札（印から 2.5 秒。攻撃の後は印と同時: TX-2.4）、
+   *  skip は中断 1 回目の札「もう一度 {pause} で飛ばす」の進み（0..1。null は出さない: TX-2.6） */
+  endingLines(): { lines: string[]; voice: string[] | null; id: string; chars: number; vchars: number; wait: number; next: string | null; skip: number | null; skipText: string; skipTag: boolean } | null {
     const e = this.endingPre; if (!e) return null;
     const id = ENDING_SHEETS[e.sheet].id, n = Math.max(0, Math.floor(e.ct * CHAR_RATE));
     const voice = id === 'end1' && e.sub >= 1 ? LINES.end1v.map((l) => fillKeys(l, this.g.input)) : null;
-    const wait = e.full && e.ct - e.fullT >= ADV_GUARD ? e.ct - e.fullT - ADV_GUARD : -1;
+    const gd = this.endFirst() ? ADV_GUARD_FIRST : ADV_GUARD;
+    const wait = e.full && e.ct - e.fullT >= gd ? e.ct - e.fullT - gd : -1;
     return { id, lines: LINES[id] ?? [], voice, chars: e.sub >= 1 ? Infinity : e.full ? Infinity : n, vchars: e.sub >= 1 ? (e.full ? Infinity : n) : 0, wait,
-      next: wait >= NEXT_CARD ? hintText('nextCard', this.g.input) : null };
+      next: wait >= 0 && (wait >= NEXT_CARD || e.cardNow) ? hintText('nextCard', this.g.input) : null,
+      skip: this.skipArm > 0 ? 1 - this.skipArm / 2 : null, skipText: hintText('skipAgain', this.g.input), skipTag: this.g.input.source === 'touch' };
   }
-  /** エンディングを進める（TEXT §2.6）。3 枚とも送り待ち: 跳・↑・Enter（ok）・タップで ①/②、中断（Esc・Start）で全部飛ばす。終わったら（飛ばしたら）true */
+  /** タッチの「飛ばす ▸▸」の札をエンディングでタップした（TEXT §TX-2.6: ロック中と同じく 1 タップで飛ばす） */
+  skipEnding(inp: Input): boolean { return this.endingPre ? this.endEnding(inp, true) : true; }
+  /** エンディングを進める（TEXT §2.6・§TX-2.6）。3 枚とも送り待ち: 跳・↑・Enter（ok）・タップで ①/②。中断（Esc・P・Start）は 1 回目で札、2 秒以内の 2 回目で飛ばす。終わったら（飛ばしたら）true */
   stepEnding(dt: number, inp: Input): boolean {
     const e = this.endingPre; if (!e) return true;
     e.t += dt; e.st = Math.min(e.st + dt, Math.max(e.st, e.sheets[e.sheet])); e.ct += dt;
+    if (this.skipArm > 0) this.skipArm = Math.max(0, this.skipArm - dt);
     const el = this.endingLines()!, n = (e.sub >= 1 ? el.voice ?? [] : el.lines).join('').length;
     if (!e.full && e.ct * CHAR_RATE >= n) { e.full = true; e.fullT = e.ct; }
     if (e.full) e.waitT += dt;
-    if (inp.pressed('pause')) return this.endEnding(inp, true);
-    const press = (['jump', 'up', 'ok'] as const).find((a) => inp.pressed(a)) ?? (this.advance ? 'tap' : null);
+    if (inp.pressed('pause')) { if (this.skipArm > 0) return this.endEnding(inp, true); this.skipArm = 2; inp.consume('pause'); }
+    // 攻撃は送りにしない。札をその場で（残りの枚は印と同時に: TX-2.4）
+    if (inp.pressed('attack') && !inp.pressed('ok') && !e.cardNow) e.cardNow = 'attack';
+    const elNow = this.endingLines()!;
+    if (elNow.next && !e.cardShown) { e.cardShown = true; this.g.tele.emit('nextCardShown', { id: e.sub >= 1 ? 'end1v' : el.id, why: elNow.wait >= NEXT_CARD ? 'wait' : e.cardNow ?? 'wait' }); }
+    // ロック開始（エンディングの始まり）に押されていた入力は、一度離すまで数えない（TX-2.2）
+    for (const a of [...e.held]) if (!inp.held(a)) e.held.delete(a);
+    const press = (['jump', 'up', 'ok'] as const).find((a) => inp.pressed(a) && !e.held.has(a)) ?? (this.advance ? 'tap' : null);
     this.advance = false;
     let go = !!press;
-    if (!go && this.autoAdv !== null && e.full && e.ct - e.fullT >= ADV_GUARD + this.autoAdv) go = true;
+    const first = this.endFirst(), gd = first ? ADV_GUARD_FIRST : ADV_GUARD;
+    if (!go && this.autoAdv !== null && e.full && e.ct - e.fullT >= gd + this.autoAdv) go = true;
     if (!go) return false;
     if (!e.full) { if (e.ct >= ADV_FIRST) { e.full = true; e.fullT = e.ct; } return false; }
-    if (e.ct - e.fullT < ADV_GUARD) return false;
-    this.g.tele.emit('captionAdvance', { id: e.sub >= 1 ? 'end1v' : el.id, input: press ?? 'auto', tFull: +e.fullT.toFixed(2), tPress: +e.ct.toFixed(2) });
+    if (e.ct - e.fullT < gd) return false;
+    const quiet = this.g.tele.rt - this.advPrev;
+    if (first && press && quiet < ADV_QUIET - 1e-6) return false;
+    this.g.tele.emit('captionAdvance', { id: e.sub >= 1 ? 'end1v' : el.id, input: press ?? 'auto', tFull: +e.fullT.toFixed(2), tPress: +e.ct.toFixed(2), first: first || undefined, quiet: first ? +Math.min(99, quiet).toFixed(2) : undefined });
     inp.clearAll();
+    e.cardShown = false;
     if (el.id === 'end1' && e.sub === 0 && e.first) { e.sub = 1; e.ct = 0; e.full = false; e.fullT = 0; this.logAdd({ id: 'end1v', kind: 'voice' }); return false; }
     if (e.sheet < e.sheets.length - 1) {
       e.sheet++; e.st = 0; e.sub = 0; e.ct = -(e.first ? 0.45 : 0.2); e.full = false; e.fullT = 0;
@@ -1070,14 +1185,17 @@ export class Story {
   }
   private endEnding(inp: Input, skipped: boolean): boolean {
     const e = this.endingPre!;
-    if (skipped) for (let i = e.sheet + 1; i < ENDING_SHEETS.length; i++) this.logAdd({ id: ENDING_SHEETS[i].id, kind: 'narr', mark: 'skip' });
+    if (skipped) { // まだ出ていない枚の文と、初回でまだ足していない end1v を帳へ「（飛ばした）」（TX-2.6）
+      if (e.first && e.sheet === 0 && e.sub === 0) this.logAdd({ id: 'end1v', kind: 'voice', mark: 'skip' });
+      for (let i = e.sheet + 1; i < ENDING_SHEETS.length; i++) this.logAdd({ id: ENDING_SHEETS[i].id, kind: 'narr', mark: 'skip' });
+    }
     this.g.tele.emit('cutsceneEnd', { id: 'end', skipped, dur: Math.round(e.t * 100) / 100, wait: Math.round(e.waitT * 100) / 100, sheet: e.sheet });
-    this.endingPre = null; inp.clearAll(); return true;
+    this.endingPre = null; this.skipArm = 0; inp.clearAll(); return true;
   }
 
   // ---------------------------------------------------------------- 詞書の帳（TEXT §7）
   /** 帳に入れる（新しい順。同じ id が既にあれば先頭へ移す。80 件まで） */
-  logAdd(e: { id: string; kind: string; who?: string; mark?: 'skip' | 'seen'; pic?: number | 'sato4' }) {
+  logAdd(e: { id: string; kind: string; who?: string; mark?: 'skip' | 'seen' | 'left'; pic?: number | 'sato4' }) {
     if (this.auto && this.scene?.auto) return;
     const log = this.g.st.log;
     const i = log.findIndex((x) => x.id === e.id); if (i >= 0) log.splice(i, 1);
@@ -1162,7 +1280,7 @@ export class Story {
     if (sv.tsumugi) v.tsumugi = { nod: sv.tsumugi.nod, tug: sv.tsumugi.tug, raise: !!sv.tsumugi.raise };
     // 画面座標（HUD）
     if (this.shownObj && g.mode !== 'map') v.objective = { text: this.shownObj.text, icon: this.shownObj.icon, hi: this.objHiT / 3 };
-    const caps = this.caps.map((c) => this.capView(c));
+    const caps = this.caps.filter((c) => c.kind !== 'banner').map((c) => this.capView(c)); // 取得帯は HUD の取得帯で描く
     if (caps.length) v.captions = caps;
     if (this.locked && g.input.source === 'touch') v.skipTag = true;
     if (this.skipArm > 0 && this.locked) { v.skipHint = 1 - this.skipArm / 2; v.skipText = hintText('skipAgain', g.input); }
@@ -1213,7 +1331,7 @@ export class Story {
     const lines = c.lines; // 出した時に今の表記で埋めた（DESIGN §3.1.4・TEXT §1）
     const it = c.timed;
     const out = c.gone >= 0 ? c.gone / (c.kind === 'voice' ? 0.4 : 0.3) : it && it.full && it.t > it.hold ? (it.t - it.hold) / (c.kind === 'voice' ? 0.4 : 0.3) : 0;
-    const cv: CaptionView = { kind: c.kind, lines, chars: c.full ? Infinity : Math.max(0, Math.floor((c.t - c.delay) * CHAR_RATE)), inT: c.t, outK: Math.min(1, out) };
+    const cv: CaptionView = { kind: c.kind as CaptionView['kind'], lines, chars: c.full ? Infinity : Math.max(0, Math.floor((c.t - c.delay) * CHAR_RATE)), inT: c.t, outK: Math.min(1, out) };
     if (c.emblem) cv.emblem = c.emblem; if (c.mem) cv.memory = c.mem; if (c.pic) cv.scene = c.pic; if (c.vs && c.vs > 1) cv.voiceStage = c.vs;
     if (c.picMem) cv.picMem = c.picMem;
     if (c.kind === 'say') {
@@ -1222,12 +1340,10 @@ export class Story {
       if (n?.name) cv.speaker = n.name;
       if (n) cv.anchor = { x: (n.ov?.x ?? n.x) - g.cam.x, y: n.feet - headTop(n.who) - g.cam.y };
     }
-    // 送り待ちの印（TEXT §2.4）: 全文＋0.5 秒から（送り待ち・話しかけた吹き出し）。印から 2.5 秒で「次へ」の札
-    if ((c.wait || c.talk) && c.gone < 0 && c.full && c.t - c.fullT >= ADV_GUARD) {
-      cv.wait = true; cv.waitT = c.t - c.fullT - ADV_GUARD;
-      if (cv.waitT >= NEXT_CARD && c.wait) cv.next = hintText('nextCard', inp);
-      if (c.talk) cv.next = undefined;
-    }
+    // 送り待ちの印（TEXT §2.4・§TX-2.2）: 全文＋0.5 秒（1 枚目は 1.0 秒）から（送り待ち・話しかけた吹き出し）。印から 2.5 秒（攻撃の後は印と同時）で「次へ」の札
+    const m = this.capMark(c);
+    if (m) { cv.wait = true; cv.waitT = m.waitT; if (m.next) cv.next = m.next; }
+    void inp;
     return cv;
   }
   /** 話しかけた吹き出しの画面の矩形（タッチの送り用。描画側の captionRect で作る: main から渡す） */
@@ -1236,7 +1352,7 @@ export class Story {
   state(): OpState {
     const q = this.g.textQ;
     return { scene: this.scene?.id ?? null, locked: this.locked, t: Math.round((this.scene?.t ?? 0) * 100) / 100, auto: this.auto, flags: [...this.flags], seen: [...this.seenSet],
-      objective: this.shownObj?.text ?? null, captions: this.caps.filter((c) => c.gone < 0).map((c) => ({ id: c.id, kind: c.kind, lines: c.lines })),
+      objective: this.shownObj?.text ?? null, captions: this.caps.filter((c) => c.gone < 0 && c.kind !== 'banner').map((c) => ({ id: c.id, kind: c.kind, lines: c.lines })),
       npcs: this.visibleNpcs().map((n) => ({ id: n.id, who: n.who, x: Math.round(n.ov?.x ?? n.x) })), rift: this.riftStage(),
       endingPre: this.endingPre && { t: this.endingPre.t, dur: this.endingPre.dur, sheet: this.endingPre.sheet, sheetT: this.endingPre.st, sheets: [...this.endingPre.sheets] }, skipArmed: this.skipArm > 0,
       k: this.shown().knots, stage: this.stage(), queued: q.q.map((x) => x.key),

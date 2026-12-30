@@ -8,9 +8,29 @@ import { knot } from './props';
 import { hintText } from '../hints';
 import { drawFolk, drawYori } from './npc';
 import { OP_DEMO, drawKanameKnot } from './opening';
-import { drawWaitMark } from './caption';
+import { cardRectAt, drawNextCard, drawWaitMark, markRectAt, type CapLayout } from './caption';
 /** エンディングの 3 枚の文（TEXT §2.6）: chars 本文の出した字数・vchars end1v の字数・wait 送り待ちの印が出てからの秒（-1 は出ていない）・next 「次へ」の札 */
 export interface EndText { chars: number; vchars: number; wait: number; next: string | null }
+type R4 = { x: number; y: number; w: number; h: number };
+let endProbe: CanvasRenderingContext2D | null = null;
+/** エンディングの 3 枚の帯・字・印・札の矩形（TEXT §TX-2.3: 位置は今のまま。end1v の札だけ字に重なるので字の下へ） */
+export function endingLayout(i: number, lines: string[], voice: string[] | null, tx: EndText): CapLayout {
+  const W = VIEW_W, x = endProbe ??= bake(1, 1, 1).x;
+  const tbox = (ls: string[], cx: number, y0: number, lh: number, size: number): R4 => {
+    x.font = fontM(size); let l = 1e9, r = -1e9, t = 1e9, b = -1e9;
+    ls.forEach((ln, j) => { const m = x.measureText(ln), y = y0 + j * lh; l = Math.min(l, cx - m.width / 2); r = Math.max(r, cx + m.width / 2); t = Math.min(t, y - (m.actualBoundingBoxAscent || size * 0.88)); b = Math.max(b, y + (m.actualBoundingBoxDescent || size * 0.12)); });
+    return { x: l - 0.5, y: t - 0.5, w: r - l + 1, h: b - t + 1 };
+  };
+  if (voice) { // ほどく者の最後の一言（帯なし）
+    const cy = VIEW_H / 2 + 24, tr = tbox(voice, W / 2, cy + 46, 14, 10), mx = W / 2 + (tr.w - 1) / 2 + 4, my = cy + 46 + (voice.length - 1) * 14 + 2;
+    const mk = markRectAt(mx + 10, my + 2);
+    return { rect: tr, textRect: tr, box: tr, markRect: tx.wait >= 0 ? mk : null, nextRect: tx.wait >= 0 && tx.next ? cardRectAt(tx.next, mk.x + mk.w, my + 3 + 8) : null };
+  }
+  const village = i >= 2, msg = village ? [lines.join('')] : lines;
+  const bw = village ? 176 : 220, bh = village ? 22 : 12 + lines.length * 15, rect = { x: Math.round(W / 2 - bw / 2), y: 6, w: bw, h: bh };
+  const tr = tbox(msg, W / 2, village ? 21 : 22, 15, 11), rx = Math.round(W / 2 + bw / 2);
+  return { rect, textRect: tr, box: rect, markRect: tx.wait >= 0 ? markRectAt(rx, 6 + bh) : null, nextRect: tx.wait >= 0 && tx.next ? cardRectAt(tx.next, rx - 10 - 3, 6 + bh - 2) : null };
+}
 /** 焼いた帯の文字を字数まで（行ごと）。帯の上の文字は中央揃え */
 function endLines(ctx: CanvasRenderingContext2D, lines: string[], chars: number, cx: number, y0: number, lh: number, color: string, size: number) {
   let left = chars;
@@ -506,7 +526,7 @@ export function drawEndingVillage(ctx: CanvasRenderingContext2D, t: number, dur:
     const b = cachedUI('endVillageBand', bw, bh, s, (x) => { kotobaBand(x, bw, bh, hashStr(msg), 0.93, true); });
     ctx.save(); ctx.globalAlpha = tx ? 1 : Math.min(1, (t - 0.4) / 0.25); put(ctx, b, Math.round(W / 2 - bw / 2), 6);
     endLines(ctx, [msg], tx ? tx.chars : Infinity, W / 2, 21, 15, P.sumi, 11);
-    if (tx && tx.wait >= 0) drawWaitMark(ctx, Math.round(W / 2 + bw / 2) - 10, 6 + bh - 2, tx.wait, P.sumi, tx.next ?? undefined);
+    if (tx && tx.wait >= 0) { drawWaitMark(ctx, Math.round(W / 2 + bw / 2) - 10, 6 + bh - 2, tx.wait, P.sumi); const L = endingLayout(2, lines ?? [msg], null, tx); if (L.nextRect && tx.next) drawNextCard(ctx, L.nextRect, tx.next); }
     ctx.restore();
   }
   // 0〜0.4 秒で胡粉から溶け出す（絵の終わりは最後の形で止まる: TEXT §2.6。送られるまで胡粉のフェードはしない）
@@ -533,13 +553,16 @@ export function drawEndingSheet(ctx: CanvasRenderingContext2D, i: number, t: num
     const b = cachedUI('endSheetBand:' + msg, bw, bh, s, (x) => { kotobaBand(x, bw, bh, hashStr(msg), 0.93, true); });
     ctx.save(); ctx.globalAlpha = tx ? 1 : Math.min(1, (t - 0.2) / 0.25); put(ctx, b, Math.round(W / 2 - bw / 2), 6);
     endLines(ctx, lines, tx ? tx.chars : Infinity, W / 2, 22, 15, P.sumi, 11);
-    if (tx && tx.wait >= 0 && !voice) drawWaitMark(ctx, Math.round(W / 2 + bw / 2) - 10, 6 + bh - 2, tx.wait, P.sumi, tx.next ?? undefined);
+    if (tx && tx.wait >= 0 && !voice) { drawWaitMark(ctx, Math.round(W / 2 + bw / 2) - 10, 6 + bh - 2, tx.wait, P.sumi); const L = endingLayout(i, lines, null, tx); if (L.nextRect && tx.next) drawNextCard(ctx, L.nextRect, tx.next); }
     ctx.restore();
   }
   // ほどく者の最後の一言（d の色＝金泥の文字）。一枚目の 2 つ目の送りで本文の下に足す（TEXT §2.6）
   if (voice && (tx ? tx.vchars > 0 : t > dur * 0.5)) {
     ctx.save(); ctx.globalAlpha = tx ? 1 : Math.min(1, (t - dur * 0.5) / 0.3); endLines(ctx, voice, tx ? tx.vchars : Infinity, cx, cy + 46, 14, P.kindei, 10);
-    if (tx && tx.wait >= 0) { ctx.font = fontM(10); const vw = Math.max(...voice.map((l) => ctx.measureText(l).width)); drawWaitMark(ctx, cx + vw / 2 + 4, cy + 46 + (voice.length - 1) * 14 + 2, tx.wait, P.kindei, tx.next ?? undefined); }
+    if (tx && tx.wait >= 0) { // 印は字の右、札は字に重ならないよう印の下（TEXT §TX-2.3）
+      const L = endingLayout(i, lines, voice, tx); drawWaitMark(ctx, L.markRect!.x, L.markRect!.y + 9, tx.wait, P.kindei);
+      if (L.nextRect && tx.next) drawNextCard(ctx, L.nextRect, tx.next, P.kindei);
+    }
     ctx.restore();
   }
   const a = t < 0.25 ? 1 - t / 0.25 : 0;

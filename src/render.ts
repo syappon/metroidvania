@@ -9,6 +9,7 @@ import { drawDecos } from './deco';
 import { artOn, drawWorldArt, drawHudArt } from './art';
 import { hudTouch } from './mobile/layout';
 import { getOpView, type OpView } from './art/opening';
+import { touchRects } from './art/hud';
 
 function shade(hex: string, k: number): string {
   const n = parseInt(hex.slice(1), 16);
@@ -185,28 +186,81 @@ function drawOpWorldClassic(ctx: CanvasRenderingContext2D, op: OpView, g: Game, 
     ctx.strokeStyle = 'rgba(30,26,23,0.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (op.guide.tx - sx) / d * L, sy + (op.guide.ty - sy) / d * L); ctx.stroke();
   }
 }
-function drawOpHudClassic(ctx: CanvasRenderingContext2D, op: OpView, time: number) {
-  if (op.objective) { const a = op.objective.hi > 0 ? 1 : 0.7; ctx.globalAlpha = a; text(ctx, `▸ ${op.objective.text}`, 6, 40, op.objective.hi > 0 ? '#ffe8a0' : '#e0d8c0', 'left', 9); ctx.globalAlpha = 1; }
+type R4 = { x: number; y: number; w: number; h: number };
+let cprobe: CanvasRenderingContext2D | null = null;
+const GOTHIC = (size: number) => `${size}px "Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif`;
+/** 旧描画の字の外接矩形（中央揃え。text() と同じ字体） */
+function textBoxC(lines: string[], cx: number, y0: number, lh: number, size: number): R4 | null {
+  if (!lines.length) return null;
+  const x = cprobe ??= document.createElement('canvas').getContext('2d')!; x.font = GOTHIC(size);
+  let l = 1e9, r = -1e9, t = 1e9, b = -1e9;
+  lines.forEach((ln, j) => { const m = x.measureText(ln), y = y0 + j * lh; l = Math.min(l, cx - m.width / 2); r = Math.max(r, cx + m.width / 2 + 0.5); t = Math.min(t, y - (m.actualBoundingBoxAscent || size * 0.88)); b = Math.max(b, y + 0.5 + (m.actualBoundingBoxDescent || size * 0.12)); });
+  return { x: l - 0.5, y: t - 0.5, w: r - l + 1, h: b - t + 1 };
+}
+const hitR = (a: R4, b: R4) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+/** 旧描画の「次へ」の札（TEXT §TX-2.3 と同じ規則: 帯の外、下 3px・右寄せ。吹き出しは糸と反対の側。入らなければ上） */
+function placeCardC(label: string, band: R4, avoid: R4[], side: 'L' | 'R' = 'R', above = 13): R4 {
+  const x = cprobe ??= document.createElement('canvas').getContext('2d')!; x.font = GOTHIC(8);
+  const w = Math.ceil(x.measureText(label).width) + 2, h = 10, cx = (v: number) => Math.max(2, Math.min(VIEW_W - 2 - w, Math.round(v)));
+  const x0 = side === 'L' ? band.x + 2 : band.x + band.w - 2 - w;
+  const bad = (c: R4) => c.y + c.h > VIEW_H - 4 || c.y < 2 || avoid.some((a) => hitR(c, a));
+  const cands = [{ x: cx(x0), y: band.y + band.h + 3, w, h }, { x: cx(x0), y: band.y - above, w, h }, { x: cx(band.x + 2), y: band.y + band.h + 3, w, h }];
+  return cands.find((c) => !bad(c)) ?? cands[0];
+}
+/** 旧描画で避ける矩形（左上の体力・糸量、目的、右上の部屋名、タッチの操作部） */
+export function classicAvoid(g: Game, op: OpView | null): R4[] {
+  const st = g.st, out: R4[] = [{ x: 4, y: 4, w: Math.max(st.maxHp * 13 + 6, st.maxEnergy * 1.6 + 4), h: 24 }, { x: VIEW_W - 130 - hudTouch.roomShift, y: 4, w: 126, h: 16 }];
+  if (op?.objective) out.push({ x: 4, y: 31, w: op.objective.text.length * 9 + 16, h: 12 });
+  return [...out, ...touchRects(g)];
+}
+export type CLayout = { kind: string; rect: R4; textRect: R4 | null; markRect: R4 | null; nextRect: R4 | null; box: R4 };
+/** 旧描画（#classic）の帯の配置（drawOpHudClassic と同じ。テスト用にも） */
+export function classicCaptionLayouts(g: Game, op: OpView | null = getOpView()): CLayout[] {
+  const out: CLayout[] = []; if (!op) return out;
+  const avoid = classicAvoid(g, op);
   let topY = 6;
   for (const c of op.captions ?? []) {
-    const lines = c.lines; let left = c.chars;
-    const shown = lines.map((l) => { const n = Math.max(0, Math.min(l.length, left)); left -= l.length; return l.slice(0, n); });
-    const a = Math.min(1, c.inT / 0.2) * (1 - Math.min(1, c.outK)); if (a <= 0) continue;
-    const w = 220, h = 8 + lines.length * 13;
+    const w = 220, h = 8 + c.lines.length * 13;
     let x = VIEW_W / 2 - w / 2, y = topY;
     if (c.kind === 'say' && c.anchor) { x = Math.max(6, Math.min(VIEW_W - w - 6, c.anchor.x - w / 2)); y = Math.max(46, Math.min(VIEW_H - h - 6, c.anchor.y - h - 8)); } else topY += h + 4;
+    const rect = { x, y, w, h }, side = c.kind === 'say' && c.anchor && Math.max(x + 6, Math.min(x + w - 6, c.anchor.x)) > x + w / 2 ? 'L' : 'R';
+    out.push({ kind: c.kind, rect, box: rect, textRect: textBoxC(c.lines, x + w / 2, y + 15, 13, 10), markRect: c.wait ? { x: x + w - 12, y: y + h - 12, w: 7, h: 10 } : null,
+      nextRect: c.wait && c.next ? placeCardC(c.next, rect, avoid, side, c.kind === 'say' ? 7 + 13 : 13) : null });
+  }
+  return out;
+}
+/** 旧描画の取得帯の配置 */
+export function classicBannerLayout(g: Game): CLayout | null {
+  const b = g.banner; if (!b) return null;
+  const bY = b.low ? 150 : g.lesson ? 100 : 70, rect = { x: VIEW_W / 2 - 130, y: bY, w: 260, h: 52 };
+  const t1 = textBoxC([b.title], VIEW_W / 2, bY + 21, 20, 14)!, t2 = textBoxC([b.desc], VIEW_W / 2, bY + 41, 12, 9)!;
+  const tr = { x: Math.min(t1.x, t2.x), y: t1.y, w: Math.max(t1.x + t1.w, t2.x + t2.w) - Math.min(t1.x, t2.x), h: t2.y + t2.h - t1.y };
+  return { kind: 'banner', rect, box: rect, textRect: tr, markRect: b.wait ? { x: rect.x + rect.w - 12, y: rect.y + rect.h - 12, w: 7, h: 10 } : null, nextRect: b.wait?.next ? placeCardC(b.wait.next, rect, classicAvoid(g, getOpView())) : null };
+}
+function drawMarkC(ctx: CanvasRenderingContext2D, m: R4, t: number) {
+  const yy = m.y + m.h - 1 - Math.sin(t * Math.PI * 2);
+  ctx.fillStyle = '#f0d090'; ctx.beginPath(); ctx.moveTo(m.x, yy - 7); ctx.lineTo(m.x + 7, yy - 7); ctx.lineTo(m.x + 3.5, yy); ctx.closePath(); ctx.fill();
+}
+function drawCardC(ctx: CanvasRenderingContext2D, r: R4, label: string, a: number) { ctx.globalAlpha = a * 0.7; text(ctx, label, r.x + r.w - 1, r.y + 8, '#f0e8d0', 'right', 8); ctx.globalAlpha = a; }
+function drawOpHudClassic(ctx: CanvasRenderingContext2D, op: OpView, time: number, g: Game) {
+  if (op.objective) { const a = op.objective.hi > 0 ? 1 : 0.7; ctx.globalAlpha = a; text(ctx, `▸ ${op.objective.text}`, 6, 40, op.objective.hi > 0 ? '#ffe8a0' : '#e0d8c0', 'left', 9); ctx.globalAlpha = 1; }
+  const L = classicCaptionLayouts(g, op);
+  (op.captions ?? []).forEach((c, ci) => {
+    const lines = c.lines; let left = c.chars;
+    const shown = lines.map((l) => { const n = Math.max(0, Math.min(l.length, left)); left -= l.length; return l.slice(0, n); });
+    const a = Math.min(1, c.inT / 0.2) * (1 - Math.min(1, c.outK)); if (a <= 0) return;
+    const { x, y, w, h } = L[ci].rect;
     ctx.globalAlpha = a;
     ctx.fillStyle = c.kind === 'voice' ? 'rgba(12,7,12,0.9)' : 'rgba(10,8,6,0.75)'; ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = c.kind === 'voice' ? '#d23a7a' : '#f0d090'; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
     if (c.speaker) text(ctx, c.speaker, x + 4, y - 2, '#f0d090', 'left', 8);
     shown.forEach((l, i) => text(ctx, l, x + w / 2, y + 15 + i * 13, c.kind === 'voice' ? '#ff7ab0' : '#f0e8d0', 'center', 10));
-    if (c.wait) { // 送り待ちの印 ▼（TEXT §2.4）と「次へ」の札
-      const yy = y + h - 3 - Math.sin((c.waitT ?? time) * Math.PI * 2);
-      ctx.fillStyle = '#f0d090'; ctx.beginPath(); ctx.moveTo(x + w - 12, yy - 7); ctx.lineTo(x + w - 5, yy - 7); ctx.lineTo(x + w - 8.5, yy); ctx.closePath(); ctx.fill();
-      if (c.next) { ctx.globalAlpha = a * 0.7; text(ctx, c.next, x + w - 15, y + h - 3, '#f0e8d0', 'right', 8); ctx.globalAlpha = a; }
+    if (c.wait) { // 送り待ちの印 ▼（TEXT §2.4）と、帯の外の「次へ」の札（§TX-2.3）
+      drawMarkC(ctx, L[ci].markRect!, c.waitT ?? time);
+      if (c.next && L[ci].nextRect) drawCardC(ctx, L[ci].nextRect!, c.next, a);
     }
     ctx.globalAlpha = 1;
-  }
+  });
   if (op.skipTag) { const x = VIEW_W - 64 - hudTouch.roomShift, y = 26; ctx.fillStyle = 'rgba(10,8,6,0.7)'; ctx.fillRect(x, y, 58, 16); text(ctx, '飛ばす ▸▸', x + 29, y + 12, '#f0e8d0', 'center', 9); }
   if (op.skipHint && op.skipHint < 1) { ctx.globalAlpha = 1 - op.skipHint; text(ctx, op.skipText ?? 'もう一度で飛ばす', VIEW_W - 10, VIEW_H - 10, '#f0e8d0', 'right', 8); ctx.globalAlpha = 1; }
 }
@@ -258,7 +312,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   if (artOn(g.room.def.area)) { drawHudArt(ctx, g, time); return; }
   const st = g.st;
   const op = getOpView();
-  if (op) drawOpHudClassic(ctx, op, time);
+  if (op) drawOpHudClassic(ctx, op, time, g);
   for (let i = 0; i < st.maxHp; i++) {
     const x = 10 + i * 13, y = 10; const full = i < st.hp;
     ctx.fillStyle = full ? '#ff7090' : '#503040';
@@ -291,6 +345,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, time: number) {
       ctx.strokeStyle = '#f0d090'; ctx.strokeRect(VIEW_W / 2 - 129.5, bY + 0.5, 259, 51);
       text(ctx, b.title, VIEW_W / 2, bY + 21, '#ffe8a0', 'center', 14);
       text(ctx, b.desc, VIEW_W / 2, bY + 41, '#e8e0d0', 'center', 9);
+      if (b.wait) { const L = classicBannerLayout(g)!; drawMarkC(ctx, L.markRect!, b.wait.waitT); if (b.wait.next && L.nextRect) drawCardC(ctx, L.nextRect, b.wait.next, 1); }
     }
   }
   if (g.lesson) { // 手ほどきの短冊（TEXT §4）: 目的の短冊の下、左揃え

@@ -70,7 +70,7 @@ export class Game {
   /** 反応のトースト（TEXT §3: 時間で消える文のキューから 1 本だけ）。t は出てからの秒、hold は H */
   toast: { text: string; t: number; hold: number } | null = null;
   /** 取得帯（名＋説明の 2 行。tutorial は帯が消えた直後に手ほどきの短冊へ: TEXT §3.4）。t は停止の後からの秒、hold は H */
-  banner: { title: string; desc: string; t: number; hold: number; tutorial?: string; tutT: number; low?: boolean; id?: string } | null = null;
+  banner: { title: string; desc: string; t: number; hold: number; tutorial?: string; tutT: number; low?: boolean; id?: string; wait?: { waitT: number; next: string | null } | null } | null = null;
   /** ボス名の帯の出てからの秒（0 は出ていない）と H */
   bossBannerHold = 0;
   /** 時間で消える文の 1 本のキュー（TEXT §3.2） */
@@ -270,6 +270,7 @@ export class Game {
   step(dt: number) {
     const inp = this.input;
     this.tele.rt += dt;
+    this.story.notePress(inp); // 送りの入力の押下の時刻（ロックの前から数える: TEXT §TX-2.2）
     if (this.mode === 'lore') {
       if (inp.pressed('up') || inp.pressed('jump') || inp.pressed('attack') || inp.pressed('pause')) { this.loreText = null; this.mode = 'play'; inp.clearAll(); }
       return;
@@ -299,7 +300,8 @@ export class Game {
     { const p0 = this.player;
       if (p0.holdBlock < 0 && !inp.held('left')) p0.holdBlock = 0;
       if (p0.holdBlock > 0 && !inp.held('right')) p0.holdBlock = 0; }
-    if (this.freezeT > 0) { this.freezeT -= dt; return; }
+    // 取得の停止の間も、場面の送り待ちの時計は進める（停止の 0.8 秒は送り待ちに数える: TEXT §TX-2.1）
+    if (this.freezeT > 0) { this.freezeT -= dt; if (this.story.locked) this.story.update(dt); return; }
     // ヒットストップ: ゲーム全体を止める。止まっている間の押下は明けた最初のフレームへ持ち越す
     if (this.hitStopF > 0) { this.hitStopF--; inp.carryOver(); return; }
     if (this.fadeT > 0) { this.fadeT -= dt; if (this.fadeT > 0.1) return; }
@@ -688,6 +690,8 @@ export class Game {
     const inp = this.input, hasTut = !!tutorialText(it.id, inp);
     const data = { title: it.name, id: it.id, get desc() { return itemDesc(it.id, inp); }, t: 0, hold: 3.2, get tutorial() { return hasTut ? tutorialText(it.id, inp) : undefined; }, tutT: 0, low };
     const g = this;
+    // 撃破した部屋で報酬を拾った: 取得帯をキューに積まず、撃破後の三段・S10 の 1 枚目の送り待ちにして今のフレームで始める（TEXT §TX-2.1）
+    if (this.story.startPostAt(it.id, data, hasTut)) { this.burst(this.player.cx, this.player.cy, '#ffe080', 16); return; }
     const item: TItem = { kind: 'banner', key: 'banner:' + it.id, def: 3.2, hold: 3.2, t: 0, carry: true,
       count: () => charCount(data.title + data.desc),
       onShow: (x) => { data.hold = x.hold; data.t = 0; g.banner = data; Object.defineProperty(data, 't', { get: () => x.t, configurable: true }); },
@@ -696,7 +700,6 @@ export class Game {
         if (why === 'suspend') return;
         g.story.logAdd({ id: 'item:' + it.id, kind: 'item' });
         if (hasTut) g.addLesson('tut:' + it.id); // 主要能力の操作の字幕は帯が消えた直後に手ほどきの短冊へ（TEXT §3.4）
-        if (why === 'end') g.story.onBannerGone(it.id);
       } };
     this.textQ.push(item);
     this.burst(this.player.cx, this.player.cy, '#ffe080', 16);

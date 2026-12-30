@@ -107,6 +107,54 @@ function topRow(w: number, h: number, avoid: Rect[]): Rect {
   return { x: Math.round(VIEW_W / 2 - w / 2), y, w, h };
 }
 
+// ---------------------------------------------------------------- 送り待ちの印・「次へ」の札の位置（TEXT §TX-2.3）
+/** 帯・吹き出しの矩形（rect）・字の外接矩形（textRect）・印（markRect）・札（nextRect）・全体（box: 小窓を含む） */
+export interface CapLayout { rect: Rect; textRect: Rect | null; markRect: Rect | null; nextRect: Rect | null; box: Rect }
+/** 札の大きさ（w は札の文字幅＋2、h = 10） */
+export function cardSize(label: string): { w: number; h: number } { const x = P0(); x.font = fontM(8); return { w: Math.ceil(x.measureText(label).width) + 2, h: 10 }; }
+/** 印 ▼ の矩形（帯の右下の内側。rx, by は帯の右端・下端。1 秒周期の上下 2px を含む） */
+export function markRectAt(rx: number, by: number): Rect { return { x: rx - 10, y: by - 11, w: 7, h: 9 }; }
+/** 札を置く（TEXT §TX-2.3）: 既定は右端を帯の右端 − 2、上端を帯の下端 + drop。side 'L' は左端を帯の左端 + 2。
+ *  画面の下端 − 4 を越える・avoid と重なる → 帯の上端 − above。それも重なる → 帯の左端 + 2 にそろえて下 */
+export function placeCard(label: string, band: Rect, avoid: Rect[], opt: { drop?: number; above?: number; side?: 'L' | 'R' } = {}): Rect {
+  const { w, h } = cardSize(label), drop = opt.drop ?? 3, above = opt.above ?? 13;
+  const cx = (x: number) => Math.max(2, Math.min(VIEW_W - 2 - w, Math.round(x)));
+  const xR = band.x + band.w - 2 - w, xL = band.x + 2, x0 = opt.side === 'L' ? xL : xR;
+  const bad = (c: Rect) => c.y + c.h > VIEW_H - 4 || c.y < 2 || avoid.some((a) => hit(c, a));
+  const cands: Rect[] = [{ x: cx(x0), y: band.y + band.h + drop, w, h }, { x: cx(x0), y: band.y - above, w, h }, { x: cx(xL), y: band.y + band.h + drop, w, h }];
+  return cands.find((c) => !bad(c)) ?? cands[0];
+}
+/** 字の外接矩形（焼き込みと同じ位置: 行の基線と測った字幅） */
+function textRectOf(kind: CaptionKind, lines: string[], r: Rect): Rect | null {
+  const ls = lines.slice(0, 2), n = ls.length; if (!n) return null;
+  const size = SIZE[kind], w0 = textW(kind, ls), x0 = textX0(kind, r, w0), x = P0(); x.font = fontM(size);
+  const lineY = (i: number) => (n === 2 ? (kind === 'say' ? 13.5 : 14.5) + i * (size + 3.5) : r.h / 2 + size * 0.36);
+  let top = 1e9, bot = -1e9;
+  ls.forEach((l, i) => { const m = x.measureText(l), y = lineY(i); top = Math.min(top, y - (m.actualBoundingBoxAscent || size * 0.88)); bot = Math.max(bot, y + (m.actualBoundingBoxDescent || size * 0.12)); });
+  if (kind === 'guard') { top -= 0.7; bot += 0.7; } // 墨の縁 1.4px
+  return { x: r.x + x0 - 0.5, y: r.y + top - 0.5, w: w0 + 1, h: bot - top + 1 };
+}
+/** 詞書の配置（描画と同じ規則）。next の札は v.next があるときだけ */
+export function captionLayout(v: CaptionView, avoid: Rect[]): CapLayout {
+  const r = captionRect(v, avoid), lab = v.next;
+  if (v.kind === 'memory' || v.scene) {
+    const hz = r.lay === 'h', wx = hz ? r.x : Math.round(r.x + (r.w - MEM_W) / 2), win: Rect = { x: wx, y: r.y, w: MEM_W, h: MEM_H };
+    if (!v.lines.length) return { rect: win, textRect: null, markRect: v.wait ? markRectAt(win.x + win.w, win.y + win.h) : null, nextRect: v.wait && lab ? placeCard(lab, win, avoid) : null, box: r };
+    const n = Math.min(2, v.lines.length), bh = n === 2 ? 34 : 22, bw = hz ? r.w - MEM_W - 6 : r.w;
+    const pr: Rect = { x: hz ? r.x + MEM_W + 6 : r.x, y: hz ? r.y + Math.round((MEM_H - bh) / 2) : r.y + MEM_H + 4, w: bw, h: bh };
+    return { rect: pr, textRect: textRectOf('narr', v.lines, pr), markRect: v.wait ? markRectAt(pr.x + pr.w, pr.y + pr.h) : null, nextRect: v.wait && lab ? placeCard(lab, pr, [...avoid, win]) : null, box: r };
+  }
+  const band = v.picMem ? picMemBand(v, r) : r;
+  const lay: CapLayout = { rect: band, textRect: textRectOf(v.kind, v.lines, band), markRect: v.wait ? markRectAt(band.x + band.w, band.y + band.h) : null, nextRect: null, box: r };
+  if (v.wait && lab) {
+    if (v.kind === 'say') { // 吹き出し: 下 3px、横は話者へ垂らす糸と反対の側。入らなければ小札の上
+      const ax = v.anchor?.x ?? band.x + band.w / 2, sx = Math.max(band.x + 6, Math.min(band.x + band.w - 6, ax));
+      lay.nextRect = placeCard(lab, band, avoid, { side: sx > band.x + band.w / 2 ? 'L' : 'R', above: 7 + 13 });
+    } else lay.nextRect = placeCard(lab, band, v.picMem ? [...avoid, { x: r.x, y: r.y, w: MEM_W, h: MEM_H }] : avoid, { drop: v.kind === 'guard' ? 8 : 3 }); // 守り手の帯は下に経糸のほつれが 7px 垂れる
+  }
+  return lay;
+}
+
 // ---------------------------------------------------------------- 焼き込み（帯・文字を別々に。文言ごとに 1 回）
 const bakeCache = new Map<string, { band: Baked; text: Baked; whole?: Baked; halo?: Baked }>();
 function baked(v: CaptionView, r: Rect, s: number) {
@@ -188,6 +236,10 @@ export function prebakeCaption(v: CaptionView, s: number) {
 
 /** 詞書を描く（画面座標） */
 export function drawCaption(ctx: CanvasRenderingContext2D, v: CaptionView, time: number, avoid: Rect[]) {
+  if (v.next && (v.lines.length || v.kind === 'memory' || v.scene)) { // 「次へ」の札は帯・吹き出しの外（TEXT §TX-2.3）
+    const L = captionLayout(v, avoid), inA = v.kind === 'say' ? Math.min(1, v.inT / 0.2) : 1;
+    if (L.nextRect) { ctx.save(); ctx.globalAlpha *= inA * (1 - Math.min(1, v.outK)); drawNextCard(ctx, L.nextRect, v.next, v.kind === 'voice' ? P.beni : P.sumi); ctx.restore(); }
+  }
   if (v.kind === 'memory' || v.scene) { drawMemoryCaption(ctx, v, time, avoid); return; }
   if (!v.lines.length) return;
   let r = captionRect(v, avoid);
@@ -314,23 +366,28 @@ function revealed(ctx: CanvasRenderingContext2D, t: Baked, m: number[][], chars:
   }
   void size;
 }
-/** 帯の右下（rx, by は帯の右端・下端）に送り待ちの印と「次へ」の札（TEXT §2.4） */
+/** 帯の右下（rx, by は帯の右端・下端）に送り待ちの印（TEXT §2.4。札は drawNextCard で帯の外に: §TX-2.3） */
 function markOf(ctx: CanvasRenderingContext2D, v: CaptionView, rx: number, by: number, time: number, ink: string = P.sumi) {
   if (!v.wait) return;
-  drawWaitMark(ctx, rx - 10, by - 2, v.waitT ?? time, ink, v.next);
+  drawWaitMark(ctx, rx - 10, by - 2, v.waitT ?? time, ink);
 }
+/** 「次へ」の札（TEXT §2.4・§TX-2.3）: 料紙の縁取りの明朝 8px・α0.7。r は札の矩形（右寄せで描く） */
+export function drawNextCard(ctx: CanvasRenderingContext2D, r: Rect, label: string, ink: string = P.sumi) {
+  ctx.save(); ctx.globalAlpha *= 0.7;
+  const bg = ink === P.beni ? KURO : P.torinoko, x = r.x + r.w - 1, y = r.y + 8;
+  for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) textM(ctx, label, x + ox, y + oy, bg, 'right', 8);
+  textM(ctx, label, x, y, ink, 'right', 8);
+  ctx.restore();
+}
+/** 札の矩形（ラベルの右端 x・基線 y から。エンディングの今の位置: drawWaitMark の旧来の札と同じ所） */
+export function cardRectAt(label: string, xRight: number, yBase: number): Rect { const { w, h } = cardSize(label); return { x: Math.round(xRight + 1 - w), y: yBase - 8, w, h }; }
 /** 送り待ちの印 ▼（7×7 論理 px、墨、1 秒周期で 2px 上下）。x は印の左端、y は印の下端。label があれば印の左に札（α0.7・明朝 8px） */
 export function drawWaitMark(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, ink: string = P.sumi, label?: string) {
   const yy = y - 1 - Math.sin(t * Math.PI * 2); // 下端が y-2〜y の間を 1 秒周期で上下
   ctx.save();
   ctx.fillStyle = ink; ctx.beginPath(); ctx.moveTo(x, yy - 7); ctx.lineTo(x + 7, yy - 7); ctx.lineTo(x + 3.5, yy); ctx.closePath(); ctx.fill();
-  if (label) {
-    ctx.globalAlpha *= 0.7;
-    const bg = ink === P.beni ? KURO : P.torinoko;
-    for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) textM(ctx, label, x - 3 + ox, y + oy, bg, 'right', 8);
-    textM(ctx, label, x - 3, y, ink, 'right', 8);
-  }
   ctx.restore();
+  if (label) drawNextCard(ctx, cardRectAt(label, x - 3, y), label, ink); // 互換（エンディングの今の位置）
 }
 /** 「↑」の印（NPC の頭上 4px。x,y は印の下端の中央）: 鳥の子の丸札（直径 10、墨 0.6 の縁）に墨の明朝 8px。2 字以上は横長の角丸 */
 export function drawTalkMark(ctx: CanvasRenderingContext2D, x: number, y: number, label: string, time: number) {

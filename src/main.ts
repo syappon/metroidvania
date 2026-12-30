@@ -8,14 +8,15 @@ import { hasSave, clearSave, saveClearInfo } from './save';
 import { initAudio, setSound, sfx, soundOn, sfxCount } from './audio';
 import { ITEMS, ITEM_BY_ID } from './items';
 import { ROOM_LIST, ROOMS } from './rooms';
-import { artCfg, setArt, recordFrame, opPrewarm } from './art';
+import { artCfg, setArt, recordFrame, opPrewarm, artOn } from './art';
 import { setOpView } from './art/opening';
 import { nameTagAt, drawMemory, drawScene, type MemK } from './art/tale';
 import { hashStr } from './art/core';
 import { setHuskSeed } from './story';
-import { drawObjectiveArt } from './art/hud';
-import { skipTagAt } from './art/caption';
-import { drawTitleArt, drawPauseArt, drawEndingArt, drawEndingVillage, drawEndingSheet } from './art/ui';
+import { bannerLayout, captionLayouts, drawObjectiveArt, hudRects, touchRects } from './art/hud';
+import { classicAvoid, classicBannerLayout, classicCaptionLayouts } from './render';
+import { drawSkipHint, drawSkipTag, skipTagAt } from './art/caption';
+import { drawTitleArt, drawPauseArt, drawEndingArt, drawEndingVillage, drawEndingSheet, endingLayout } from './art/ui';
 import { coyoteFor } from './input';
 import { initMobile, KEYS_HELP_TOUCH, MenuUi, view, touchDevice } from './mobile';
 import { hudTouch } from './mobile/layout';
@@ -147,6 +148,15 @@ function drawTitle(time: number) {
   text(ctx, keysHelp(), VIEW_W / 2, VIEW_H - 14, '#807060', 'center', 8);
   text(ctx, artNote(), VIEW_W / 2, VIEW_H - 28, '#807060', 'center', 8);
 }
+/** エンディングの旧描画の配置（テスト用: TEXT §TX-2.3）。印は中央、札は印の左 */
+function endingLayoutClassic(el: NonNullable<ReturnType<typeof g.story.endingLines>>) {
+  const pre = g.story.endingPre!, village = pre.sheet >= 2, y = village ? 36 : el.voice ? 172 : 140;
+  const x = ctx; x.font = '8px "Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif'; const cw = Math.ceil(x.measureText(el.next ?? '').width) + 2;
+  const lines = village ? [el.lines.join('')] : el.voice ? el.voice : el.lines, size = village || !el.voice ? 12 : 10, y0 = village ? 24 : el.voice ? 160 : 100;
+  x.font = `${size}px "Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif`;
+  const tw = Math.max(...lines.map((l) => x.measureText(l).width)), tr = { x: VIEW_W / 2 - tw / 2 - 0.5, y: y0 - size * 0.9, w: tw + 1.5, h: (lines.length - 1) * 20 + size * 1.1 };
+  return { rect: tr, textRect: tr, box: tr, markRect: el.wait >= 0 ? { x: VIEW_W / 2 - 3.5, y: y - 9, w: 7, h: 9 } : null, nextRect: el.wait >= 0 && el.next ? { x: Math.round(VIEW_W / 2 - 8 + 1 - cw), y: y - 8, w: cw, h: 10 } : null };
+}
 /** エンディングの旧描画の送り待ちの印 ▼ と「次へ」の札（TEXT §2.4） */
 function endMarkClassic(el: { wait: number; next: string | null }, y: number) {
   if (el.wait < 0) return;
@@ -154,11 +164,10 @@ function endMarkClassic(el: { wait: number; next: string | null }, y: number) {
   ctx.fillStyle = '#d4ad4a'; ctx.beginPath(); ctx.moveTo(VIEW_W / 2 - 3.5, yy - 7); ctx.lineTo(VIEW_W / 2 + 3.5, yy - 7); ctx.lineTo(VIEW_W / 2, yy); ctx.closePath(); ctx.fill();
   if (el.next) { ctx.globalAlpha = 0.7; text(ctx, el.next, VIEW_W / 2 - 8, y, '#d4ad4a', 'right', 8); ctx.globalAlpha = 1; }
 }
-/** エンディング: 白い閃光 → 左右から布が閉じ、縫い目に結び目 8 つが灯る → 記録（プレイ時間・収集率・死亡回数） */
-function drawEnding() {
-  const t = g.endingT, W = VIEW_W, H = VIEW_H;
-  const pre = g.story.endingPre;
-  if (pre) { // エンディングの 3 枚（STORY §8）: 一 縫い留め・二 糸が還る（墨の地に結び目: 代用）・三 里の朝（OPENING §5.5 の一段の絵）
+/** エンディングの 3 枚（STORY §8）の本体 */
+function drawEndingPre(pre: NonNullable<typeof g.story.endingPre>) {
+  const W = VIEW_W, H = VIEW_H;
+  { // エンディングの 3 枚（STORY §8）: 一 縫い留め・二 糸が還る（墨の地に結び目: 代用）・三 里の朝（OPENING §5.5 の一段の絵）
     const el = g.story.endingLines()!, sd = pre.sheets[pre.sheet];
     if (pre.sheet < 2) {
       if (artCfg.enabled) { drawEndingSheet(ctx, pre.sheet, pre.st, sd, el.lines, el.voice, time, el); return; }
@@ -179,6 +188,24 @@ function drawEnding() {
     endMarkClassic(el, 36);
     return;
   }
+}
+/** エンディングの飛ばし方（TEXT §TX-2.6: ロック中と同じ）: キー・パッドは右下に「{pause} 2回で飛ばす」、1 回目の後は「もう一度 {pause} で飛ばす」。タッチは「飛ばす ▸▸」の札 */
+function drawEndingSkip(el: NonNullable<ReturnType<typeof g.story.endingLines>>) {
+  if (el.skipTag) {
+    const r = skipTagAt(hudTouch.roomShift);
+    if (artCfg.enabled) drawSkipTag(ctx, r.x, r.y);
+    else { ctx.fillStyle = 'rgba(10,8,6,0.7)'; ctx.fillRect(r.x, r.y, r.w, r.h); text(ctx, '飛ばす ▸▸', r.x + r.w / 2, r.y + 12, '#f0e8d0', 'center', 9); }
+    return;
+  }
+  const k = el.skip ?? 0.4, label = el.skip !== null ? el.skipText : hintText('skipCard', input);
+  if (artCfg.enabled) drawSkipHint(ctx, k, label);
+  else { ctx.globalAlpha = 1 - k; text(ctx, label, VIEW_W - 10, VIEW_H - 10, '#f0e8d0', 'right', 8); ctx.globalAlpha = 1; }
+}
+/** エンディング: 白い閃光 → 左右から布が閉じ、縫い目に結び目 8 つが灯る → 記録（プレイ時間・収集率・死亡回数） */
+function drawEnding() {
+  const t = g.endingT, W = VIEW_W, H = VIEW_H;
+  const pre = g.story.endingPre;
+  if (pre) { drawEndingPre(pre); drawEndingSkip(g.story.endingLines()!); return; }
   if (artCfg.enabled) { // 絵巻のエンディング（§8）: 布が閉じ、絵巻が巻き取られ、奥書と朱の方印
     const st = g.endingStats;
     drawEndingArt(ctx, { t, prompt: endPrompt(),
@@ -261,7 +288,7 @@ function drawLog() {
       if (e.pic === 'sato4') drawScene(ctx, 'sato4', 0, 0, 1); else drawMemory(ctx, e.pic as MemK, 0, 0, 1);
       ctx.restore(); x += 66;
     }
-    const mark = e.mark === 'skip' ? '（飛ばした）' : e.mark === 'seen' ? '（前に見た）' : '';
+    const mark = e.mark === 'skip' ? '（飛ばした）' : e.mark === 'seen' ? '（前に見た）' : e.mark === 'left' ? '（読まずに出た）' : '';
     text(ctx, `${e.who ?? LOG_KIND[e.kind] ?? ''}　結び目 ${e.k}${mark}`, x, y + 6, sub, 'left', 8);
     lines.forEach((ln, j) => text(ctx, ln, x, y + 18 + j * 11, ink, 'left', 9.5));
   });
@@ -370,18 +397,30 @@ const mv = {
   resetSeen() { g.story.resetSeen(); return true; },
   /** 導入演出の状態・飛ばす・フラグ操作（テスト・プレイテスター用） */
   op: {
-    state: () => g.story.state(),
+    state: () => { // TEXT §TX-2.3: 取得帯（三段・S10 の 1 枚目）とエンディングの帯・字・印・札の矩形も
+      const s = g.story.state() as ReturnType<typeof g.story.state> & Record<string, unknown>, art = !!g.room && artOn(g.room.def.area);
+      if (g.banner) s.banner = { id: g.banner.id, title: g.banner.title, wait: !!g.banner.wait, next: g.banner.wait?.next ?? null, ...(art ? bannerLayout(g) : classicBannerLayout(g)) };
+      const el = g.story.endingLines(), pre = g.story.endingPre;
+      if (el && pre) s.ending = { id: el.id + (el.voice ? 'v' : ''), wait: el.wait >= 0, next: el.next, skip: el.skip, ...(artCfg.enabled ? endingLayout(pre.sheet, el.lines, el.voice, el) : endingLayoutClassic(el)) };
+      return s;
+    },
     skip: () => { g.story.skip(); return g.story.state(); },
     setFlag: (f: string, on = true) => { g.story.setFlag(f, on); return [...g.st.flags]; },
     /** true で演出を即座に終わりの状態へ進める（ボット）。false で人間と同じ */
     auto: (on?: boolean) => { if (on !== undefined) g.story.auto = on; return g.story.auto; },
     seen: () => [...g.story.seenSet],
     resetSeen: () => { g.story.resetSeen(); return true; },
-    view: () => g.story.view(),
+    view: () => { // 帯ごとに rect・textRect・markRect・nextRect（描画と同じ配置: TEXT §TX-2.3）
+      const v = g.story.view(); if (!v?.captions?.length || !g.room) return v;
+      const L = artOn(g.room.def.area) ? captionLayouts(g, v) : classicCaptionLayouts(g, v);
+      return { ...v, captions: v.captions.map((c, i) => ({ ...c, rect: L[i]?.rect, textRect: L[i]?.textRect, markRect: L[i]?.markRect, nextRect: L[i]?.nextRect })) };
+    },
     /** 詞書の帳（TEXT §7）: 新しい順の記録 */
     log: () => g.st.log.map((e) => ({ ...e, text: g.story.logText(e) })),
     /** テスト用: 送り待ちの文を、送れるようになってから s 秒後に自動で送る（エンディングも）。false で人間と同じ */
     autoAdvance: (s?: number | false) => { if (s !== undefined) g.story.autoAdv = s === false ? null : s; return g.story.autoAdv; },
+    /** 帯・札が避ける矩形（HUD・タッチの操作部。描画と同じ: TEXT §TX-2.3 のテスト用） */
+    avoid: () => (g.room && artOn(g.room.def.area) ? [...hudRects(g), ...touchRects(g)] : g.room ? classicAvoid(g, g.story.view()) : []),
     /** 「飛ばす ▸▸」札の位置（ロジカル座標） */
     tagRect: () => skipTagAt(hudTouch.roomShift),
     // ---- STORY ST-1（テスト用）: k（縫い留めた結び目の数）と物語の拍を操作する

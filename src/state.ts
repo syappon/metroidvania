@@ -4,8 +4,8 @@ import { START_ROOM } from './rooms';
 
 /** 詞書の帳の 1 項目（TEXT §7）。文は id から描く時に作る（取得・手ほどきは今の表記で埋め直す）。
  *  kind: narr 語り / voice 声 / guard 守り手 / memory 記憶 / say 台詞 / item 取得 / lesson 手ほどき / kill 撃破。
- *  who: 話者（NPC の who・名）、k: その時の結び目の数、mark: skip（飛ばした）/ seen（前に見た）、pic: 記憶・里の小窓 */
-export interface LogEntry { id: string; kind: string; who?: string; k: number; mark?: 'skip' | 'seen'; pic?: number | 'sato4' }
+ *  who: 話者（NPC の who・名）、k: その時の結び目の数、mark: skip（飛ばした）/ seen（前に見た）/ left（読まずに出た: TEXT §TX-2.1）、pic: 記憶・里の小窓 */
+export interface LogEntry { id: string; kind: string; who?: string; k: number; mark?: 'skip' | 'seen' | 'left'; pic?: number | 'sato4' }
 /** プレイヤーの進行状態（セーブ対象） */
 export class GameState {
   items = new Set<string>();
