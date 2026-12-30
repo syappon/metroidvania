@@ -390,12 +390,18 @@ async function measureOpening(p, seen) {
   return (s2 ? s2.show : 99) + (s9 ? s9.show : 99);
 }
 
+/** TEXT §TX-2.2: 動いて始まる場面の 1 枚目は、連打している人も手を止めて（直前 0.6 秒は押さず）全文＋1.0 秒から 1 押し */
+async function firstPause(P) {
+  const f = await P.evaluate(() => { const c = __mv.game.story.waitCap; return c && c.first ? { full: c.full, d: c.t - c.fullT } : null; });
+  if (!f) return;
+  await sleep(!f.full ? 300 : Math.max(650, (1.0 - f.d) * 1000 + 30));
+}
 async function inputs(b) {
   console.log('--- 全入力で送り・飛ばし（キー A/B・マウス・パッド・タッチ。TEXT §2.2: 攻撃は送りにしない）');
   const { ctx, p } = await page(b, { seed: {} });
   await p.keyboard.press('Space'); await sleep(300);
   const toY7 = async () => { await human(p, { ...EVENT_AT.y7, adv: false }); await until(p, () => __mv.op.state().scene === 'y7', 6000); await until(p, () => __mv.op.state().captions.some((c) => c.id === 'y7a'), 3000); };
-  const sendAll = async (fn) => { const t0 = Date.now(); for (let i = 0; i < 40; i++) { await fn(); await sleep(250); if (!(await op(p)).locked) break; } return (Date.now() - t0) / 1000; };
+  const sendAll = async (fn) => { const t0 = Date.now(); for (let i = 0; i < 40; i++) { await firstPause(p); await fn(); await sleep(250); if (!(await op(p)).locked) break; } return (Date.now() - t0) / 1000; };
   for (const [name, key] of [['キー A（Z）', 'KeyZ'], ['キー B（Space）', 'Space'], ['キー B（Enter）', 'Enter'], ['↑', 'ArrowUp'], ['W', 'KeyW']]) {
     await toY7();
     const sec = await sendAll(() => p.keyboard.press(key));
@@ -434,7 +440,7 @@ async function inputs(b) {
   const P = t.p;
   await human(P, { ...EVENT_AT.y7, adv: false }); await until(P, () => __mv.op.state().scene === 'y7', 6000); await sleep(800);
   await P.screenshot({ path: path.join(OUT, '15-touch-y7.png') });
-  for (let i = 0; i < 40; i++) { await tap(v.W * 0.6, v.H * 0.3); await sleep(250); if (!(await op(P)).locked) break; }
+  for (let i = 0; i < 40; i++) { await firstPause(P); await tap(v.W * 0.6, v.H * 0.3); await sleep(250); if (!(await op(P)).locked) break; }
   ok('タッチ: 画面のタップ（スティック・ボタンの外）で送って最後まで', !(await op(P)).locked);
   await human(P, { ...EVENT_AT.a3, adv: false }); await until(P, () => __mv.op.state().scene === 'a3', 6000); await sleep(300);
   const tag = await P.evaluate(() => { const v = __mv.view, r = __mv.op.tagRect(); return { x: v.x + (r.x + r.w / 2) * v.css, y: v.y + (r.y + r.h / 2) * v.css }; });
@@ -492,8 +498,11 @@ async function ending(b) {
   await ready(); await p.keyboard.press('ArrowUp'); await sleep(150);
   ok('↑ で次の枚へ', (await op(p)).endingPre.sheet === 1);
   await p.keyboard.press('Escape'); await sleep(150);
+  const s3 = await p.evaluate(() => ({ pre: __mv.op.state().endingPre, arm: __mv.op.state().skipArmed }));
+  ok('Esc 1 回では飛ばさず「もう一度 Esc で飛ばす」（TEXT §TX-2.6）', !!s3.pre && s3.arm, s3);
+  await sleep(500); await p.keyboard.press('Escape'); await sleep(150);
   const s4 = await p.evaluate(() => ({ pre: __mv.op.state().endingPre, mode: __mv.game.mode }));
-  ok('Esc 1 回で残りを全部飛ばす', !s4.pre && s4.mode === 'ending' && (await lastEnd(p, 'end')).skipped, s4);
+  ok('Esc 2 回で残りを全部飛ばす', !s4.pre && s4.mode === 'ending' && (await lastEnd(p, 'end')).skipped, s4);
   // テスト用の自動送り
   await begin(false, 0.2);
   await until(p, () => !__mv.op.state().endingPre, 15000);

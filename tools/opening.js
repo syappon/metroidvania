@@ -467,7 +467,7 @@ async function advanceRules(b) {
 }
 
 async function voiceAcross(b) {
-  console.log('--- TEXT §3.3・§9.2: 取得帯は部屋をまたいで残りの H のまま出て、消えたら次の部屋で S10。撃破直後に部屋を出ても次の部屋で三段');
+  console.log('--- TEXT §TX-2.1: S10 は報酬を拾った瞬間にボス部屋の中で（取得帯が 1 枚目）。撃破直後に部屋を出たら三段は流さず、帳に「読まずに出た」');
   const { ctx, p, errs } = await page(b, { seed: {} });
   await p.keyboard.press('Space'); await sleep(300);
   await p.evaluate(() => { __mv.op.autoAdvance(0.3); __mv.resetSeen(); __mv.game.newGame({ opening: true }); __mv.op.setFlag('op.tear'); __mv.game.st.items.add('A02'); __mv.game.debugWarp('A1_17', 14, 14); });
@@ -475,24 +475,26 @@ async function voiceAcross(b) {
   await until(p, () => !__mv.op.state().locked, 6000);
   await p.evaluate(() => { const g = __mv.game; g.boss.die(g); }); await sleep(600);
   await p.evaluate(() => { const g = __mv.game; const it = g.ents.find((e) => e.kind === 'item'); if (it) { g.player.b.x = it.x; g.player.b.y = it.y; } });
-  await until(p, () => !!__mv.game.banner, 4000);
-  await sleep(1500); // 取得帯が出ている間に部屋を出る
-  await p.evaluate(() => __mv.game.debugWarp('A1_16', 26, 14));
-  const st = await p.evaluate(() => ({ s: __mv.op.state(), banner: !!__mv.game.banner }));
-  ok('取得帯は次の部屋でも出たまま（持ち越し）', st.banner && !st.s.scene, st);
+  const st = await until(p, () => { const s = __mv.op.state(); return s.scene === 's10' && s; }, 3000);
+  ok('拾ったフレームで S10（ロック・取得帯が 1 枚目の送り待ち・キューに積まない）', st && st.locked && st.banner && st.banner.id === 'A01' && !st.queued.some((q) => /^banner:/.test(q)), st && { scene: st.scene, banner: st.banner && st.banner.id, q: st.queued });
   const v = await until(p, () => { const s = __mv.op.state(); return s.captions.find((c) => c.id === 'voiceB1') && s; }, 15000);
-  ok('帯が消えた後、次の部屋で S10 の声「……ひとつ、締まったか」が出る', !!v, v && v.captions.map((c) => c.id));
   const room = await p.evaluate(() => __mv.game.room.def.id);
-  ok('声は次の部屋（A1_16）で出た', room === 'A1_16', room);
+  ok('S10 の声「……ひとつ、締まったか」はボス部屋（A1_17）で出る', !!v && room === 'A1_17', { room, caps: v && v.captions.map((c) => c.id) });
   await sleep(200); await shot(p, '22-s10-voice-next-room');
   await until(p, () => !__mv.op.state().locked, 6000);
   const st2 = await op(p);
   ok('S10 の後 op.knot1・目的 1/7', st2.flags.includes('op.knot1') && st2.objective === '芯へ ― 結び目 1/7', { f: st2.flags, o: st2.objective });
-  // 他のボス（B2）: 撃破直後に部屋を出ても三段は次の部屋で
+  const lesson = await p.evaluate(() => __mv.game.lesson && __mv.game.lesson.key);
+  ok('手ほどきの短冊は取得帯を送った後に（A01）', lesson === 'tut:A01', lesson);
+  // 他のボス（B2）: 撃破直後に部屋を出たら、三段は次の部屋で始めない
   await p.evaluate(() => { __mv.game.debugWarp('A2_01'); }); await sleep(400);
+  const n0 = await p.evaluate(() => __mv.events.length);
   await p.evaluate(() => { const g = __mv.game; g.st.bosses.add('B2'); g.story.onBossKilled('B2'); g.debugWarp('A1_04', 25, 14); });
-  const v2 = await until(p, () => __mv.op.state().captions.find((c) => c.id === 'voice2'), 12000); // STORY §5.2: k2 の声（三段の 3 段目）
-  ok('B2: 撃破直後に部屋を出ても次の部屋で声', !!v2, v2 && v2.lines[0]);
+  await sleep(2500);
+  const ev = await p.evaluate((n0) => __mv.events.slice(n0).filter((e) => e.type === 'cutsceneStart' || e.type === 'postLeft'), n0);
+  const log = await p.evaluate(() => __mv.op.log().slice(0, 6).map((e) => e.id + ':' + (e.mark || '')));
+  const s3 = await op(p);
+  ok('B2: 撃破直後に部屋を出たら三段は流さない（postLeft）・帳に「読まずに出た」・目的 2/7', !ev.some((e) => e.type === 'cutsceneStart') && ev.some((e) => e.type === 'postLeft') && ['guardB2:left', 'memory2:left', 'voice2:left'].every((x) => log.includes(x)) && s3.objective === '芯へ ― 結び目 2/7', { ev, log, o: s3.objective });
   ok('ページエラーなし', errs.length === 0, errs.join(' | '));
   await ctx.close();
 }
