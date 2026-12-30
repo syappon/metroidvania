@@ -450,6 +450,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     strikeDown: T("\u7A7A\u4E2D\u3067 {down}+{attack} \u3067\u4E0B\u7A81\u304D\uFF08\u7740\u5730\u306E\u76F4\u524D\u306B\u62BC\u3059\u3068\u6575\u3067\u8DF3\u306D\u308B\uFF09", "\u7A7A\u4E2D\u3067\u30B9\u30C6\u30A3\u30C3\u30AF\u4E0B+\u91DD \u3067\u4E0B\u7A81\u304D\uFF08\u7740\u5730\u306E\u76F4\u524D\u306B\u62BC\u3059\u3068\u6575\u3067\u8DF3\u306D\u308B\uFF09", "\u7A7A\u4E2D\u3067 \u2193+X \u3067\u4E0B\u7A81\u304D\uFF08\u7740\u5730\u306E\u76F4\u524D\u306B\u62BC\u3059\u3068\u6575\u3067\u8DF3\u306D\u308B\uFF09"),
     /** 送り待ちの「次へ」の札（TEXT §2.4） */
     nextCard: T("{jump} \u3067\u6B21\u3078", "\u30BF\u30C3\u30D7\u3067\u6B21\u3078", "A \u3067\u6B21\u3078"),
+    /** 話しかけた吹き出しの「次へ」の札（TEXT §TX-2.5: 吹き出しは ↑ でだけ送る） */
+    talkCard: T("{up} \u3067\u6B21\u3078", "\u5439\u304D\u51FA\u3057\u3092\u30BF\u30C3\u30D7", "\u2191 \u3067\u6B21\u3078"),
     /** 「操作一覧」を閉じる */
     keysClose: T("{ok} / {pause} \u3067\u9589\u3058\u308B", "\u30BF\u30C3\u30D7\u3067\u9589\u3058\u308B", "A / Start \u3067\u9589\u3058\u308B"),
     /** エンディングの「〜でタイトルへ」 */
@@ -12140,7 +12142,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   var ADV_GUARD = 0.5;
   var ADV_FIRST = 0.2;
   var NEXT_CARD = 2.5;
+  var ADV_GUARD_FIRST = 1;
+  var ADV_QUIET = 0.6;
+  var POST_NOREWARD = 1;
   var LOG_MAX = 80;
+  var MOVING = /^(s3|s10|post\w+|a2|a3|a5|a6|y7|b8pre)$/;
   var SPEAKER = { yori: "\u30E8\u30EA", hoshite: "\u5E72\u3057\u624B", mihari: "\u898B\u5F35\u308A", itoguruma: "\u7CF8\u8ECA\u756A", monban: "\u9580\u756A", suimonban: "\u6C34\u9580\u756A", watashimori: "\u6E21\u3057\u5B88", ohari: "\u304A\u91DD", kokean: "\u82D4\u5EB5\u306E\u4E3B" };
   var headTop = (who) => who === "yori" ? 31 : who === "ohari" ? 15 : who === "kokean" ? 12 : 17;
   var KANAME_X = 46.5 * TILE;
@@ -12206,7 +12212,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         }
         this.left = 0;
         const end = this.pc >= this.steps.length, nx = end ? null : this.steps[this.pc];
-        if (this.top && !instant && (end || nx.t === "say" || nx.t === "caption" || nx.t === "unlock" || nx.t === "await") && S.pending(this.sc)) {
+        if (this.top && !instant && (end || nx.t === "say" || nx.t === "caption" || nx.t === "banner" || nx.t === "unlock" || nx.t === "await") && S.pending(this.sc)) {
           if (!this.blocked) {
             this.blocked = true;
             this.blockT = 0;
@@ -12276,9 +12282,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.advance = false;
       /** 目的・空の裂け目の表示を止める（ボス撃破〜声の後まで。OPENING §4 S10・§5.3） */
       this.hold = null;
+      /** 撃破後の三段・S10 の待ち（TEXT §TX-2.1）: 報酬ありは拾った時に、報酬なしは撃破から 1.0 秒（t）でボス部屋の中で始める。始めずに部屋を出たら帳へ */
       this.pendingPost = null;
-      /** 部屋を出た後、次の部屋で始める撃破後の三段（ロックつきなので部屋の切り替えの後に） */
-      this.postGo = null;
+      /** 送りの入力（跳・↑・ok・タップ）の最後の押下の時刻（tele.rt）と、このフレームより前の最後の押下（TEXT §TX-2.2 の直前 0.6 秒。ロックの前から数える） */
+      this.lastAdvPress = -1e9;
+      this.advPrev = -1e9;
       this.shownObj = null;
       this.objHiT = 0;
       this.near = 0;
@@ -12372,7 +12380,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.advance = false;
       this.hold = null;
       this.pendingPost = null;
-      this.postGo = null;
+      this.lastAdvPress = -1e9;
+      this.advPrev = -1e9;
       this.shownObj = this.objectiveNow();
       this.objHiT = 0;
       this.endingPre = null;
@@ -12410,11 +12419,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       if (this.scene) this.finish(true, "leave");
       this.closeTalk();
       this.deferred = [];
-      const pp = this.pendingPost;
-      if (pp && !(pp.reward && this.g.textQ.has("banner:" + pp.reward))) {
-        this.pendingPost = null;
-        this.postGo = pp;
-      }
+      if (this.pendingPost) this.postLeft(this.pendingPost);
       for (const a of [...this.actors.values()]) if (a.who === "knot" || a.layer === "fg") this.actors.delete(a.id);
     }
     onEnterRoom(def, first) {
@@ -12726,10 +12731,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     /** S10 縫い留め（TEXT §9.2: 送り待ちの場面）: 語り 2 行（記憶の小窓）→ ほどく者の声 → 導きの糸が巻き戻る → 目的「芯へ ― 結び目 1/7」→ 解除。
      *  2 回目以降は記憶の文を出さず、記憶の小窓の絵を声の帯の左に添える（TEXT §8） */
-    s10(full) {
+    s10(full, ban) {
       const head2 = full ? [{ t: "caption", kind: "memory", mem: 1, id: "s10", s: 3, beat: { id: "memory1", kind: "memory", k: 1 } }] : [{ t: "fn", f: (s) => s.logSeen(["s10"], "memory", 1) }];
       return [
         { t: "lock" },
+        ...ban ? [ban] : [],
         { t: "set", key: "guide.on", v: 1 },
         { t: "set", key: "guide.rewind", v: 0 },
         ...head2,
@@ -12746,8 +12752,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     /** 撃破後の三段（STORY §5.2・SW1。TEXT §9.2 で送り待ちの場面: ロックする）: d 守り手の声 → e 結び目の記憶（k の順）→ c ほどく者の声（k ごと）→（k4）a 語り
      *  → 目的の短冊の更新 → 解除。各文は送り待ち。2 回目以降は記憶の文を出さず、記憶の小窓の絵を守り手の帯の左に添える（TEXT §8） */
-    postScript(boss, k) {
-      const out = [{ t: "lock" }];
+    postScript(boss, k, ban) {
+      const out = [{ t: "lock" }, ...ban ? [ban] : []];
       const memId = "memory" + k, mk = Math.max(1, Math.min(7, k)), memNew = !!LINES[memId] && !this.seen(memId);
       if (LINES["guard" + boss]) out.push({ t: "caption", kind: "guard", emblem: boss, id: "guard" + boss, s: POST_DUR.guard, beat: { id: "guard" + boss, kind: "guard", k }, ...LINES[memId] && !memNew ? { picMem: mk } : {} });
       if (memNew) {
@@ -12762,10 +12768,6 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       }
       out.push({ t: "await" }, { t: "objective" }, { t: "unlock" });
       return out;
-    }
-    startPost(boss) {
-      const k = this.g.knotCount();
-      this.start("post" + boss, this.postScript(boss, k), false);
     }
     // ---------------------------------------------------------------- ★主軸イベント（STORY §6.2）
     /** 部屋の NPC の位置（ワールド px） */
@@ -12932,36 +12934,61 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       return [];
     }
     // ---------------------------------------------------------------- 出来事の受け口
+    /** ボス撃破（TEXT §TX-2.1）: 三段・S10 は報酬を拾った瞬間にボス部屋の中で始める（取得帯が 1 枚目）。報酬が無ければ 1.0 秒後（まだボス部屋にいれば） */
     onBossKilled(id) {
       if (!/^B[1-7]$/.test(id)) return;
       const reward = BOSSES[id]?.reward ?? null;
       this.hold = { knots: this.g.knotCount() - 1, b1: id === "B1" ? false : this.g.st.bosses.has("B1") };
       const item = reward && !this.g.st.has(reward) ? this.g.ents.find((e) => e.kind === "item" && e.id === reward) : void 0;
-      this.pendingPost = { boss: id, reward: item ? reward : null, room: this.g.room.def.id };
+      this.pendingPost = { boss: id, reward: item ? reward : null, room: this.g.room.def.id, t: 0 };
       if (id === "B1") {
         const to = item ? { x: item.x + 8, y: item.y + 8 } : { x: NEST.x, y: NEST.y + 40 };
         this.actors.set("nest", { id: "nest", who: "knot", pose: "run", x: NEST.x, y: NEST.y, facing: 1, layer: "fg", u: 0, size: 18, state: "unravel", to, uw: { a: 0, b: 1, t: 0, dur: 0.8 } });
       }
-      if (!item) {
-        this.postGo = this.pendingPost;
-        this.pendingPost = null;
-      }
     }
-    /** 取得の帯が消えた（OPENING S10・TEXT §3.4: 帯が薄れ終えた次のフレーム） */
-    onBannerGone(itemId) {
+    /** 報酬を拾った（Game.collectItem から）: 撃破した部屋で、その報酬なら取得帯を 1 枚目の送り待ちにして今のフレームで場面を始める。始めたら true */
+    startPostAt(itemId, data, hasTut) {
       const pp = this.pendingPost;
-      if (pp && pp.reward && pp.reward === itemId) {
-        this.pendingPost = null;
+      if (!pp || pp.reward !== itemId || pp.room !== this.g.room?.def.id) return false;
+      if (this.auto) {
         this.postNow(pp);
+        return false;
       }
+      const ban = { t: "banner", data, hasTut };
+      if (pp.boss === "B1") {
+        const first = !this.seen("s10");
+        this.start("s10", this.s10(first, ban), first);
+      } else this.start("post" + pp.boss, this.postScript(pp.boss, this.g.knotCount(), ban), false);
+      const sc = this.scene;
+      if (sc && !sc.auto) sc.runner.update(0, false);
+      return true;
     }
-    postNow(pp = this.pendingPost) {
-      if (!pp) return;
-      if (pp === this.pendingPost) this.pendingPost = null;
+    postNow(pp) {
+      this.pendingPost = null;
       if (pp.boss === "B1") {
         const first = !this.seen("s10");
         this.start("s10", this.s10(first), first);
-      } else this.startPost(pp.boss);
+      } else this.start("post" + pp.boss, this.postScript(pp.boss, this.g.knotCount()), false);
+    }
+    /** 三段を始めずにボス部屋を出た（TEXT §TX-2.1）: 文は帳へ「（読まずに出た）」。記憶・転は一度見たにしない。hold を外して目的を更新 */
+    postLeft(pp) {
+      this.pendingPost = null;
+      if (!this.auto) {
+        const k = this.g.knotCount(), mk = Math.max(1, Math.min(7, k));
+        if (pp.boss === "B1") {
+          this.logAdd({ id: "s10", kind: "memory", mark: "left", pic: 1 });
+          this.logAdd({ id: "voiceB1", kind: "voice", mark: "left" });
+          this.setFlag("op.knot1");
+        } else {
+          if (LINES["guard" + pp.boss]) this.logAdd({ id: "guard" + pp.boss, kind: "guard", mark: "left" });
+          if (LINES["memory" + k]) this.logAdd({ id: "memory" + k, kind: "memory", mark: "left", pic: mk });
+          if (VOICE_K[k]) this.logAdd({ id: "voice" + k, kind: "voice", mark: "left" });
+          if (k === 4) this.logAdd({ id: this.seen("turn4") ? "turn4s" : "turn4", kind: "narr", mark: "left", pic: "sato4" });
+        }
+        this.g.tele.emit("postLeft", { boss: pp.boss, room: this.g.room?.def.id ?? null });
+      }
+      this.hold = null;
+      this.syncObjective();
     }
     /** 攻撃の判定が NPC に触れた: 小さく身をすくめる（当たり判定なし） */
     onAttackBox(box) {
@@ -13017,7 +13044,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         }
         return;
       }
-      if (c.t - c.fullT < ADV_GUARD) return;
+      if (c.t - c.fullT < this.guardOf(c)) return;
       this.g.tele.emit("captionAdvance", { id: c.id, input: input2, tFull: +c.fullT.toFixed(2), tPress: +c.t.toFixed(2), talk: true });
       c.gone = 0;
       b.i++;
@@ -13115,7 +13142,23 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     // ---------------------------------------------------------------- 実行
     start(id, steps, first, instant = false) {
       if (this.scene) this.finish(true);
-      const sc = { id, story: this, runner: null, t: 0, first, locked: false, skipped: false, room: this.g.room?.def.id ?? "", tweens: [], auto: this.auto || instant, lockT: 0, waitT: 0 };
+      const sc = {
+        id,
+        story: this,
+        runner: null,
+        t: 0,
+        first,
+        locked: false,
+        skipped: false,
+        room: this.g.room?.def.id ?? "",
+        tweens: [],
+        auto: this.auto || instant,
+        lockT: 0,
+        waitT: 0,
+        moving: MOVING.test(id),
+        nWait: 0,
+        cardNow: null
+      };
       sc.runner = new Runner(steps, sc);
       this.scene = sc;
       this.g.tele.emit("cutsceneStart", { id, first, room: sc.room, auto: sc.auto || void 0 });
@@ -13170,6 +13213,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       }
       this.scene = null;
       if (this.waitCap && this.waitCap.scene === sc.id) this.waitCap = null;
+      for (const c of this.caps) if (c.scene === sc.id && c.banner) {
+        this.bannerDone(c);
+        if (instant || c.gone < 0) {
+          if (this.g.banner === c.banner.data) this.g.banner = null;
+        }
+      }
       this.caps = this.caps.filter((c) => c.scene !== sc.id || !instant && c.gone >= 0);
       const wasLocked = sc.locked;
       sc.locked = false;
@@ -13259,6 +13308,24 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           if (kind === "voice" && !c.vs) c.vs = voiceStageOf(st.beat?.k ?? this.g.knotCount());
           void mk;
           this.showWait(c);
+          break;
+        }
+        case "banner": {
+          const d = st.data, id = "item:" + d.id;
+          if (instant) {
+            if (!sc.auto) {
+              this.logAdd({ id, kind: "item" });
+              if (st.hasTut) g2.addLesson("tut:" + d.id);
+            }
+            break;
+          }
+          if (!sc.locked) this.lockOn(sc);
+          const c = { id, scene: sc.id, kind: "banner", lines: [d.title, d.desc], t: 0, delay: 0, full: true, fullT: 0, wait: true, gone: -1, locked: true, banner: { data: d, hasTut: st.hasTut } };
+          d.hold = 0;
+          Object.defineProperty(d, "t", { get: () => c.gone >= 0 ? c.gone : 0, configurable: true });
+          Object.defineProperty(d, "wait", { get: () => this.capMark(c), configurable: true });
+          this.showWait(c);
+          g2.banner = d;
           break;
         }
         case "await":
@@ -13394,6 +13461,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     /** 送り待ちの文を出す（場面に 1 つ。前の文は送り済み） */
     showWait(c) {
+      const sc = this.scene;
+      if (sc && c.scene === sc.id) {
+        c.first = sc.moving && sc.nWait === 0;
+        sc.nWait++;
+      }
       this.waitCap = c;
       this.caps = this.caps.filter((x) => !(x.wait && x.gone < 0));
       this.showCap(c);
@@ -13420,7 +13492,28 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         if (c.onShow.sfx) sfx(c.onShow.sfx);
         if (c.onShow.shake) this.g.shake(c.onShow.shake);
       }
-      this.logAdd({ id: c.id, kind: c.kind, who: c.who ? this.speakerOf(c.who) : void 0, pic: c.pic ?? (c.kind === "memory" ? c.mem : c.picMem) });
+      this.logAdd({ id: c.id, kind: c.kind === "banner" ? "item" : c.kind, who: c.who ? this.speakerOf(c.who) : void 0, pic: c.pic ?? (c.kind === "memory" ? c.mem : c.picMem) });
+    }
+    /** 取得帯を送った・場面が終わった: 主要能力の手ほどきの短冊は取得帯を送った時に（TEXT §TX-2.1） */
+    bannerDone(c) {
+      const b = c.banner;
+      if (!b || b.done) return;
+      b.done = true;
+      if (b.hasTut) this.g.addLesson("tut:" + b.data.id);
+    }
+    /** 1 枚目の規則（TEXT §TX-2.2）なら 1.0 秒、ほかは 0.5 秒 */
+    guardOf(c) {
+      return c.first ? ADV_GUARD_FIRST : ADV_GUARD;
+    }
+    /** 送り待ちの印と「次へ」の札（TEXT §2.4・§TX-2.4・§TX-2.5）: 印は全文＋受付（0.5／1 枚目 1.0）から。札は印から 2.5 秒、攻撃（話しかけは跳・攻撃）を押した後は印と同時に */
+    capMark(c) {
+      if (!(c.wait || c.talk) || c.gone >= 0 || !c.full) return null;
+      const gd = this.guardOf(c);
+      if (c.t - c.fullT < gd) return null;
+      const waitT = c.t - c.fullT - gd;
+      const now = c.talk ? this.talkB?.cap === c ? this.talkB.cardNow ?? null : null : this.scene && this.scene.id === c.scene ? this.scene.cardNow : null;
+      const why = waitT >= NEXT_CARD ? c.cardShown && now ? now : "wait" : now;
+      return { waitT, next: why ? hintText(c.talk ? "talkCard" : "nextCard", this.g.input) : null, why };
     }
     dropCap(c) {
       this.caps = this.caps.filter((x) => x !== c);
@@ -13439,6 +13532,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           c.fullT = c.t;
         }
       }
+      for (const c of this.caps) {
+        if (c.cardShown || c.gone >= 0 || !(c.wait || c.talk)) continue;
+        const m = this.capMark(c);
+        if (m?.next) {
+          c.cardShown = true;
+          this.g.tele.emit("nextCardShown", { id: c.id, why: m.why });
+        }
+      }
+      for (const c of this.caps) if (c.banner && c.gone >= 0.3 && this.g.banner === c.banner.data) this.g.banner = null;
       this.caps = this.caps.filter((c) => c.gone < 0 || c.gone < (c.kind === "voice" ? 0.4 : 0.3));
       const b = this.talkB;
       if (b) {
@@ -13458,10 +13560,18 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         }
         return;
       }
-      if (c.t - c.fullT < ADV_GUARD) return;
-      this.g.tele.emit("captionAdvance", { id: c.id, input: input2, tFull: +c.fullT.toFixed(2), tPress: +c.t.toFixed(2) });
+      if (c.t - c.fullT < this.guardOf(c)) return;
+      const quiet = this.g.tele.rt - this.advPrev;
+      if (c.first && input2 !== "auto" && quiet < ADV_QUIET - 1e-6) return;
+      this.g.tele.emit("captionAdvance", { id: c.id, input: input2, tFull: +c.fullT.toFixed(2), tPress: +c.t.toFixed(2), first: c.first || void 0, quiet: c.first ? +Math.min(99, quiet).toFixed(2) : void 0 });
       c.gone = 0;
       this.waitCap = null;
+      if (c.banner) this.bannerDone(c);
+    }
+    /** 毎ステップの頭（Game.step）: 送りの入力の押下の時刻を記録する（ロックの前から。TEXT §TX-2.2） */
+    notePress(inp) {
+      this.advPrev = this.lastAdvPress;
+      if (inp.pressed("jump") || inp.pressed("up") || inp.pressed("ok") || this.advance) this.lastAdvPress = this.g.tele.rt;
     }
     // ---------------------------------------------------------------- 毎ステップ（Game.step から）
     /** ロック中の入力（中断を開かず飛ばすに使う）。true なら Game.step はこのステップの通常の入力処理をしない */
@@ -13477,12 +13587,19 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       const src = ["jump", "up", "ok"].find((a) => inp.pressed(a) && !this.heldAtLock.has(a));
       if (src || this.advance) this.doAdvance(src ?? "tap");
       this.advance = false;
+      const sc = this.scene;
+      if (sc && this.waitCap && this.waitCap.scene === sc.id && inp.pressed("attack") && !inp.pressed("ok") && !sc.cardNow) sc.cardNow = "attack";
       inp.consume("pause");
       inp.consume("map");
     }
     update(dt) {
       const g2 = this.g;
       if (this.skipArm > 0) this.skipArm = Math.max(0, this.skipArm - dt);
+      if (this.talkB && !this.locked && !this.talkB.cardNow) {
+        const inp = g2.input;
+        const w = inp.pressed("jump") ? "jump" : inp.pressed("attack") || inp.pressed("ok") ? "attack" : null;
+        if (w) this.talkB.cardNow = w;
+      }
       if (this.postUnlockT > 0) {
         this.postUnlockT -= dt;
         g2.input.consume("jump");
@@ -13501,10 +13618,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           this.tugU = 0;
         }
       } else this.tugT = Math.min(this.tugT, 20);
-      if (!this.scene && this.postGo && g2.mode === "play" && g2.fadeT <= 0.1 && g2.freezeT <= 0) {
-        const pp = this.postGo;
-        this.postGo = null;
-        this.postNow(pp);
+      const pp = this.pendingPost;
+      if (pp && !pp.reward && g2.mode === "play") {
+        pp.t += dt;
+        if (pp.t >= (this.auto ? 0 : POST_NOREWARD) && !this.scene && g2.room?.def.id === pp.room && g2.fadeT <= 0.1) this.postNow(pp);
       }
       if (!this.scene && g2.mode === "play" && !g2.bossActive && g2.fadeT <= 0.1 && g2.freezeT <= 0) this.triggers();
       const sc = this.scene;
@@ -13516,7 +13633,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           sc.runner.blockT += dt;
           if (w && w.t >= w.delay) sc.waitT += dt;
         }
-        if (this.autoAdv !== null && w && w.full && w.t - w.fullT >= ADV_GUARD + this.autoAdv) this.doAdvance("auto");
+        if (this.autoAdv !== null && w && w.full && w.t - w.fullT >= this.guardOf(w) + this.autoAdv) this.doAdvance("auto");
         for (const tw of sc.tweens) {
           tw.t += dt;
           const k2 = Math.min(1, tw.t / tw.dur);
@@ -13594,22 +13711,46 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       if (this.auto) return false;
       const first = !this.seen("end");
       const sheets = ENDING_SHEETS.map((e) => e.dur[first ? 0 : 1]);
-      this.endingPre = { t: 0, dur: sheets.reduce((a, b) => a + b, 0), sheet: 0, st: 0, sheets, first, sub: 0, ct: -(first ? 0.45 : 0.2), full: false, fullT: 0, waitT: 0 };
+      const inp = this.g.input;
+      this.endingPre = {
+        t: 0,
+        dur: sheets.reduce((a, b) => a + b, 0),
+        sheet: 0,
+        st: 0,
+        sheets,
+        first,
+        sub: 0,
+        ct: -(first ? 0.45 : 0.2),
+        full: false,
+        fullT: 0,
+        waitT: 0,
+        held: new Set(["jump", "up", "ok"].filter((a) => inp.held(a))),
+        cardNow: null,
+        cardShown: false
+      };
+      this.skipArm = 0;
       this.markSeen("end");
-      this.g.tele.emit("cutsceneStart", { id: "end", first });
+      this.g.tele.emit("cutsceneStart", { id: "end", first, room: this.g.room?.def.id ?? null });
       this.beat(ENDING_SHEETS[0].id, "ending");
       this.logAdd({ id: "end1", kind: "narr" });
       if (!first) this.logSeen(["end1v"], "voice");
       return true;
     }
+    /** エンディングのいまの文が 1 枚目の規則か（TEXT §TX-2.2・§TX-2.6: B8 を斬った直後に始まる一枚目の本文） */
+    endFirst() {
+      const e = this.endingPre;
+      return !!e && e.sheet === 0 && e.sub === 0;
+    }
     /** いまの枚の文（main の描画用。TEXT §2.6）: chars は本文の出した字数、voice は end1v（一枚目の 2 つ目の送りの後）、
-     *  wait は送り待ちの印（全文＋0.5 秒から。値は印が出てからの秒）、next は「次へ」の札（印から 2.5 秒） */
+     *  wait は送り待ちの印（全文＋0.5 秒、一枚目の本文は 1.0 秒から。値は印が出てからの秒）、next は「次へ」の札（印から 2.5 秒。攻撃の後は印と同時: TX-2.4）、
+     *  skip は中断 1 回目の札「もう一度 {pause} で飛ばす」の進み（0..1。null は出さない: TX-2.6） */
     endingLines() {
       const e = this.endingPre;
       if (!e) return null;
       const id = ENDING_SHEETS[e.sheet].id, n = Math.max(0, Math.floor(e.ct * CHAR_RATE));
       const voice = id === "end1" && e.sub >= 1 ? LINES.end1v.map((l) => fillKeys(l, this.g.input)) : null;
-      const wait = e.full && e.ct - e.fullT >= ADV_GUARD ? e.ct - e.fullT - ADV_GUARD : -1;
+      const gd = this.endFirst() ? ADV_GUARD_FIRST : ADV_GUARD;
+      const wait = e.full && e.ct - e.fullT >= gd ? e.ct - e.fullT - gd : -1;
       return {
         id,
         lines: LINES[id] ?? [],
@@ -13617,27 +13758,47 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         chars: e.sub >= 1 ? Infinity : e.full ? Infinity : n,
         vchars: e.sub >= 1 ? e.full ? Infinity : n : 0,
         wait,
-        next: wait >= NEXT_CARD ? hintText("nextCard", this.g.input) : null
+        next: wait >= 0 && (wait >= NEXT_CARD || e.cardNow) ? hintText("nextCard", this.g.input) : null,
+        skip: this.skipArm > 0 ? 1 - this.skipArm / 2 : null,
+        skipText: hintText("skipAgain", this.g.input),
+        skipTag: this.g.input.source === "touch"
       };
     }
-    /** エンディングを進める（TEXT §2.6）。3 枚とも送り待ち: 跳・↑・Enter（ok）・タップで ①/②、中断（Esc・Start）で全部飛ばす。終わったら（飛ばしたら）true */
+    /** タッチの「飛ばす ▸▸」の札をエンディングでタップした（TEXT §TX-2.6: ロック中と同じく 1 タップで飛ばす） */
+    skipEnding(inp) {
+      return this.endingPre ? this.endEnding(inp, true) : true;
+    }
+    /** エンディングを進める（TEXT §2.6・§TX-2.6）。3 枚とも送り待ち: 跳・↑・Enter（ok）・タップで ①/②。中断（Esc・P・Start）は 1 回目で札、2 秒以内の 2 回目で飛ばす。終わったら（飛ばしたら）true */
     stepEnding(dt, inp) {
       const e = this.endingPre;
       if (!e) return true;
       e.t += dt;
       e.st = Math.min(e.st + dt, Math.max(e.st, e.sheets[e.sheet]));
       e.ct += dt;
+      if (this.skipArm > 0) this.skipArm = Math.max(0, this.skipArm - dt);
       const el = this.endingLines(), n = (e.sub >= 1 ? el.voice ?? [] : el.lines).join("").length;
       if (!e.full && e.ct * CHAR_RATE >= n) {
         e.full = true;
         e.fullT = e.ct;
       }
       if (e.full) e.waitT += dt;
-      if (inp.pressed("pause")) return this.endEnding(inp, true);
-      const press = ["jump", "up", "ok"].find((a) => inp.pressed(a)) ?? (this.advance ? "tap" : null);
+      if (inp.pressed("pause")) {
+        if (this.skipArm > 0) return this.endEnding(inp, true);
+        this.skipArm = 2;
+        inp.consume("pause");
+      }
+      if (inp.pressed("attack") && !inp.pressed("ok") && !e.cardNow) e.cardNow = "attack";
+      const elNow = this.endingLines();
+      if (elNow.next && !e.cardShown) {
+        e.cardShown = true;
+        this.g.tele.emit("nextCardShown", { id: e.sub >= 1 ? "end1v" : el.id, why: elNow.wait >= NEXT_CARD ? "wait" : e.cardNow ?? "wait" });
+      }
+      for (const a of [...e.held]) if (!inp.held(a)) e.held.delete(a);
+      const press = ["jump", "up", "ok"].find((a) => inp.pressed(a) && !e.held.has(a)) ?? (this.advance ? "tap" : null);
       this.advance = false;
       let go = !!press;
-      if (!go && this.autoAdv !== null && e.full && e.ct - e.fullT >= ADV_GUARD + this.autoAdv) go = true;
+      const first = this.endFirst(), gd = first ? ADV_GUARD_FIRST : ADV_GUARD;
+      if (!go && this.autoAdv !== null && e.full && e.ct - e.fullT >= gd + this.autoAdv) go = true;
       if (!go) return false;
       if (!e.full) {
         if (e.ct >= ADV_FIRST) {
@@ -13646,9 +13807,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         }
         return false;
       }
-      if (e.ct - e.fullT < ADV_GUARD) return false;
-      this.g.tele.emit("captionAdvance", { id: e.sub >= 1 ? "end1v" : el.id, input: press ?? "auto", tFull: +e.fullT.toFixed(2), tPress: +e.ct.toFixed(2) });
+      if (e.ct - e.fullT < gd) return false;
+      const quiet = this.g.tele.rt - this.advPrev;
+      if (first && press && quiet < ADV_QUIET - 1e-6) return false;
+      this.g.tele.emit("captionAdvance", { id: e.sub >= 1 ? "end1v" : el.id, input: press ?? "auto", tFull: +e.fullT.toFixed(2), tPress: +e.ct.toFixed(2), first: first || void 0, quiet: first ? +Math.min(99, quiet).toFixed(2) : void 0 });
       inp.clearAll();
+      e.cardShown = false;
       if (el.id === "end1" && e.sub === 0 && e.first) {
         e.sub = 1;
         e.ct = 0;
@@ -13672,9 +13836,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     endEnding(inp, skipped) {
       const e = this.endingPre;
-      if (skipped) for (let i = e.sheet + 1; i < ENDING_SHEETS.length; i++) this.logAdd({ id: ENDING_SHEETS[i].id, kind: "narr", mark: "skip" });
+      if (skipped) {
+        if (e.first && e.sheet === 0 && e.sub === 0) this.logAdd({ id: "end1v", kind: "voice", mark: "skip" });
+        for (let i = e.sheet + 1; i < ENDING_SHEETS.length; i++) this.logAdd({ id: ENDING_SHEETS[i].id, kind: "narr", mark: "skip" });
+      }
       this.g.tele.emit("cutsceneEnd", { id: "end", skipped, dur: Math.round(e.t * 100) / 100, wait: Math.round(e.waitT * 100) / 100, sheet: e.sheet });
       this.endingPre = null;
+      this.skipArm = 0;
       inp.clearAll();
       return true;
     }
@@ -13779,7 +13947,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       }
       if (sv.tsumugi) v.tsumugi = { nod: sv.tsumugi.nod, tug: sv.tsumugi.tug, raise: !!sv.tsumugi.raise };
       if (this.shownObj && g2.mode !== "map") v.objective = { text: this.shownObj.text, icon: this.shownObj.icon, hi: this.objHiT / 3 };
-      const caps = this.caps.map((c) => this.capView(c));
+      const caps = this.caps.filter((c) => c.kind !== "banner").map((c) => this.capView(c));
       if (caps.length) v.captions = caps;
       if (this.locked && g2.input.source === "touch") v.skipTag = true;
       if (this.skipArm > 0 && this.locked) {
@@ -13860,12 +14028,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         if (n?.name) cv.speaker = n.name;
         if (n) cv.anchor = { x: (n.ov?.x ?? n.x) - g2.cam.x, y: n.feet - headTop(n.who) - g2.cam.y };
       }
-      if ((c.wait || c.talk) && c.gone < 0 && c.full && c.t - c.fullT >= ADV_GUARD) {
+      const m = this.capMark(c);
+      if (m) {
         cv.wait = true;
-        cv.waitT = c.t - c.fullT - ADV_GUARD;
-        if (cv.waitT >= NEXT_CARD && c.wait) cv.next = hintText("nextCard", inp);
-        if (c.talk) cv.next = void 0;
+        cv.waitT = m.waitT;
+        if (m.next) cv.next = m.next;
       }
+      void inp;
       return cv;
     }
     /** 話しかけた吹き出しの画面の矩形（タッチの送り用。描画側の captionRect で作る: main から渡す） */
@@ -13884,7 +14053,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         flags: [...this.flags],
         seen: [...this.seenSet],
         objective: this.shownObj?.text ?? null,
-        captions: this.caps.filter((c) => c.gone < 0).map((c) => ({ id: c.id, kind: c.kind, lines: c.lines })),
+        captions: this.caps.filter((c) => c.gone < 0 && c.kind !== "banner").map((c) => ({ id: c.id, kind: c.kind, lines: c.lines })),
         npcs: this.visibleNpcs().map((n) => ({ id: n.id, who: n.who, x: Math.round(n.ov?.x ?? n.x) })),
         rift: this.riftStage(),
         endingPre: this.endingPre && { t: this.endingPre.t, dur: this.endingPre.dur, sheet: this.endingPre.sheet, sheetT: this.endingPre.st, sheets: [...this.endingPre.sheets] },
@@ -14190,6 +14359,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     step(dt) {
       const inp = this.input;
       this.tele.rt += dt;
+      this.story.notePress(inp);
       if (this.mode === "lore") {
         if (inp.pressed("up") || inp.pressed("jump") || inp.pressed("attack") || inp.pressed("pause")) {
           this.loreText = null;
@@ -14237,6 +14407,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       }
       if (this.freezeT > 0) {
         this.freezeT -= dt;
+        if (this.story.locked) this.story.update(dt);
         return;
       }
       if (this.hitStopF > 0) {
@@ -14709,6 +14880,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         return hasTut ? tutorialText(it.id, inp) : void 0;
       }, tutT: 0, low };
       const g2 = this;
+      if (this.story.startPostAt(it.id, data, hasTut)) {
+        this.burst(this.player.cx, this.player.cy, "#ffe080", 16);
+        return;
+      }
       const item = {
         kind: "banner",
         key: "banner:" + it.id,
@@ -14728,7 +14903,6 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           if (why === "suspend") return;
           g2.story.logAdd({ id: "item:" + it.id, kind: "item" });
           if (hasTut) g2.addLesson("tut:" + it.id);
-          if (why === "end") g2.story.onBannerGone(it.id);
         }
       };
       this.textQ.push(item);
@@ -27585,6 +27759,59 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     const y = Math.max(30, ...avoid.filter((a) => a.y + a.h < VIEW_H / 2).map((a) => a.y + a.h)) + 3;
     return { x: Math.round(VIEW_W / 2 - w / 2), y, w, h };
   }
+  function cardSize(label) {
+    const x = P0();
+    x.font = fontM(8);
+    return { w: Math.ceil(x.measureText(label).width) + 2, h: 10 };
+  }
+  function markRectAt(rx, by) {
+    return { x: rx - 10, y: by - 11, w: 7, h: 9 };
+  }
+  function placeCard(label, band2, avoid, opt = {}) {
+    const { w, h } = cardSize(label), drop = opt.drop ?? 3, above = opt.above ?? 13;
+    const cx = (x) => Math.max(2, Math.min(VIEW_W - 2 - w, Math.round(x)));
+    const xR = band2.x + band2.w - 2 - w, xL = band2.x + 2, x0 = opt.side === "L" ? xL : xR;
+    const bad = (c) => c.y + c.h > VIEW_H - 4 || c.y < 2 || avoid.some((a) => hit(c, a));
+    const cands = [{ x: cx(x0), y: band2.y + band2.h + drop, w, h }, { x: cx(x0), y: band2.y - above, w, h }, { x: cx(xL), y: band2.y + band2.h + drop, w, h }];
+    return cands.find((c) => !bad(c)) ?? cands[0];
+  }
+  function textRectOf(kind, lines, r) {
+    const ls = lines.slice(0, 2), n = ls.length;
+    if (!n) return null;
+    const size = SIZE[kind], w0 = textW(kind, ls), x0 = textX0(kind, r, w0), x = P0();
+    x.font = fontM(size);
+    const lineY = (i) => n === 2 ? (kind === "say" ? 13.5 : 14.5) + i * (size + 3.5) : r.h / 2 + size * 0.36;
+    let top = 1e9, bot = -1e9;
+    ls.forEach((l, i) => {
+      const m = x.measureText(l), y = lineY(i);
+      top = Math.min(top, y - (m.actualBoundingBoxAscent || size * 0.88));
+      bot = Math.max(bot, y + (m.actualBoundingBoxDescent || size * 0.12));
+    });
+    if (kind === "guard") {
+      top -= 0.7;
+      bot += 0.7;
+    }
+    return { x: r.x + x0, y: r.y + top - 0.5, w: w0, h: bot - top + 1 };
+  }
+  function captionLayout(v, avoid) {
+    const r = captionRect(v, avoid), lab = v.next;
+    if (v.kind === "memory" || v.scene) {
+      const hz = r.lay === "h", wx = hz ? r.x : Math.round(r.x + (r.w - MEM_W) / 2), win = { x: wx, y: r.y, w: MEM_W, h: MEM_H };
+      if (!v.lines.length) return { rect: win, textRect: null, markRect: v.wait ? markRectAt(win.x + win.w, win.y + win.h) : null, nextRect: v.wait && lab ? placeCard(lab, win, avoid) : null, box: r };
+      const n = Math.min(2, v.lines.length), bh = n === 2 ? 34 : 22, bw = hz ? r.w - MEM_W - 6 : r.w;
+      const pr = { x: hz ? r.x + MEM_W + 6 : r.x, y: hz ? r.y + Math.round((MEM_H - bh) / 2) : r.y + MEM_H + 4, w: bw, h: bh };
+      return { rect: pr, textRect: textRectOf("narr", v.lines, pr), markRect: v.wait ? markRectAt(pr.x + pr.w, pr.y + pr.h) : null, nextRect: v.wait && lab ? placeCard(lab, pr, [...avoid, win]) : null, box: r };
+    }
+    const band2 = v.picMem ? picMemBand(v, r) : r;
+    const lay = { rect: band2, textRect: textRectOf(v.kind, v.lines, band2), markRect: v.wait ? markRectAt(band2.x + band2.w, band2.y + band2.h) : null, nextRect: null, box: r };
+    if (v.wait && lab) {
+      if (v.kind === "say") {
+        const ax = v.anchor?.x ?? band2.x + band2.w / 2, sx = Math.max(band2.x + 6, Math.min(band2.x + band2.w - 6, ax));
+        lay.nextRect = placeCard(lab, band2, avoid, { side: sx > band2.x + band2.w / 2 ? "L" : "R", above: 7 + 13 });
+      } else lay.nextRect = placeCard(lab, band2, v.picMem ? [...avoid, { x: r.x, y: r.y, w: MEM_W, h: MEM_H }] : avoid, { drop: v.kind === "guard" ? 8 : 3 });
+    }
+    return lay;
+  }
   var bakeCache = /* @__PURE__ */ new Map();
   function baked(v, r, s) {
     const vs = v.kind === "voice" ? v.voiceStage ?? 1 : 1;
@@ -27712,6 +27939,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     if (v.lines.length) baked(v, captionRect(v, []), s);
   }
   function drawCaption(ctx3, v, time2, avoid) {
+    if (v.next && (v.lines.length || v.kind === "memory" || v.scene)) {
+      const L = captionLayout(v, avoid), inA = v.kind === "say" ? Math.min(1, v.inT / 0.2) : 1;
+      if (L.nextRect) {
+        ctx3.save();
+        ctx3.globalAlpha *= inA * (1 - Math.min(1, v.outK));
+        drawNextCard(ctx3, L.nextRect, v.next, v.kind === "voice" ? P.beni : P.sumi);
+        ctx3.restore();
+      }
+    }
     if (v.kind === "memory" || v.scene) {
       drawMemoryCaption(ctx3, v, time2, avoid);
       return;
@@ -27909,7 +28145,19 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   }
   function markOf(ctx3, v, rx, by, time2, ink2 = P.sumi) {
     if (!v.wait) return;
-    drawWaitMark(ctx3, rx - 10, by - 2, v.waitT ?? time2, ink2, v.next);
+    drawWaitMark(ctx3, rx - 10, by - 2, v.waitT ?? time2, ink2);
+  }
+  function drawNextCard(ctx3, r, label, ink2 = P.sumi) {
+    ctx3.save();
+    ctx3.globalAlpha *= 0.7;
+    const bg = ink2 === P.beni ? KURO3 : P.torinoko, x = r.x + r.w - 1, y = r.y + 8;
+    for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) textM(ctx3, label, x + ox, y + oy, bg, "right", 8);
+    textM(ctx3, label, x, y, ink2, "right", 8);
+    ctx3.restore();
+  }
+  function cardRectAt(label, xRight, yBase) {
+    const { w, h } = cardSize(label);
+    return { x: Math.round(xRight + 1 - w), y: yBase - 8, w, h };
   }
   function drawWaitMark(ctx3, x, y, t, ink2 = P.sumi, label) {
     const yy = y - 1 - Math.sin(t * Math.PI * 2);
@@ -27921,13 +28169,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ctx3.lineTo(x + 3.5, yy);
     ctx3.closePath();
     ctx3.fill();
-    if (label) {
-      ctx3.globalAlpha *= 0.7;
-      const bg = ink2 === P.beni ? KURO3 : P.torinoko;
-      for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) textM(ctx3, label, x - 3 + ox, y + oy, bg, "right", 8);
-      textM(ctx3, label, x - 3, y, ink2, "right", 8);
-    }
     ctx3.restore();
+    if (label) drawNextCard(ctx3, cardRectAt(label, x - 3, y), label, ink2);
   }
   function drawTalkMark(ctx3, x, y, label, time2) {
     const yy = y - 4 + Math.sin(time2 * Math.PI * 2 / 1.2) * 0.5;
@@ -27996,6 +28239,31 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   }
 
   // src/art/ui.ts
+  var endProbe = null;
+  function endingLayout(i, lines, voice, tx) {
+    const W = VIEW_W, x = endProbe ?? (endProbe = bake(1, 1, 1).x);
+    const tbox = (ls, cx, y0, lh, size) => {
+      x.font = fontM(size);
+      let l = 1e9, r = -1e9, t = 1e9, b = -1e9;
+      ls.forEach((ln, j) => {
+        const m = x.measureText(ln), y = y0 + j * lh;
+        l = Math.min(l, cx - m.width / 2);
+        r = Math.max(r, cx + m.width / 2);
+        t = Math.min(t, y - (m.actualBoundingBoxAscent || size * 0.88));
+        b = Math.max(b, y + (m.actualBoundingBoxDescent || size * 0.12));
+      });
+      return { x: l - 0.5, y: t - 0.5, w: r - l + 1, h: b - t + 1 };
+    };
+    if (voice) {
+      const cy = VIEW_H / 2 + 24, tr2 = tbox(voice, W / 2, cy + 46, 14, 10), mx = W / 2 + (tr2.w - 1) / 2 + 4, my = cy + 46 + (voice.length - 1) * 14 + 2;
+      const mk = markRectAt(mx + 10, my + 2);
+      return { rect: tr2, textRect: tr2, box: tr2, markRect: tx.wait >= 0 ? mk : null, nextRect: tx.wait >= 0 && tx.next ? cardRectAt(tx.next, mk.x + mk.w, my + 3 + 8) : null };
+    }
+    const village = i >= 2, msg = village ? [lines.join("")] : lines;
+    const bw = village ? 176 : 220, bh = village ? 22 : 12 + lines.length * 15, rect = { x: Math.round(W / 2 - bw / 2), y: 6, w: bw, h: bh };
+    const tr = tbox(msg, W / 2, village ? 21 : 22, 15, 11), rx = Math.round(W / 2 + bw / 2);
+    return { rect, textRect: tr, box: rect, markRect: tx.wait >= 0 ? markRectAt(rx, 6 + bh) : null, nextRect: tx.wait >= 0 && tx.next ? placeCard(tx.next, rect, []) : null };
+  }
   function endLines(ctx3, lines, chars, cx, y0, lh, color, size) {
     let left = chars;
     lines.forEach((ln, j) => {
@@ -28789,7 +29057,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       ctx3.globalAlpha = tx ? 1 : Math.min(1, (t - 0.4) / 0.25);
       put(ctx3, b, Math.round(W / 2 - bw / 2), 6);
       endLines(ctx3, [msg], tx ? tx.chars : Infinity, W / 2, 21, 15, P.sumi, 11);
-      if (tx && tx.wait >= 0) drawWaitMark(ctx3, Math.round(W / 2 + bw / 2) - 10, 6 + bh - 2, tx.wait, P.sumi, tx.next ?? void 0);
+      if (tx && tx.wait >= 0) {
+        drawWaitMark(ctx3, Math.round(W / 2 + bw / 2) - 10, 6 + bh - 2, tx.wait, P.sumi);
+        const L = endingLayout(2, lines ?? [msg], null, tx);
+        if (L.nextRect && tx.next) drawNextCard(ctx3, L.nextRect, tx.next);
+      }
       ctx3.restore();
     }
     const a = t < 0.4 ? 1 - t / 0.4 : !tx && t > dur - 0.4 ? Math.min(1, (t - (dur - 0.4)) / 0.4) : 0;
@@ -28829,7 +29101,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       ctx3.globalAlpha = tx ? 1 : Math.min(1, (t - 0.2) / 0.25);
       put(ctx3, b, Math.round(W / 2 - bw / 2), 6);
       endLines(ctx3, lines, tx ? tx.chars : Infinity, W / 2, 22, 15, P.sumi, 11);
-      if (tx && tx.wait >= 0 && !voice) drawWaitMark(ctx3, Math.round(W / 2 + bw / 2) - 10, 6 + bh - 2, tx.wait, P.sumi, tx.next ?? void 0);
+      if (tx && tx.wait >= 0 && !voice) {
+        drawWaitMark(ctx3, Math.round(W / 2 + bw / 2) - 10, 6 + bh - 2, tx.wait, P.sumi);
+        const L = endingLayout(i, lines, null, tx);
+        if (L.nextRect && tx.next) drawNextCard(ctx3, L.nextRect, tx.next);
+      }
       ctx3.restore();
     }
     if (voice && (tx ? tx.vchars > 0 : t > dur * 0.5)) {
@@ -28837,9 +29113,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       ctx3.globalAlpha = tx ? 1 : Math.min(1, (t - dur * 0.5) / 0.3);
       endLines(ctx3, voice, tx ? tx.vchars : Infinity, cx, cy + 46, 14, P.kindei, 10);
       if (tx && tx.wait >= 0) {
-        ctx3.font = fontM(10);
-        const vw = Math.max(...voice.map((l) => ctx3.measureText(l).width));
-        drawWaitMark(ctx3, cx + vw / 2 + 4, cy + 46 + (voice.length - 1) * 14 + 2, tx.wait, P.kindei, tx.next ?? void 0);
+        const L = endingLayout(i, lines, voice, tx);
+        drawWaitMark(ctx3, L.markRect.x, L.markRect.y + 9, tx.wait, P.kindei);
+        if (L.nextRect && tx.next) drawNextCard(ctx3, L.nextRect, tx.next, P.kindei);
       }
       ctx3.restore();
     }
@@ -29578,7 +29854,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     const lr = g2.lesson && g2.mode !== "map" ? lessonRect(g2, op?.objective?.text) : null;
     if (g2.banner) {
-      const b = g2.banner, bY = b.low ? 150 : lr ? Math.max(70, lr.y + lr.h + 4) : 70;
+      const b = g2.banner, bY = bannerY(g2, lr);
       {
         const k = g2.freezeT > 0 ? Math.min(1, (0.8 - g2.freezeT) / 0.2 + 0.2) : Math.max(0, Math.min(1, 1 - (b.t - b.hold) / 0.3));
         ctx3.globalAlpha = k;
@@ -29595,6 +29871,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         }), VIEW_W / 2 - 135, bY);
         const id = ITEMS.find((it) => it.name === b.title)?.id;
         if (id) drawItemArt(ctx3, id, VIEW_W / 2 - 110, bY + 27, time2, 1.25);
+        if (b.wait) {
+          const L = bannerLayout(g2, lr);
+          drawWaitMark(ctx3, VIEW_W / 2 + 135 - 10, bY + 54 - 2, b.wait.waitT);
+          if (b.wait.next && L?.nextRect) drawNextCard(ctx3, L.nextRect, b.wait.next);
+        }
         ctx3.globalAlpha = 1;
       }
     }
@@ -29718,6 +29999,26 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     ctx3.restore();
   }
+  function bannerY(g2, lr) {
+    const b = g2.banner;
+    return b.low ? 150 : lr ? Math.max(70, lr.y + lr.h + 4) : 70;
+  }
+  function bannerLayout(g2, lr0) {
+    const b = g2.banner;
+    if (!b) return null;
+    const op = getOpView(), lr = lr0 !== void 0 ? lr0 : g2.lesson && g2.mode !== "map" ? lessonRect(g2, op?.objective?.text) : null;
+    const y = bannerY(g2, lr), rect = { x: VIEW_W / 2 - 135, y, w: 270, h: 54 };
+    const x = probe3 ?? (probe3 = bake(1, 1, 1).x);
+    const box = (t, cx, by, size, bold) => {
+      x.font = fontM(size, bold);
+      const m = x.measureText(t), w = m.width;
+      return { x: cx - w / 2 - 0.5, y: by - (m.actualBoundingBoxAscent || size * 0.88) - 0.5, w: w + 1, h: (m.actualBoundingBoxAscent || size * 0.88) + (m.actualBoundingBoxDescent || size * 0.12) + 1 };
+    };
+    const t1 = box(b.title, rect.x + 152, y + 25, 15, true), t2 = box(b.desc, rect.x + 152, y + 45, 9, false);
+    const textRect = { x: Math.min(t1.x, t2.x), y: t1.y, w: Math.max(t1.x + t1.w, t2.x + t2.w) - Math.min(t1.x, t2.x), h: t2.y + t2.h - t1.y };
+    const avoid = [...hudRects(g2), ...touchRects(g2)];
+    return { rect, textRect, box: rect, markRect: b.wait ? markRectAt(rect.x + rect.w, rect.y + rect.h) : null, nextRect: b.wait?.next ? placeCard(b.wait.next, rect, avoid) : null };
+  }
   function stackCaption(c, avoid) {
     if (c.kind === "say" || !c.lines.length) return;
     const r = captionRect(c, avoid);
@@ -29733,6 +30034,20 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     return op.captions.map((c) => {
       const r = { kind: c.kind, ...captionRect(c, avoid) };
+      stackCaption(c, avoid);
+      return r;
+    });
+  }
+  function captionLayouts(g2, op0) {
+    const op = op0 ?? getOpView();
+    if (!op?.captions?.length) return [];
+    const avoid = [...hudRects(g2), ...touchRects(g2)];
+    if (op.skipTag) {
+      const r = skipTagRect(0, 0), lh = 17, ly = 5;
+      avoid.push({ x: VIEW_W - r.w - 6 - hudTouch.roomShift, y: ly + lh + 4, w: r.w, h: r.h });
+    }
+    return op.captions.map((c) => {
+      const r = { kind: c.kind, ...captionLayout(c, avoid) };
       stackCaption(c, avoid);
       return r;
     });
@@ -32228,15 +32543,93 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       ctx3.stroke();
     }
   }
-  function drawOpHudClassic(ctx3, op, time2) {
+  var cprobe = null;
+  var GOTHIC = (size) => `${size}px "Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif`;
+  function textBoxC(lines, cx, y0, lh, size) {
+    if (!lines.length) return null;
+    const x = cprobe ?? (cprobe = document.createElement("canvas").getContext("2d"));
+    x.font = GOTHIC(size);
+    let l = 1e9, r = -1e9, t = 1e9, b = -1e9;
+    lines.forEach((ln, j) => {
+      const m = x.measureText(ln), y = y0 + j * lh;
+      l = Math.min(l, cx - m.width / 2);
+      r = Math.max(r, cx + m.width / 2 + 0.5);
+      t = Math.min(t, y - (m.actualBoundingBoxAscent || size * 0.88));
+      b = Math.max(b, y + 0.5 + (m.actualBoundingBoxDescent || size * 0.12));
+    });
+    return { x: l - 0.5, y: t - 0.5, w: r - l + 1, h: b - t + 1 };
+  }
+  var hitR = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  function placeCardC(label, band2, avoid, side = "R", above = 13) {
+    const x = cprobe ?? (cprobe = document.createElement("canvas").getContext("2d"));
+    x.font = GOTHIC(8);
+    const w = Math.ceil(x.measureText(label).width) + 2, h = 10, cx = (v) => Math.max(2, Math.min(VIEW_W - 2 - w, Math.round(v)));
+    const x0 = side === "L" ? band2.x + 2 : band2.x + band2.w - 2 - w;
+    const bad = (c) => c.y + c.h > VIEW_H - 4 || c.y < 2 || avoid.some((a) => hitR(c, a));
+    const cands = [{ x: cx(x0), y: band2.y + band2.h + 3, w, h }, { x: cx(x0), y: band2.y - above, w, h }, { x: cx(band2.x + 2), y: band2.y + band2.h + 3, w, h }];
+    return cands.find((c) => !bad(c)) ?? cands[0];
+  }
+  function classicAvoid(g2, op) {
+    const st = g2.st, out = [{ x: 4, y: 4, w: Math.max(st.maxHp * 13 + 6, st.maxEnergy * 1.6 + 4), h: 24 }, { x: VIEW_W - 130 - hudTouch.roomShift, y: 4, w: 126, h: 16 }];
+    if (op?.objective) out.push({ x: 4, y: 31, w: op.objective.text.length * 9 + 16, h: 12 });
+    return [...out, ...touchRects(g2)];
+  }
+  function classicCaptionLayouts(g2, op = getOpView()) {
+    const out = [];
+    if (!op) return out;
+    const avoid = classicAvoid(g2, op);
+    let topY = 6;
+    for (const c of op.captions ?? []) {
+      const w = 220, h = 8 + c.lines.length * 13;
+      let x = VIEW_W / 2 - w / 2, y = topY;
+      if (c.kind === "say" && c.anchor) {
+        x = Math.max(6, Math.min(VIEW_W - w - 6, c.anchor.x - w / 2));
+        y = Math.max(46, Math.min(VIEW_H - h - 6, c.anchor.y - h - 8));
+      } else topY += h + 4;
+      const rect = { x, y, w, h }, side = c.kind === "say" && c.anchor && Math.max(x + 6, Math.min(x + w - 6, c.anchor.x)) > x + w / 2 ? "L" : "R";
+      out.push({
+        kind: c.kind,
+        rect,
+        box: rect,
+        textRect: textBoxC(c.lines, x + w / 2, y + 15, 13, 10),
+        markRect: c.wait ? { x: x + w - 12, y: y + h - 12, w: 7, h: 10 } : null,
+        nextRect: c.wait && c.next ? placeCardC(c.next, rect, avoid, side, c.kind === "say" ? 7 + 13 : 13) : null
+      });
+    }
+    return out;
+  }
+  function classicBannerLayout(g2) {
+    const b = g2.banner;
+    if (!b) return null;
+    const bY = b.low ? 150 : g2.lesson ? 100 : 70, rect = { x: VIEW_W / 2 - 130, y: bY, w: 260, h: 52 };
+    const t1 = textBoxC([b.title], VIEW_W / 2, bY + 21, 20, 14), t2 = textBoxC([b.desc], VIEW_W / 2, bY + 41, 12, 9);
+    const tr = { x: Math.min(t1.x, t2.x), y: t1.y, w: Math.max(t1.x + t1.w, t2.x + t2.w) - Math.min(t1.x, t2.x), h: t2.y + t2.h - t1.y };
+    return { kind: "banner", rect, box: rect, textRect: tr, markRect: b.wait ? { x: rect.x + rect.w - 12, y: rect.y + rect.h - 12, w: 7, h: 10 } : null, nextRect: b.wait?.next ? placeCardC(b.wait.next, rect, classicAvoid(g2, getOpView())) : null };
+  }
+  function drawMarkC(ctx3, m, t) {
+    const yy = m.y + m.h - 1 - Math.sin(t * Math.PI * 2);
+    ctx3.fillStyle = "#f0d090";
+    ctx3.beginPath();
+    ctx3.moveTo(m.x, yy - 7);
+    ctx3.lineTo(m.x + 7, yy - 7);
+    ctx3.lineTo(m.x + 3.5, yy);
+    ctx3.closePath();
+    ctx3.fill();
+  }
+  function drawCardC(ctx3, r, label, a) {
+    ctx3.globalAlpha = a * 0.7;
+    text(ctx3, label, r.x + r.w - 1, r.y + 8, "#f0e8d0", "right", 8);
+    ctx3.globalAlpha = a;
+  }
+  function drawOpHudClassic(ctx3, op, time2, g2) {
     if (op.objective) {
       const a = op.objective.hi > 0 ? 1 : 0.7;
       ctx3.globalAlpha = a;
       text(ctx3, `\u25B8 ${op.objective.text}`, 6, 40, op.objective.hi > 0 ? "#ffe8a0" : "#e0d8c0", "left", 9);
       ctx3.globalAlpha = 1;
     }
-    let topY = 6;
-    for (const c of op.captions ?? []) {
+    const L = classicCaptionLayouts(g2, op);
+    (op.captions ?? []).forEach((c, ci) => {
       const lines = c.lines;
       let left = c.chars;
       const shown2 = lines.map((l) => {
@@ -32245,13 +32638,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         return l.slice(0, n);
       });
       const a = Math.min(1, c.inT / 0.2) * (1 - Math.min(1, c.outK));
-      if (a <= 0) continue;
-      const w = 220, h = 8 + lines.length * 13;
-      let x = VIEW_W / 2 - w / 2, y = topY;
-      if (c.kind === "say" && c.anchor) {
-        x = Math.max(6, Math.min(VIEW_W - w - 6, c.anchor.x - w / 2));
-        y = Math.max(46, Math.min(VIEW_H - h - 6, c.anchor.y - h - 8));
-      } else topY += h + 4;
+      if (a <= 0) return;
+      const { x, y, w, h } = L[ci].rect;
       ctx3.globalAlpha = a;
       ctx3.fillStyle = c.kind === "voice" ? "rgba(12,7,12,0.9)" : "rgba(10,8,6,0.75)";
       ctx3.fillRect(x, y, w, h);
@@ -32260,22 +32648,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       if (c.speaker) text(ctx3, c.speaker, x + 4, y - 2, "#f0d090", "left", 8);
       shown2.forEach((l, i) => text(ctx3, l, x + w / 2, y + 15 + i * 13, c.kind === "voice" ? "#ff7ab0" : "#f0e8d0", "center", 10));
       if (c.wait) {
-        const yy = y + h - 3 - Math.sin((c.waitT ?? time2) * Math.PI * 2);
-        ctx3.fillStyle = "#f0d090";
-        ctx3.beginPath();
-        ctx3.moveTo(x + w - 12, yy - 7);
-        ctx3.lineTo(x + w - 5, yy - 7);
-        ctx3.lineTo(x + w - 8.5, yy);
-        ctx3.closePath();
-        ctx3.fill();
-        if (c.next) {
-          ctx3.globalAlpha = a * 0.7;
-          text(ctx3, c.next, x + w - 15, y + h - 3, "#f0e8d0", "right", 8);
-          ctx3.globalAlpha = a;
-        }
+        drawMarkC(ctx3, L[ci].markRect, c.waitT ?? time2);
+        if (c.next && L[ci].nextRect) drawCardC(ctx3, L[ci].nextRect, c.next, a);
       }
       ctx3.globalAlpha = 1;
-    }
+    });
     if (op.skipTag) {
       const x = VIEW_W - 64 - hudTouch.roomShift, y = 26;
       ctx3.fillStyle = "rgba(10,8,6,0.7)";
@@ -32421,7 +32798,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     const st = g2.st;
     const op = getOpView();
-    if (op) drawOpHudClassic(ctx3, op, time2);
+    if (op) drawOpHudClassic(ctx3, op, time2, g2);
     for (let i = 0; i < st.maxHp; i++) {
       const x = 10 + i * 13, y = 10;
       const full = i < st.hp;
@@ -32475,6 +32852,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         ctx3.strokeRect(VIEW_W / 2 - 129.5, bY + 0.5, 259, 51);
         text(ctx3, b.title, VIEW_W / 2, bY + 21, "#ffe8a0", "center", 14);
         text(ctx3, b.desc, VIEW_W / 2, bY + 41, "#e8e0d0", "center", 9);
+        if (b.wait) {
+          const L = classicBannerLayout(g2);
+          drawMarkC(ctx3, L.markRect, b.wait.waitT);
+          if (b.wait.next && L.nextRect) drawCardC(ctx3, L.nextRect, b.wait.next, 1);
+        }
       }
     }
     if (g2.lesson) {
@@ -33427,6 +33809,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         return true;
       }
       if (g2.mode === "ending") {
+        if (g2.story.endingPre) {
+          const t = skipTagAt(hudTouch.roomShift);
+          if (lx >= t.x - 6 && lx <= t.x + t.w + 6 && ly >= t.y - 6 && ly <= t.y + t.h + 6) {
+            g2.story.skipEnding(this.input);
+            return true;
+          }
+        }
         if (g2.story.endingPre || g2.endingT > 7) this.tap("jump");
         return true;
       }
@@ -34182,6 +34571,16 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     text(ctx2, keysHelp(), VIEW_W / 2, VIEW_H - 14, "#807060", "center", 8);
     text(ctx2, artNote(), VIEW_W / 2, VIEW_H - 28, "#807060", "center", 8);
   }
+  function endingLayoutClassic(el) {
+    const pre = g.story.endingPre, village = pre.sheet >= 2, y = village ? 36 : el.voice ? 172 : 140;
+    const x = ctx2;
+    x.font = '8px "Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif';
+    const cw = Math.ceil(x.measureText(el.next ?? "").width) + 2;
+    const lines = village ? [el.lines.join("")] : el.voice ? el.voice : el.lines, size = village || !el.voice ? 12 : 10, y0 = village ? 24 : el.voice ? 160 : 100;
+    x.font = `${size}px "Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif`;
+    const tw = Math.max(...lines.map((l) => x.measureText(l).width)), tr = { x: VIEW_W / 2 - tw / 2 - 0.5, y: y0 - size * 0.9, w: tw + 1.5, h: (lines.length - 1) * 20 + size * 1.1 };
+    return { rect: tr, textRect: tr, box: tr, markRect: el.wait >= 0 ? { x: VIEW_W / 2 - 3.5, y: y - 9, w: 7, h: 9 } : null, nextRect: el.wait >= 0 && el.next ? { x: Math.round(VIEW_W / 2 - 8 + 1 - cw), y: y - 8, w: cw, h: 10 } : null };
+  }
   function endMarkClassic(el, y) {
     if (el.wait < 0) return;
     const yy = y - Math.sin(el.wait * Math.PI * 2);
@@ -34198,10 +34597,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       ctx2.globalAlpha = 1;
     }
   }
-  function drawEnding() {
-    const t = g.endingT, W = VIEW_W, H = VIEW_H;
-    const pre = g.story.endingPre;
-    if (pre) {
+  function drawEndingPre(pre) {
+    const W = VIEW_W, H = VIEW_H;
+    {
       const el = g.story.endingLines(), sd = pre.sheets[pre.sheet];
       if (pre.sheet < 2) {
         if (artCfg.enabled) {
@@ -34247,6 +34645,34 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       }
       text(ctx2, el.lines.join("").slice(0, Math.max(0, Math.min(99, el.chars))), W / 2, 24, "#2a2018", "center", 12);
       endMarkClassic(el, 36);
+      return;
+    }
+  }
+  function drawEndingSkip(el) {
+    if (el.skipTag) {
+      const r = skipTagAt(hudTouch.roomShift);
+      if (artCfg.enabled) drawSkipTag(ctx2, r.x, r.y);
+      else {
+        ctx2.fillStyle = "rgba(10,8,6,0.7)";
+        ctx2.fillRect(r.x, r.y, r.w, r.h);
+        text(ctx2, "\u98DB\u3070\u3059 \u25B8\u25B8", r.x + r.w / 2, r.y + 12, "#f0e8d0", "center", 9);
+      }
+      return;
+    }
+    const k = el.skip ?? 0.4, label = el.skip !== null ? el.skipText : hintText("skipCard", input);
+    if (artCfg.enabled) drawSkipHint(ctx2, k, label);
+    else {
+      ctx2.globalAlpha = 1 - k;
+      text(ctx2, label, VIEW_W - 10, VIEW_H - 10, "#f0e8d0", "right", 8);
+      ctx2.globalAlpha = 1;
+    }
+  }
+  function drawEnding() {
+    const t = g.endingT, W = VIEW_W, H = VIEW_H;
+    const pre = g.story.endingPre;
+    if (pre) {
+      drawEndingPre(pre);
+      drawEndingSkip(g.story.endingLines());
       return;
     }
     if (artCfg.enabled) {
@@ -34366,7 +34792,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         ctx2.restore();
         x += 66;
       }
-      const mark = e.mark === "skip" ? "\uFF08\u98DB\u3070\u3057\u305F\uFF09" : e.mark === "seen" ? "\uFF08\u524D\u306B\u898B\u305F\uFF09" : "";
+      const mark = e.mark === "skip" ? "\uFF08\u98DB\u3070\u3057\u305F\uFF09" : e.mark === "seen" ? "\uFF08\u524D\u306B\u898B\u305F\uFF09" : e.mark === "left" ? "\uFF08\u8AAD\u307E\u305A\u306B\u51FA\u305F\uFF09" : "";
       text(ctx2, `${e.who ?? LOG_KIND[e.kind] ?? ""}\u3000\u7D50\u3073\u76EE ${e.k}${mark}`, x, y + 6, sub, "left", 8);
       lines.forEach((ln, j) => text(ctx2, ln, x, y + 18 + j * 11, ink2, "left", 9.5));
     });
@@ -34559,7 +34985,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     },
     /** 導入演出の状態・飛ばす・フラグ操作（テスト・プレイテスター用） */
     op: {
-      state: () => g.story.state(),
+      state: () => {
+        const s = g.story.state(), art = !!g.room && artOn(g.room.def.area);
+        if (g.banner) s.banner = { id: g.banner.id, title: g.banner.title, wait: !!g.banner.wait, next: g.banner.wait?.next ?? null, ...art ? bannerLayout(g) : classicBannerLayout(g) };
+        const el = g.story.endingLines(), pre = g.story.endingPre;
+        if (el && pre) s.ending = { id: el.id + (el.voice ? "v" : ""), wait: el.wait >= 0, next: el.next, skip: el.skip, ...artCfg.enabled ? endingLayout(pre.sheet, el.lines, el.voice, el) : endingLayoutClassic(el) };
+        return s;
+      },
       skip: () => {
         g.story.skip();
         return g.story.state();
@@ -34578,7 +35010,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         g.story.resetSeen();
         return true;
       },
-      view: () => g.story.view(),
+      view: () => {
+        const v = g.story.view();
+        if (!v?.captions?.length || !g.room) return v;
+        const L = artOn(g.room.def.area) ? captionLayouts(g, v) : classicCaptionLayouts(g, v);
+        return { ...v, captions: v.captions.map((c, i) => ({ ...c, rect: L[i]?.rect, textRect: L[i]?.textRect, markRect: L[i]?.markRect, nextRect: L[i]?.nextRect })) };
+      },
       /** 詞書の帳（TEXT §7）: 新しい順の記録 */
       log: () => g.st.log.map((e) => ({ ...e, text: g.story.logText(e) })),
       /** テスト用: 送り待ちの文を、送れるようになってから s 秒後に自動で送る（エンディングも）。false で人間と同じ */
@@ -34586,6 +35023,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         if (s !== void 0) g.story.autoAdv = s === false ? null : s;
         return g.story.autoAdv;
       },
+      /** 帯・札が避ける矩形（HUD・タッチの操作部。描画と同じ: TEXT §TX-2.3 のテスト用） */
+      avoid: () => g.room && artOn(g.room.def.area) ? [...hudRects(g), ...touchRects(g)] : g.room ? classicAvoid(g, g.story.view()) : [],
       /** 「飛ばす ▸▸」札の位置（ロジカル座標） */
       tagRect: () => skipTagAt(hudTouch.roomShift),
       // ---- STORY ST-1（テスト用）: k（縫い留めた結び目の数）と物語の拍を操作する
