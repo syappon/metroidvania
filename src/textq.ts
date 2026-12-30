@@ -66,6 +66,7 @@ export class TextQueue {
     if (it.resumed) { it.full = true; it.t = 0; }
     it.hold = holdDur(it.count(), it.def);
     it.onShow(it);
+    it.hold = holdDur(it.count(), it.def); // 出した時の表記で数え直す（onShow で文を埋める種のため）
   }
   /** 出ている文を中断してキューへ戻す（ロック開始・割り込み・話しかけ） */
   suspend(filter?: (it: TItem) => boolean) {

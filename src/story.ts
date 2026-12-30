@@ -725,7 +725,7 @@ export class Story {
   /** 住人の入室の一言（時間で消える文のキュー: TEXT §3。出なかった一言は「言った」に数えない） */
   private autoLine(n: NpcRT, id: string, onceKey: string) {
     const g = this.g, room = g.room.def.id;
-    const c: Cap = { id, kind: 'say', lines: [], who: n.id, t: 0, delay: 0, full: false, fullT: 0, gone: -1, locked: false };
+    const c: Cap = { id, kind: 'say', lines: this.fill(LINES[id] ?? []), who: n.id, t: 0, delay: 0, full: false, fullT: 0, gone: -1, locked: false };
     const it: TItem = { kind: 'auto', key: 'auto:' + n.id + ':' + id, def: 2.5, hold: 2.5, t: 0, carry: false,
       count: () => charCount(c.lines.join('')),
       type: (dt, resumed) => { if (resumed) { c.full = true; return true; } c.t += dt; if (!c.full && (c.t - c.delay) * CHAR_RATE >= c.lines.join('').length) { c.full = true; c.fullT = c.t; } return c.full; },

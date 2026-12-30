@@ -30,8 +30,9 @@ const stand = async (p) => { await p.evaluate(() => { __mv.warp('A1_04'); __mv.g
 /** A02 の取得の帯を出し、帯が消えた直後の手ほどきの短冊（TEXT §3.4・§4）に描かれた案内文を集める */
 async function tutDash(p) {
   await p.evaluate(() => { const g = __mv.game; g.lesson = null; g.lessonQ = []; g.st.items.delete('A02'); g.collectItem('A02', false); g.freezeT = 0; if (g.textQ.cur) g.textQ.cur.t = 99; });
-  await clearTexts(p); await sleep(700);
-  const drawn = await texts(p, 'でダッシュ');
+  // 取得帯が薄れて消えてから短冊が出る。描かれるまで待つ（最大 3 秒）
+  let drawn = [];
+  for (let i = 0; i < 10 && !drawn.length; i++) { await clearTexts(p); await sleep(300); drawn = await texts(p, 'でダッシュ'); }
   const field = await p.evaluate(() => __mv.game.lesson && __mv.game.lesson.key === 'tut:A02' && __mv.game.lesson.text);
   return { drawn, field };
 }
