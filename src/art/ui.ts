@@ -8,7 +8,7 @@ import { knot } from './props';
 import { hintText } from '../hints';
 import { drawFolk, drawYori } from './npc';
 import { OP_DEMO, drawKanameKnot } from './opening';
-import { cardRectAt, drawNextCard, drawWaitMark, markRectAt, type CapLayout } from './caption';
+import { cardRectAt, drawNextCard, drawWaitMark, markRectAt, placeCard, type CapLayout } from './caption';
 /** エンディングの 3 枚の文（TEXT §2.6）: chars 本文の出した字数・vchars end1v の字数・wait 送り待ちの印が出てからの秒（-1 は出ていない）・next 「次へ」の札 */
 export interface EndText { chars: number; vchars: number; wait: number; next: string | null }
 type R4 = { x: number; y: number; w: number; h: number };
@@ -29,7 +29,8 @@ export function endingLayout(i: number, lines: string[], voice: string[] | null,
   const village = i >= 2, msg = village ? [lines.join('')] : lines;
   const bw = village ? 176 : 220, bh = village ? 22 : 12 + lines.length * 15, rect = { x: Math.round(W / 2 - bw / 2), y: 6, w: bw, h: bh };
   const tr = tbox(msg, W / 2, village ? 21 : 22, 15, 11), rx = Math.round(W / 2 + bw / 2);
-  return { rect, textRect: tr, box: rect, markRect: tx.wait >= 0 ? markRectAt(rx, 6 + bh) : null, nextRect: tx.wait >= 0 && tx.next ? cardRectAt(tx.next, rx - 10 - 3, 6 + bh - 2) : null };
+  // 札は帯の外（下 3px・右寄せ）。旧来の位置（印の左・帯の中）は二行目・里の朝の一行と重なっていた（TEXT §TX-2.3 の T20）
+  return { rect, textRect: tr, box: rect, markRect: tx.wait >= 0 ? markRectAt(rx, 6 + bh) : null, nextRect: tx.wait >= 0 && tx.next ? placeCard(tx.next, rect, []) : null };
 }
 /** 焼いた帯の文字を字数まで（行ごと）。帯の上の文字は中央揃え */
 function endLines(ctx: CanvasRenderingContext2D, lines: string[], chars: number, cx: number, y0: number, lh: number, color: string, size: number) {

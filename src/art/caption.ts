@@ -132,7 +132,7 @@ function textRectOf(kind: CaptionKind, lines: string[], r: Rect): Rect | null {
   let top = 1e9, bot = -1e9;
   ls.forEach((l, i) => { const m = x.measureText(l), y = lineY(i); top = Math.min(top, y - (m.actualBoundingBoxAscent || size * 0.88)); bot = Math.max(bot, y + (m.actualBoundingBoxDescent || size * 0.12)); });
   if (kind === 'guard') { top -= 0.7; bot += 0.7; } // 墨の縁 1.4px
-  return { x: r.x + x0 - 0.5, y: r.y + top - 0.5, w: w0 + 1, h: bot - top + 1 };
+  return { x: r.x + x0, y: r.y + top - 0.5, w: w0, h: bot - top + 1 }; // 横は字送りの幅（印は帯の右端 − 10 で、字の右端はそれより左）
 }
 /** 詞書の配置（描画と同じ規則）。next の札は v.next があるときだけ */
 export function captionLayout(v: CaptionView, avoid: Rect[]): CapLayout {
