@@ -13,6 +13,7 @@ import { CORNERS, cornerPos } from './controls';
 import { toLogical } from './screen';
 import { hudTouch } from './layout';
 import { skipTagAt } from '../art/caption';
+import { talkRect } from '../art/hud';
 
 export type { MainApi, MenuUi } from './menus';
 export const KEYS_HELP_TOUCH = '左で歩く・跳 跳ぶ・針 斬る・↑で調べる';
@@ -31,11 +32,18 @@ export function initMobile(g: Game, input: Input, canvas: HTMLCanvasElement, api
     return g.mode === 'play' || g.mode === 'dying' ? 'play' : 'menu';
   };
   controls.playIntercept = (f) => menus.hintDown(f);
-  controls.opTap = (x, y) => {
-    if (!g.story.locked) return 'pass';
+  controls.opTap = (x, y, stick, btn) => {
+    if (g.mode !== 'play') return 'pass';
     for (const c of CORNERS) { const p = cornerPos(c, g); if (Math.hypot(x - p.x, y - p.y) <= p.hit) return 'pass'; }
+    if (btn) return 'pass'; // ボタンはボタンとして（跳はそのまま送りになる）
     const [lx, ly] = toLogical(x, y); // 札の位置は drawHudArt と同じ（色紙形の下）
-    return g.story.touchTap(lx, ly, skipTagAt(hudTouch.roomShift));
+    if (!g.story.locked) { // 話しかけた吹き出しのタップで送る（TEXT §5.1）
+      const v = g.story.talkCapView();
+      return v ? g.story.touchTap(lx, ly, null, talkRect(g, v)) : 'pass';
+    }
+    const tag = skipTagAt(hudTouch.roomShift);
+    if (stick && !(lx >= tag.x - 6 && lx <= tag.x + tag.w + 6 && ly >= tag.y - 6 && ly <= tag.y + tag.h + 6)) return 'pass'; // スティックの範囲は送りにしない
+    return g.story.touchTap(lx, ly, tag);
   };
   controls.menu = menus;
   overlay.showControls = () => !view.portrait && !menus.gate && !api.ui.edit && (g.mode === 'play' || g.mode === 'dying');

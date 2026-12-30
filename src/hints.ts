@@ -10,7 +10,7 @@ export interface HintCtx { source: InputSource; notation: KeyNotation }
 /** ゲームパッドの標準配置（中断メニューの「操作一覧」でも出す） */
 export const PAD_LAYOUT: [string, string][] = [
   ['移動', '左スティック / 十字'], ['ジャンプ', 'A'], ['攻撃', 'X'], ['上切り', '↑ + X'], ['下突き（敵で跳ねる）', '空中で ↓ + X'], ['ダッシュ', 'B'], ['鉤糸', 'Y'],
-  ['染め替え', 'RB'], ['縫い直し', 'LB'], ['地図', 'Back'], ['中断', 'Start'], ['決定', 'A / X'],
+  ['染め替え', 'RB'], ['縫い直し', 'LB'], ['地図', 'Back'], ['中断', 'Start'], ['決定', 'A / X'], ['文を送る', 'A / 十字上'],
 ];
 
 type Label = 'move' | 'dirs' | 'sel' | 'jump' | 'attack' | 'dash' | 'hook' | 'dye' | 'heal' | 'up' | 'down' | 'map' | 'pause' | 'ok';
@@ -73,9 +73,13 @@ const HINT = {
   /** タイトルの操作一行 */
   titleKeys: T('{move}移動 {jump}跳 {attack}攻撃 {dash}疾走 {hook}鉤糸 {dye}染め替え {heal}縫い直し {up}調べる {map}地図 {pause}中断',
     '左で歩く・跳 跳ぶ・針 斬る・↑で調べる', '左スティック移動 A跳 X攻撃 B疾走 Y鉤糸 RB染め替え LB縫い直し ↑調べる Back地図 Start中断'),
-  /** 初めて敵を倒したときの手ほどき（CB-1 §3.5.2） */
+  /** 初めて敵を倒したときの手ほどき（CB-1 §3.5.2）。TEXT §4: 上切り・下突きの 2 枚の手ほどきの短冊に分けた（strike は両方をつないだ文） */
   strike: T('{up}+{attack} で上を斬る／空中で {down}+{attack} で下突き（着地の直前に押すと敵で跳ねる）',
     'スティック上+針 で上を斬る／空中でスティック下+針 で下突き（着地の直前に押すと敵で跳ねる）', '↑+X で上を斬る／空中で ↓+X で下突き（着地の直前に押すと敵で跳ねる）'),
+  strikeUp: T('{up}+{attack} で上を斬る', 'スティック上+針 で上を斬る', '↑+X で上を斬る'),
+  strikeDown: T('空中で {down}+{attack} で下突き（着地の直前に押すと敵で跳ねる）', '空中でスティック下+針 で下突き（着地の直前に押すと敵で跳ねる）', '空中で ↓+X で下突き（着地の直前に押すと敵で跳ねる）'),
+  /** 送り待ちの「次へ」の札（TEXT §2.4） */
+  nextCard: T('{jump} で次へ', 'タップで次へ', 'A で次へ'),
   /** 「操作一覧」を閉じる */
   keysClose: T('{ok} / {pause} で閉じる', 'タップで閉じる', 'A / Start で閉じる'),
   /** エンディングの「〜でタイトルへ」 */
@@ -110,6 +114,7 @@ export const KEY_TABLE: [string, string, string, string][] = [
   ['地図', 'M', 'Tab', 'Tab'],
   ['中断', 'Esc', 'Esc / P', 'Esc / P'],
   ['決定', 'Z / X', 'Space / クリック', 'Space / J / Enter'],
+  ['文を送る', 'Z / ↑ / Enter', 'Space / W / Enter', 'Space / W / Enter'],
 ];
 export const KEY_TABLE_HEAD = ['', 'A 矢印＋ZXC', 'B マウス', 'B キー'];
 export const NOTATION_COL: Record<KeyNotation, number> = { A: 1, BM: 2, BK: 3 };

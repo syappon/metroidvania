@@ -1,6 +1,6 @@
 import { PHYS, SCREEN_TH, SCREEN_TW, TILE, VIEW_H, VIEW_W } from './constants';
 import { Input } from './input';
-import { hintText, tutorialText, itemDesc, HintKey } from './hints';
+import { hintText, tutorialText, itemDesc, HintKey, fillKeys } from './hints';
 import { GameState } from './state';
 import { RoomRT } from './world';
 import { Player } from './player';
@@ -14,6 +14,7 @@ import { writeSave, loadSave } from './save';
 import { overlap, Body } from './physics';
 import { sfx } from './audio';
 import { Story } from './story';
+import { TextQueue, TItem, T_PRIO, charCount } from './textq';
 
 export type Mode = 'title' | 'play' | 'pause' | 'map' | 'dying' | 'lore' | 'ending';
 
@@ -54,7 +55,8 @@ export class Game {
   exits: ExitRT[] = [];
   boss: Boss | null = null;
   bossActive = false;
-  bossBannerT = 0;
+  /** ボス名の帯の出てからの秒（0 = 出ていない。キューが出している間だけ > 0）と H（bossBannerHold） */
+  get bossBannerT(): number { const c = this.textQ?.cur; return c && c.kind === 'boss' ? c.t + 1e-4 : 0; }
   cam = { x: 0, y: 0 };
   shakeT = 0;
   mode: Mode = 'title';
@@ -65,8 +67,17 @@ export class Game {
   freezeT = 0;
   /** 下突きの跳ね返りのヒットストップ（残りフレーム数。CB-1 §3.5.2） */
   hitStopF = 0;
-  toast: { text: string; t: number } | null = null;
-  banner: { title: string; desc: string; t: number; tutorial?: string; tutT: number; low?: boolean; id?: string } | null = null;
+  /** 反応のトースト（TEXT §3: 時間で消える文のキューから 1 本だけ）。t は出てからの秒、hold は H */
+  toast: { text: string; t: number; hold: number } | null = null;
+  /** 取得帯（名＋説明の 2 行。tutorial は帯が消えた直後に手ほどきの短冊へ: TEXT §3.4）。t は停止の後からの秒、hold は H */
+  banner: { title: string; desc: string; t: number; hold: number; tutorial?: string; tutT: number; low?: boolean; id?: string } | null = null;
+  /** ボス名の帯の出てからの秒（0 は出ていない）と H */
+  bossBannerHold = 0;
+  /** 時間で消える文の 1 本のキュー（TEXT §3.2） */
+  textQ: TextQueue;
+  /** 手ほどきの短冊（TEXT §4）: できるまで残す。t は操作時間、done は「できた」の光り（0.4 秒） */
+  lesson: { key: string; text: string; t: number; done: number } | null = null;
+  lessonQ: string[] = [];
   loreText: string | null = null;
   tele: Telemetry;
   speed = 1;
@@ -85,6 +96,8 @@ export class Game {
     this.input = input;
     this.tele = new Telemetry(() => this.st.playTimeSec);
     this.story = new Story(this);
+    this.textQ = new TextQueue((it) => this.mode === 'play' && !this.story.locked && (!this.story.talkOpen() || T_PRIO[it.kind] <= 3));
+    this.textQ.onSuspend = (it) => this.tele.emit('captionSuspend', { id: it.key });
   }
 
   // ---------------------------------------------------------------- 開始・ロード
@@ -92,6 +105,7 @@ export class Game {
   private resetRun() {
     this.player = new Player(0, 0);
     this.dyingT = 0; this.freezeT = 0; this.fadeT = 0; this.hitStopF = 0;
+    this.textQ.clear(); this.lesson = null; this.lessonQ = [];
     this.banner = null; this.loreText = null; this.toast = null;
     this.passedSession.clear();
     this.tele.run++;
@@ -141,12 +155,20 @@ export class Game {
     this.buildGates(def);
     this.player.place(px, py);
     this.player.holdBlock = 0;
-    // 取得の帯は部屋をまたいで残さない（字幕帯の残り時間だけ残す。PT R2 バグ8）
-    if (this.banner) this.banner.t = Math.max(this.banner.t, 3.2);
+    // 取得帯・トーストは部屋をまたいで残りの H のまま出し続け、住人の一言は捨てる（TEXT §3.3）。染め台・風の塔の短冊は部屋を出たら消す
+    this.textQ.leaveRoom();
+    if (this.lesson && (this.lesson.key === 'dyeField' || this.lesson.key === 'windField')) this.finishLesson(false);
+    this.lessonQ = this.lessonQ.filter((k) => k !== 'dyeField' && k !== 'windField');
     this.st.visited.add(id);
     this.tele.emit('roomEnter', { room: id, area: def.area, first, how });
     if (first) writeSave(this.st);
     this.story.onEnterRoom(def, first);
+    // 染め台・風の塔の手ほどきの短冊は B5・B6 の部屋に入った時（ボス名より前。TEXT §4）
+    const bp = def.entities.find((e) => e.kind === 'boss')?.props;
+    if (bp && !this.st.bosses.has(bp.id)) {
+      if (bp.dyeField && !this.st.has('A07')) this.addLesson('dyeField');
+      if (bp.windField && !this.st.has('A08')) this.addLesson('windField');
+    }
     this.snapCamera();
     this.fadeT = how === 'spawn' ? 0.4 : 0.2;
   }
@@ -248,7 +270,6 @@ export class Game {
   step(dt: number) {
     const inp = this.input;
     this.tele.rt += dt;
-    if (this.toast) { this.toast.t -= dt; if (this.toast.t <= 0) this.toast = null; }
     if (this.mode === 'lore') {
       if (inp.pressed('up') || inp.pressed('jump') || inp.pressed('attack') || inp.pressed('pause')) { this.loreText = null; this.mode = 'play'; inp.clearAll(); }
       return;
@@ -262,7 +283,7 @@ export class Game {
     if (this.mode === 'ending') {
       if (this.story.endingPre) { this.story.stepEnding(dt, inp); return; }
       this.endingT += dt;
-      if (this.endingT > 7 && (inp.pressed('jump') || inp.pressed('attack') || inp.pressed('pause'))) { this.mode = 'title'; inp.clearAll(); }
+      if (this.endingT > 7 && (inp.pressed('jump') || inp.pressed('attack') || inp.pressed('ok') || inp.pressed('pause'))) { this.mode = 'title'; inp.clearAll(); }
       return;
     }
     if (this.mode !== 'play') return;
@@ -282,11 +303,9 @@ export class Game {
     // ヒットストップ: ゲーム全体を止める。止まっている間の押下は明けた最初のフレームへ持ち越す
     if (this.hitStopF > 0) { this.hitStopF--; inp.carryOver(); return; }
     if (this.fadeT > 0) { this.fadeT -= dt; if (this.fadeT > 0.1) return; }
-    if (this.banner) {
-      this.banner.t += dt;
-      if (this.banner.t > 3.2 && (!this.banner.tutorial || this.banner.t > 4.0)) { const id = this.banner.id; this.banner = null; this.story.onBannerGone(id); }
-    }
-    if (this.bossBannerT > 0) this.bossBannerT -= dt;
+    // 時間で消える文の時計（TEXT §3.1: プレイ中・ロックなし・フェード中でない間）。ロック中は出ている文を中断する（§3.3）
+    if (this.story.locked) this.textQ.suspend();
+    else { this.textQ.tick(dt); this.textQ.pump(); this.tickLesson(dt); }
     this.shakeT -= dt;
 
     const p = this.player;
@@ -404,7 +423,7 @@ export class Game {
       if (side === 'L') b.x = -b.w / 2 + 1; if (side === 'R') b.x = r.pw - b.w / 2 - 1;
       if (side === 'U') { b.y = -b.h / 2 + 1; b.vy = 0; } if (side === 'D') { b.y = r.ph - b.h / 2 - 1; b.vy = 0; }
       b.vx = 0;
-      if (!this.toast) this.showToast('この先の布地はまだ織られていない（未実装エリア）', 2);
+      this.showToast('この先の布地はまだ織られていない（未実装エリア）', 2);
       if (this.blockedToastRoom !== r.def.id && ex) { this.blockedToastRoom = r.def.id; this.tele.emit('blockedExit', { room: r.def.id, to: ex.to }); }
       return;
     }
@@ -449,16 +468,16 @@ export class Game {
         const pr = e.def.props ?? {};
         if (pr.key) {
           if (st.has(pr.key)) { this.openDoor(e); this.passGate(this.gates.find((g) => g.id === `${this.room.def.id}:door:${e.id}`)); }
-          else if (!this.toast) this.showToast(`錠がかかっている（${ITEM_BY_ID[pr.key]?.name ?? pr.key}が必要）`, 1.5);
+          else this.showToast(`錠がかかっている（${ITEM_BY_ID[pr.key]?.name ?? pr.key}が必要）`, 1.5);
         } else if (pr.knots) {
           // 芯の門（DESIGN §4.2）: 結び目（B1〜B7 の撃破フラグ）が揃うと開く。アイテムではない
           const n = this.knotCount();
           if (n >= pr.knots) this.openDoor(e);
-          else if (!this.toast) this.showToast(`芯の門は固く結ばれている（結び目 ${n}/${pr.knots}）`, 1.8);
+          else this.showToast(`芯の門は固く結ばれている（結び目 ${n}/${pr.knots}）`, 1.8);
         } else if (pr.oneWay) {
           const fromRight = p.cx > e.x + e.w / 2;
           if ((pr.oneWay === 'R') === fromRight) this.openDoor(e);
-          else if (!this.toast) this.showToast('こちら側からは開かない', 1.2);
+          else this.showToast('こちら側からは開かない', 1.2);
         }
       } else if (e.kind === 'shortcut' && !e.open) {
         if (overlap(e.x, e.y, e.w, e.h, p.b.x, p.b.y, p.b.w, p.b.h)) {
@@ -485,12 +504,14 @@ export class Game {
       g.inside = ov;
       if (ov && g.fromBelow && p.b.vy < 0) this.passGate(g);
     }
-    // 調べる（↑）
-    if (inp.pressed('up') && p.b.onGround) {
-      const { best, bd } = this.examineEnt();
-      const npc = this.story.nearestNpc();
-      if (npc && (!best || npc.dx < bd)) this.story.talk(npc.n);
-      else if (best) this.interact(best);
+    // 調べる（↑）: 話しかけた吹き出しが開いていれば送り・閉じるだけ。無ければ住人優先（物に重なって立てば物）（TEXT §5.2）
+    if (inp.pressed('up')) {
+      if (this.story.talkOpen()) this.story.talkAdvance('up');
+      else if (p.b.onGround) {
+        const t = this.upTarget();
+        if (t?.npc) this.story.talk(t.npc);
+        else if (t?.ent) this.interact(t.ent);
+      }
     }
     // 糸粒
     for (const gr of this.grains) {
@@ -517,18 +538,67 @@ export class Game {
     }
     return { best, bd };
   }
+  /** ↑ が働く相手（TEXT §5.2）: 住人と物の両方が候補なら住人。ただしツムギの中心が物の中心から 8px 以内なら物。頭上の印もこの相手だけ */
+  upTarget(): { npc?: NonNullable<ReturnType<Story['nearestNpc']>>['n']; ent?: RtEnt } | null {
+    const { best } = this.examineEnt(), npc = this.story.nearestNpc();
+    if (npc && best) return Math.abs(this.player.cx - (best.x + 8)) <= 8 ? { ent: best } : { npc: npc.n };
+    if (npc) return { npc: npc.n };
+    if (best) return { ent: best };
+    return null;
+  }
   /** いま ↑ を押せば調べ（話し）になるか。上切りより「調べる」を優先するのに使う（CB-1 §3.5） */
   canExamine(): boolean {
+    if (this.story.talkOpen()) return true;
     if (!this.player.b.onGround) return false;
-    return !!this.examineEnt().best || !!this.story.nearestNpc();
+    return !!this.upTarget();
   }
-  /** 雑魚を倒した（Enemy.die）。初めての撃破で一度だけ上切り・下突きの手ほどき（CB-1 §3.5.2。導入演出のロック中は出さない） */
+  /** 雑魚を倒した（Enemy.die）。初めての撃破で一度だけ上切り（→ 下突き）の手ほどきの短冊（CB-1 §3.5.2・TEXT §4。導入演出のロック中は出さない） */
   onEnemyKilled() {
     const st = this.st;
     if (st.flags.has('strikeTaught') || this.story.locked || this.mode !== 'play') return;
     st.flags.add('strikeTaught');
-    this.showHint('strike', 5); // 5 秒（STORY §15.4-5: 文が 5 字増えた）
+    this.addLesson('strikeUp');
     writeSave(st);
+  }
+  // ---------------------------------------------------------------- 手ほどきの短冊（TEXT §4）
+  /** 短冊の文（今の表記で。雛形は key） */
+  lessonText(key: string): string {
+    if (key.startsWith('tut:')) return tutorialText(key.slice(4), this.input) ?? '';
+    return hintText(key as HintKey, this.input);
+  }
+  addLesson(key: string) {
+    if (this.lesson?.key === key || this.lessonQ.includes(key)) return;
+    if (this.lesson) { this.lessonQ.push(key); return; }
+    this.startLesson(key);
+  }
+  private startLesson(key: string) {
+    const g = this; // 文は読むたびに今の表記で
+    this.lesson = { key, get text() { return g.lessonText(key); }, t: 0, done: 0 };
+    this.story.logAdd({ id: 'lesson:' + key, kind: 'lesson' });
+    this.tele.emit('lessonShown', { key });
+  }
+  /** できた（done: 金の縁で 0.4 秒光って消える）か、上限・場面の終わりで消える */
+  finishLesson(done: boolean) {
+    const l = this.lesson; if (!l || l.done > 0) return;
+    this.tele.emit('lessonDone', { key: l.key, done, t: Math.round(l.t * 10) / 10 });
+    if (done) { l.done = 0.0001; return; }
+    this.lesson = null; this.nextLesson(l.key);
+  }
+  private nextLesson(prev: string) {
+    if (prev === 'strikeUp') this.lessonQ.unshift('strikeDown'); // 下突きは上切りの短冊が消えた時
+    const k = this.lessonQ.shift(); if (k) this.startLesson(k);
+  }
+  private tickLesson(dt: number) {
+    const l = this.lesson; if (!l) return;
+    if (l.done > 0) { l.done += dt; if (l.done >= 0.4) { this.lesson = null; this.nextLesson(l.key); } return; }
+    l.t += dt;
+    if (l.t >= 90) this.finishLesson(false); // 共通の上限: 操作時間 90 秒
+  }
+  /** その操作をした（能力 id・strikeUp・strikeDown）: 該当する短冊を「できた」に。待っている短冊からも外す */
+  lessonUse(what: string) {
+    const match = (k: string) => k === what || k === 'tut:' + what || (what === 'A07' && k === 'dyeField') || (what === 'A08' && k === 'windField');
+    this.lessonQ = this.lessonQ.filter((k) => !match(k) || k === 'strikeDown' && what !== 'strikeDown');
+    if (this.lesson && match(this.lesson.key)) this.finishLesson(true);
   }
   /** 跳ね返りの演出（当たった点に白い輪）。描画専用 */
   pogoFx: { x: number; y: number; t: number } | null = null;
@@ -574,9 +644,9 @@ export class Game {
       if (!st.warps.has(area)) { st.warps.add(area); writeSave(st); this.showToast('渡し機を結んだ', 1.5); sfx('save'); this.tele.emit('warpActivate', { area, room: this.room.def.id }); }
       this.openMap(true);
     } else if (e.kind === 'lore') {
-      this.loreText = e.def.props?.text ?? '';
-      this.mode = 'lore';
-      this.banner = null; // 取得の帯と刺繍文の枠を重ねない（PT R2 バグ8）
+      this.loreText = fillKeys(e.def.props?.text ?? '', this.input); // 刺繍文の操作名も今の表記で（TEXT §12）
+      this.mode = 'lore'; // 取得の帯は刺繍文の間は時計が止まる（TEXT §3.1）。帯は刺繍文の枠の下に隠れる
+      this.textQ.suspend();
       this.tele.emit('loreRead', { room: this.room.def.id, id: e.id });
     }
   }
@@ -616,7 +686,19 @@ export class Game {
     const low = this.player.cy - this.cam.y < VIEW_H / 2;
     // 説明文・案内文は表記が変わったら次のフレームから描き直す（DESIGN §3.1.4）ので、読むたびに今の表記で作る
     const inp = this.input, hasTut = !!tutorialText(it.id, inp);
-    this.banner = { title: it.name, id: it.id, get desc() { return itemDesc(it.id, inp); }, t: 0, get tutorial() { return hasTut ? tutorialText(it.id, inp) : undefined; }, tutT: 0, low };
+    const data = { title: it.name, id: it.id, get desc() { return itemDesc(it.id, inp); }, t: 0, hold: 3.2, get tutorial() { return hasTut ? tutorialText(it.id, inp) : undefined; }, tutT: 0, low };
+    const g = this;
+    const item: TItem = { kind: 'banner', key: 'banner:' + it.id, def: 3.2, hold: 3.2, t: 0, carry: true,
+      count: () => charCount(data.title + data.desc),
+      onShow: (x) => { data.hold = x.hold; data.t = 0; g.banner = data; Object.defineProperty(data, 't', { get: () => x.t, configurable: true }); },
+      onHide: (_x, why) => {
+        if (g.banner === data) g.banner = null;
+        if (why === 'suspend') return;
+        g.story.logAdd({ id: 'item:' + it.id, kind: 'item' });
+        if (hasTut) g.addLesson('tut:' + it.id); // 主要能力の操作の字幕は帯が消えた直後に手ほどきの短冊へ（TEXT §3.4）
+        if (why === 'end') g.story.onBannerGone(it.id);
+      } };
+    this.textQ.push(item);
     this.burst(this.player.cx, this.player.cy, '#ffe080', 16);
   }
 
@@ -625,11 +707,12 @@ export class Game {
     const p = this.player, r = this.room;
     if (!this.bossActive && !b.dead) {
       if (p.cx > 4 * TILE && p.cx < r.pw - 4 * TILE && p.b.onGround) {
-        this.bossActive = true; b.introT = 0.8; this.bossBannerT = 1.6;
+        this.bossActive = true; b.introT = 0.8;
+        const name = `結び目 ― ${b.name}`, g = this;
+        this.textQ.push({ kind: 'boss', key: 'boss:' + b.bossId, def: 1.6, hold: 1.6, t: 0, carry: true, count: () => charCount(name),
+          onShow: (x) => { g.bossBannerHold = x.hold; }, onHide: () => { /* bossBannerT はキューから読む */ } });
         for (const k of this.arenaSeal()) r.override.add(k);
         this.tele.emit('bossStart', { boss: b.bossId, room: r.def.id }); sfx('boss');
-        if (this.dyeFieldActive() && !this.st.has('A07')) this.showHint('dyeField', 4);
-        if (this.windFieldActive() && !this.st.has('A08')) this.showHint('windField', 4);
       }
     }
   }
@@ -685,9 +768,12 @@ export class Game {
       this.ents.push({ def: { kind: 'item', x: tx, y: ty, props: { id: reward } }, kind: 'item', x: tx * TILE, y: ty * TILE, w: TILE, h: TILE, id: reward });
     }
     for (const e of this.enemies) if (!e.isBoss) e.dead = true;
+    // 染め台・風の塔の短冊はボス戦が終わったら消す
+    if (this.lesson && (this.lesson.key === 'dyeField' || this.lesson.key === 'windField')) this.finishLesson(false);
     if (b.bossId === 'B8') { this.beginEnding(); return; }
+    // 撃破のトーストは出さない（目的の短冊の更新と撃破後の三段で伝え、文は帳に記録する: TEXT §3.2）
+    this.story.logAdd({ id: 'kill:' + b.bossId, kind: 'kill' });
     writeSave(st);
-    this.showToast(`結び目「${b.name}」を縫い留めた`, 3);
     this.story.onBossKilled(b.bossId);
   }
   /** B8 撃破 → エンディング。クリアの印（初回の記録）をセーブに残す。位置は最後の糸車のまま（つづきからは収集の続き） */
@@ -952,6 +1038,7 @@ export class Game {
     p.dead = true; this.mode = 'dying'; this.dyingT = 0.6;
     p.combo.clear(); p.airborne = false;
     this.st.deaths++;
+    this.textQ.clear(); // 死亡: キューを空にする（TEXT §3.3）
     this.tele.emit('death', { room: this.room.def.id, src, x: Math.round(p.cx), y: Math.round(p.feet) });
     sfx('death');
     writeSave(this.st);
@@ -964,9 +1051,16 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- 演出
-  showToast(text: string, t: number) { this.toast = { text, t }; }
+  /** 反応のトースト（TEXT §3: キューの順 3・割り込む・同じ文は積まない。t は既定の秒） */
+  showToast(text: string, t: number) { this.pushToast('toast:' + text, () => text, t); }
   /** 操作の案内を含むトースト。文は読むたびに今の入力源・表記で作る（§3.1.4） */
-  showHint(key: HintKey, t: number) { const inp = this.input; this.toast = { get text() { return hintText(key, inp); }, t }; }
+  showHint(key: HintKey, t: number) { const inp = this.input; this.pushToast('hint:' + key, () => hintText(key, inp), t); }
+  private pushToast(key: string, text: () => string, def: number) {
+    const g = this, data = { get text() { return text(); }, t: 0, hold: def };
+    this.textQ.push({ kind: 'toast', key, def, hold: def, t: 0, carry: true, count: () => charCount(text()),
+      onShow: (x) => { data.hold = x.hold; Object.defineProperty(data, 't', { get: () => x.t, configurable: true }); g.toast = data; },
+      onHide: () => { if (g.toast === data) g.toast = null; } });
+  }
   shake(t: number) { this.shakeT = Math.max(this.shakeT, t); }
   clank(x: number, y: number) { sfx('deny'); this.burst(x, y, '#ffffa0', 4); }
   burst(x: number, y: number, color: string, n: number) {

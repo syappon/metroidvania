@@ -10,7 +10,8 @@ import { Controls, CORNERS, cornerPos, uiScale } from './controls';
 import { drawCorner, tag } from './overlay';
 import { SettingsScreen } from './settingsui';
 
-export interface MenuUi { titleSel: number; confirm: boolean; confirmSel: number; pauseSel: number; settings: boolean; edit: boolean }
+/** log: 中断メニューの「詞書の帳」を開いている（TEXT §7）。logTop: いちばん上に見えている項目 */
+export interface MenuUi { titleSel: number; confirm: boolean; confirmSel: number; pauseSel: number; settings: boolean; edit: boolean; log: boolean; logTop: number }
 export interface MainApi {
   ui: MenuUi;
   titleOptions(): string[];
@@ -116,6 +117,10 @@ export class Menus {
       }
       const it = this.titleItems(), i = this.pick(it, lx, ly);
       if (i >= 0) { ui.titleSel = i; this.tap('jump'); this.pressed = { id: f.id, r: this.rectL(it[i].x, it[i].y, it[i].w, it[i].size) }; }
+      return true;
+    }
+    if (g.mode === 'pause' && ui.log) { // 詞書の帳: 右上の × で閉じる。上半分のタップで前へ、下半分で次へ
+      if (lx >= VIEW_W - 34 && ly <= 30) this.tap('pause'); else this.tap(ly < VIEW_H / 2 ? 'up' : 'down');
       return true;
     }
     if (g.mode === 'pause') {

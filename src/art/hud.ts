@@ -124,8 +124,8 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
     ctx.restore();
   }
   // ---- 開幕のボス名: 詞書の帯（料紙＋金砂子、墨の大きな明朝）
-  if (g.bossBannerT > 0 && g.boss) {
-    const a = Math.min(1, g.bossBannerT / 0.3, (1.6 - g.bossBannerT) / 0.2 + 0.2);
+  if (g.bossBannerT > 0 && g.boss) { // 出てから H（bossBannerHold）秒で薄れ始め 0.3 秒で消える（TEXT §3）
+    const bt = g.bossBannerT, a = Math.min(1, bt / 0.3, 1 - (bt - g.bossBannerHold) / 0.3);
     ctx.globalAlpha = Math.max(0, Math.min(1, a));
     const t = `結び目 ― ${g.boss.name}`;
     put(ctx, cached('kotoba:' + t, 300, 40, s, (x) => {
@@ -135,10 +135,11 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
     ctx.globalAlpha = 1;
   }
   // ---- アイテム取得: 詞書の帯（名称・説明、意匠を左に）
-  if (g.banner) {
-    const b = g.banner, bY = b.low ? 150 : 70;
-    if ((b.t > 0 || g.freezeT > 0) && b.t < 3.2) {
-      const k = g.freezeT > 0 ? Math.min(1, (0.8 - g.freezeT) / 0.2 + 0.2) : Math.min(1, (3.2 - b.t) / 0.3); // 帯が開いて、最後に薄れる
+  const lr = g.lesson && g.mode !== 'map' ? lessonRect(g, op?.objective?.text) : null;
+  if (g.banner) { // 手ほどきの短冊が出ていれば、その下へ（TEXT §4）
+    const b = g.banner, bY = b.low ? 150 : lr ? Math.max(70, lr.y + lr.h + 4) : 70;
+    {
+      const k = g.freezeT > 0 ? Math.min(1, (0.8 - g.freezeT) / 0.2 + 0.2) : Math.max(0, Math.min(1, 1 - (b.t - b.hold) / 0.3)); // 帯が開いて、H の後 0.3 秒で薄れる
       ctx.globalAlpha = k;
       put(ctx, cached('get:' + b.title + b.desc, 270, 54, s, (x) => {
         kotobaBand(x, 270, 54, hashStr(b.title), 0.95);
@@ -150,15 +151,16 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
       if (id) drawItemArt(ctx, id, VIEW_W / 2 - 110, bY + 27, time, 1.25);
       ctx.globalAlpha = 1;
     }
-    if (b.tutorial && b.t > 0.8 && b.t < 4.0) { // 案内文: 詞書の帯。文の長さに合わせて幅を決め、画面の内に収まらなければ 2 行に
-      const tb = kotobaToast(s, 'tut', b.tutorial, 10, 244);
-      put(ctx, tb, Math.round(VIEW_W / 2 - tb.w / 2), b.low ? VIEW_H - 26 - tb.h : 44);
-    }
+    // 操作の案内（tutorial）は帯が消えた直後に手ほどきの短冊へ（TEXT §3.4）
   }
-  if (g.toast) { // トースト（B6 の「風切りの塔…」のような長い文も画面の内に収める）
+  if (g.toast) { // トースト（B6 の「風切りの塔…」のような長い文も画面の内に収める）。H の後 0.3 秒で薄れる。手ほどきの短冊と重なるなら右へ
     const tb = kotobaToast(s, 'toast', g.toast.text, 9, 200);
-    put(ctx, tb, Math.round(VIEW_W / 2 - tb.w / 2), 40);
+    let tx = Math.round(VIEW_W / 2 - tb.w / 2);
+    if (lr && lr.y < 40 + tb.h && tx < lr.x + lr.w + 4) tx = Math.min(VIEW_W - 4 - tb.w, lr.x + lr.w + 4);
+    ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, 1 - (g.toast.t - g.toast.hold) / 0.3));
+    put(ctx, tb, tx, 40); ctx.restore();
   }
+  if (lr && g.lesson) drawLesson(ctx, g, lr, s);
   // ---- 刺繍文: 生成り絹の布切れ（端がほつれた）、糸色の文字＋縫い目の破線。布が下りてくる
   if (g.mode === 'lore' && g.loreText) {
     if (open.lore !== g.loreText || open.loreAt < 0 || time < open.loreAt) { open.lore = g.loreText; open.loreAt = time; }
@@ -218,6 +220,7 @@ export function drawHudArt(ctx: CanvasRenderingContext2D, g: Game, time: number)
   // ---- 導入演出（§11.7）: 詞書の帯・飛ばすの札・案内は HUD の後（演出が無ければ何も描かない）
   if (op && (op.captions?.length || op.skipTag || op.skipHint)) {
     const avoid = [...hudAvoid(pw, ph, lx, lw, lh, ly, op.objective?.text), ...touchRects(g)];
+    if (lr) avoid.push(lr);
     if (op.skipTag) { const r = skipTagRect(0, 0); const sx = VIEW_W - r.w - 6 - hudTouch.roomShift, sy = ly + lh + 4; drawSkipTag(ctx, sx, sy); avoid.push({ x: sx, y: sy, w: r.w, h: r.h }); }
     for (const c of op.captions ?? []) { drawCaption(ctx, c, time, avoid); stackCaption(c, avoid); }
     if (op.skipHint && op.skipHint > 0) drawSkipHint(ctx, op.skipHint, op.skipText);
@@ -236,6 +239,8 @@ export function captionRects(g: Game): { kind: string; x: number; y: number; w: 
   if (op.skipTag) { const r = skipTagRect(0, 0), lh = 17, ly = 5; avoid.push({ x: VIEW_W - r.w - 6 - hudTouch.roomShift, y: ly + lh + 4, w: r.w, h: r.h }); }
   return op.captions.map((c) => { const r = { kind: c.kind, ...captionRect(c, avoid) }; stackCaption(c, avoid); return r; });
 }
+/** 話しかけた吹き出しの画面の矩形（タッチの送りの当たり: TEXT §5.1） */
+export function talkRect(g: Game, v: Parameters<typeof captionRect>[0]) { return captionRect(v, [...hudRects(g), ...touchRects(g)]); }
 /** タッチの操作部（見えているボタン・止・図・スティックの定位置）の論理 px の矩形。帯はこれを避ける（btn: 台詞の帯は横へ逃げる） */
 export function touchRects(g: Game): { x: number; y: number; w: number; h: number; btn: true }[] {
   if (!hudTouch.on) return [];
@@ -259,7 +264,39 @@ export function hudRects(g: Game): { x: number; y: number; w: number; h: number 
   const x = probe ??= bake(1, 1, 1).x; x.font = fontM(10);
   const lw = Math.ceil(x.measureText(label).width) + 16, lx = VIEW_W - lw - 5 - hudTouch.roomShift;
   const op = getOpView();
-  return hudAvoid(pw, 32, lx, lw, 17, 5, op?.objective?.text);
+  const r = hudAvoid(pw, 32, lx, lw, 17, 5, op?.objective?.text);
+  if (g.lesson) r.push(lessonRect(g, op?.objective?.text));
+  return r;
+}
+
+// ---------------------------------------------------------------- 手ほどきの短冊（TEXT §4）
+const LESSON_W = 180;
+const lessonLineCache = new Map<string, string[]>();
+function lessonLines(t: string): string[] {
+  let l = lessonLineCache.get(t);
+  if (!l) { l = wrapM(probe ??= bake(1, 1, 1).x, t, LESSON_W - 14, 9).slice(0, 2); lessonLineCache.set(t, l); if (lessonLineCache.size > 40) lessonLineCache.delete(lessonLineCache.keys().next().value as string); }
+  return l;
+}
+/** 目的の短冊のすぐ下（3px）、左揃え。2 行まで・明朝 9px。目的が無ければ目的の位置 */
+export function lessonRect(g: Game, obj?: string): { x: number; y: number; w: number; h: number } {
+  const t = g.lesson?.text ?? '', lines = lessonLines(t), x = probe ??= bake(1, 1, 1).x; x.font = fontM(9);
+  const w = Math.min(LESSON_W, Math.ceil(Math.max(...lines.map((l) => x.measureText(l).width), 0)) + 14);
+  const y = obj ? objectiveRect(obj, hudTouch.on).y + 14 + 3 : 39;
+  return { x: 4, y, w, h: 5 + lines.length * 12 };
+}
+function drawLesson(ctx: CanvasRenderingContext2D, g: Game, r: { x: number; y: number; w: number; h: number }, s: number) {
+  const l = g.lesson!, lines = lessonLines(l.text);
+  const b = cached('lesson:' + l.text, r.w, r.h, s, (x) => {
+    paperBand(x, r.w, r.h, 0.88, hashStr(l.text), true);
+    x.fillStyle = P.shu; x.fillRect(3, 3, 1.4, r.h - 6); // 左の朱の小さな縦線（手ほどきの印）
+    lines.forEach((ln, i) => textM(x, ln, 8, 11.5 + i * 12, P.sumi, 'left', 9));
+  });
+  ctx.save();
+  const k = Math.min(1, l.t / 0.25);
+  ctx.globalAlpha = l.done > 0 ? 1 - Math.max(0, (l.done - 0.25) / 0.15) : k;
+  put(ctx, b, r.x, r.y);
+  if (l.done > 0) { ctx.strokeStyle = P.kindei; ctx.lineWidth = 1.3; ctx.strokeRect(r.x + 0.65, r.y + 0.65, r.w - 1.3, r.h - 1.3); } // できた: 金の縁で 0.4 秒光る
+  ctx.restore();
 }
 
 // ---------------------------------------------------------------- 目的の短冊（§11.7 A-9）

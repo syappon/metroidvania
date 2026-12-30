@@ -1,6 +1,6 @@
 import { PHYS } from './constants';
 
-export type Action = 'left' | 'right' | 'up' | 'down' | 'jump' | 'attack' | 'dash' | 'hook' | 'dye' | 'heal' | 'map' | 'pause';
+export type Action = 'left' | 'right' | 'up' | 'down' | 'jump' | 'attack' | 'dash' | 'hook' | 'dye' | 'heal' | 'map' | 'pause' | 'ok';
 /** 最後に使った入力源（MOBILE §4） */
 export type InputSource = 'keyboard' | 'touch' | 'gamepad';
 /** 接地を離れたときに入れるコヨーテ時間（MOBILE §5: タッチ入力中だけ 0.15 秒。PHYS.coyote は変えない） */
@@ -18,6 +18,8 @@ const KEYMAP: Record<string, Action> = {
   KeyM: 'map', Tab: 'map', Escape: 'pause', KeyP: 'pause',
   Enter: 'attack', KeyE: 'hook', // PC-1: Enter は攻撃（ポーズから外した）、E は鉤糸
 };
+/** 2 つ目のアクションも立てるキー（TEXT §2.2: Enter は攻撃と「文を送る」ok の両方。ゲーム中は ok は何もしない） */
+const KEYMAP2: Record<string, Action> = { Enter: 'ok' };
 /** 押したキーで表記を決める（§3.1.4）。共有キー F・R・Esc は表記を変えない */
 const NOTE_A = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyZ', 'KeyX', 'KeyC', 'KeyV', 'KeyM']);
 const NOTE_BK = new Set(['KeyJ', 'KeyK', 'KeyL', 'KeyU', 'KeyI', 'Enter']);
@@ -55,12 +57,14 @@ export class Input {
       this.setSource('keyboard');
       this.setNotation(notationAfterKey(this.notation, e.code));
       this.vPress(a, e.code);
+      const a2 = KEYMAP2[e.code]; if (a2) this.vPress(a2, e.code);
     });
     target.addEventListener('keyup', (e) => {
       const a = KEYMAP[e.code];
       if (!a) return;
       e.preventDefault();
       this.vRelease(a, e.code);
+      const a2 = KEYMAP2[e.code]; if (a2) this.vRelease(a2, e.code);
     });
     target.addEventListener('blur', () => this.releaseAll());
   }

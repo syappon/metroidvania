@@ -481,7 +481,7 @@ export const ROOMS_A4: RoomDef[] = [
       {kind: "E5", x: 26, y: 13},
       {kind: "E7", x: 50, y: 14},
       {kind: "E2", x: 4, y: 8},
-      {kind: "lore", x: 36, y: 14, props: {text: "足場の下は繭の上の梢。↓とZで降りられる。"}},
+      {kind: "lore", x: 36, y: 14, props: {text: "足場の下は繭の上の梢。{down}と{jump}で降りられる。"}},
     ],
   },
   {
@@ -1020,7 +1020,7 @@ export const ROOMS_A4: RoomDef[] = [
     ],
     entities: [
       {kind: "save", x: 20, y: 14},
-      {kind: "lore", x: 14, y: 14, props: {text: "吊り橋の足場の下は裂け幕の小径。↓とZで降りられる。"}},
+      {kind: "lore", x: 14, y: 14, props: {text: "吊り橋の足場の下は裂け幕の小径。{down}と{jump}で降りられる。"}},
     ],
   },
 ];

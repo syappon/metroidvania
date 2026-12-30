@@ -743,7 +743,7 @@ export const ROOMS_A3: RoomDef[] = [
     ],
     entities: [
       {kind: "save", x: 8, y: 14},
-      {kind: "lore", x: 17, y: 14, props: {text: "足場の下は歯車の間。↓とZで降りれば近道になる。"}},
+      {kind: "lore", x: 17, y: 14, props: {text: "足場の下は歯車の間。{down}と{jump}で降りれば近道になる。"}},
     ],
   },
   {

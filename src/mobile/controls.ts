@@ -78,7 +78,7 @@ export class Controls {
   /** プレイ中に操作より先にタッチを受ける物（iOS の札: 札の矩形の中だけ。true なら消費） */
   playIntercept: ((f: { id: number; x: number; y: number }) => boolean) | null = null;
   /** 導入演出のロック中のタップ（CSS px）。'pass' なら通常のタッチとして扱う */
-  opTap: ((x: number, y: number) => 'skip' | 'advance' | 'pass') | null = null;
+  opTap: ((x: number, y: number, stick: boolean, btn: boolean) => 'skip' | 'advance' | 'pass') | null = null;
   dirty = true;
 
   constructor(private g: Game, private input: Input) {}
@@ -99,7 +99,8 @@ export class Controls {
     if (cx === 'block') return;
     if (cx === 'menu') { this.toTouch(); if (this.menu && this.menu.down(f)) f.kind = 'menu'; return; }
     // 導入演出のロック中（OPENING W2）: 画面のどこをタップしても台詞送り、「飛ばす ▸▸」の札で飛ばす（止・図はそのまま通す）
-    if (this.opTap && this.opTap(x, y) !== 'pass') { this.toTouch(); return; }
+    // TEXT §2.2: スティックの範囲と各ボタンの当たりは送りにしない（跳ボタンは跳として送る）
+    if (this.opTap && this.opTap(x, y, this.inStickZone(x, y) && !this.stick.active, !!this.btnAt(x, y)) !== 'pass') { this.toTouch(); return; }
     if (this.playIntercept && this.playIntercept(f)) { this.toTouch(); return; }
     // 操作レイヤーが隠れていた（キーボード/ゲームパッドで遊んでいた）: 再表示し、このタッチは捨てる（§4）
     if (!this.toTouch()) return;

@@ -10,7 +10,7 @@ import { ITEMS, ITEM_BY_ID } from './items';
 import { ROOM_LIST, ROOMS } from './rooms';
 import { artCfg, setArt, recordFrame, opPrewarm } from './art';
 import { setOpView } from './art/opening';
-import { nameTagAt } from './art/tale';
+import { nameTagAt, drawMemory, drawScene, type MemK } from './art/tale';
 import { hashStr } from './art/core';
 import { setHuskSeed } from './story';
 import { drawObjectiveArt } from './art/hud';
@@ -43,7 +43,7 @@ g.story.stickRing = () => { const h = stickHome(), [x, y] = toLogical(h.x, h.y);
 
 // ---------------------------------------------------------------- タイトル / ポーズ
 // メニューの選択状態（タッチのタップからも同じ値を触る: MOBILE §7）
-const ui: MenuUi = { titleSel: 0, confirm: false, confirmSel: 1, pauseSel: 0, settings: false, edit: false };
+const ui: MenuUi = { titleSel: 0, confirm: false, confirmSel: 1, pauseSel: 0, settings: false, edit: false, log: false, logTop: 0 };
 /** 自動ポーズ・非表示からの復帰の直後は、そのフレームの経過を 0 にする（MOBILE §6.4） */
 let resetClock = false;
 function titleOptions() { return hasSave() ? ['つづきから', 'はじめから'] : ['はじめから']; }
@@ -80,6 +80,7 @@ function pauseOptions(): string[] {
   const o = ['再開', `音: ${soundOn ? 'ON' : 'OFF'}`, `絵: ${artCfg.enabled ? '絵巻' : '旧描画'}`];
   if (touchDevice) o.push('操作の設定');
   if (input.source !== 'touch') o.push('操作一覧');
+  o.push('詞書の帳'); // TEXT §7: 読み返し（タッチ端末にも出す）
   o.push('タイトルへ戻る');
   return o;
 }
@@ -87,6 +88,13 @@ function pauseOptions(): string[] {
 let keysOpen = false;
 function pauseStep() {
   if (ui.settings || ui.edit) { mobile.menus.settings.step(); return; }
+  if (ui.log) { // 詞書の帳: ↑↓ で 6 件ずつめくる。中断・決定で閉じる（TEXT §7）
+    const n = g.st.log.length;
+    if (input.pressed('pause') || input.pressed('jump') || input.pressed('attack') || input.pressed('ok')) { ui.log = false; input.clearAll(); return; }
+    if (input.pressed('up') && ui.logTop > 0) { ui.logTop = Math.max(0, ui.logTop - LOG_PAGE); sfx('select'); }
+    if (input.pressed('down') && ui.logTop + LOG_PAGE < n) { ui.logTop += LOG_PAGE; sfx('select'); }
+    return;
+  }
   if (keysOpen) { // 決定 or 中断キーで閉じる
     if (input.source === 'touch' || input.pressed('jump') || input.pressed('attack') || input.pressed('pause')) { keysOpen = false; input.clearAll(); }
     return;
@@ -103,6 +111,7 @@ function pauseStep() {
     else if (ui.pauseSel === 2) setArt(!artCfg.enabled); // 描画の切替（絵巻 ⇔ 旧描画）。ゲームの状態は変えない
     else if (o === '操作の設定') { ui.settings = true; mobile.menus.settings.sel = 0; }
     else if (o === '操作一覧') keysOpen = true;
+    else if (o === '詞書の帳') { ui.log = true; ui.logTop = 0; g.tele.emit('logOpen', { n: g.st.log.length }); }
     else { g.mode = 'title'; ui.titleSel = 0; }
     input.clearAll();
   }
@@ -138,6 +147,13 @@ function drawTitle(time: number) {
   text(ctx, keysHelp(), VIEW_W / 2, VIEW_H - 14, '#807060', 'center', 8);
   text(ctx, artNote(), VIEW_W / 2, VIEW_H - 28, '#807060', 'center', 8);
 }
+/** エンディングの旧描画の送り待ちの印 ▼ と「次へ」の札（TEXT §2.4） */
+function endMarkClassic(el: { wait: number; next: string | null }, y: number) {
+  if (el.wait < 0) return;
+  const yy = y - Math.sin(el.wait * Math.PI * 2);
+  ctx.fillStyle = '#d4ad4a'; ctx.beginPath(); ctx.moveTo(VIEW_W / 2 - 3.5, yy - 7); ctx.lineTo(VIEW_W / 2 + 3.5, yy - 7); ctx.lineTo(VIEW_W / 2, yy); ctx.closePath(); ctx.fill();
+  if (el.next) { ctx.globalAlpha = 0.7; text(ctx, el.next, VIEW_W / 2 - 8, y, '#d4ad4a', 'right', 8); ctx.globalAlpha = 1; }
+}
 /** エンディング: 白い閃光 → 左右から布が閉じ、縫い目に結び目 8 つが灯る → 記録（プレイ時間・収集率・死亡回数） */
 function drawEnding() {
   const t = g.endingT, W = VIEW_W, H = VIEW_H;
@@ -145,19 +161,22 @@ function drawEnding() {
   if (pre) { // エンディングの 3 枚（STORY §8）: 一 縫い留め・二 糸が還る（墨の地に結び目: 代用）・三 里の朝（OPENING §5.5 の一段の絵）
     const el = g.story.endingLines()!, sd = pre.sheets[pre.sheet];
     if (pre.sheet < 2) {
-      if (artCfg.enabled) { drawEndingSheet(ctx, pre.sheet, pre.st, sd, el.lines, el.voice, time); return; }
+      if (artCfg.enabled) { drawEndingSheet(ctx, pre.sheet, pre.st, sd, el.lines, el.voice, time, el); return; }
       ctx.fillStyle = '#1e1a17'; ctx.fillRect(0, 0, W, H);
-      el.lines.forEach((ln, i) => text(ctx, ln, W / 2, 100 + i * 20, '#f0e0c0', 'center', 12));
-      if (el.voice && pre.st > sd * 0.5) text(ctx, el.voice[0], W / 2, 160, '#d4ad4a', 'center', 10);
+      let left = el.chars;
+      el.lines.forEach((ln, i) => { const n = Math.max(0, Math.min(ln.length, left)); left -= ln.length; text(ctx, ln.slice(0, n), W / 2, 100 + i * 20, '#f0e0c0', 'center', 12); });
+      if (el.voice) text(ctx, el.voice[0].slice(0, Math.max(0, Math.min(el.voice[0].length, el.vchars))), W / 2, 160, '#d4ad4a', 'center', 10);
+      endMarkClassic(el, el.voice ? 172 : 140);
       return;
     }
-    if (artCfg.enabled) { drawEndingVillage(ctx, pre.st, sd, time); return; }
+    if (artCfg.enabled) { drawEndingVillage(ctx, pre.st, sd, time, el, el.lines); return; }
     ctx.fillStyle = '#e8e0c8'; ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#9a8a60'; ctx.fillRect(0, 200, W, 72);
     ctx.strokeStyle = '#c8a040'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(120, 60); ctx.lineTo(300, 40); ctx.stroke(); ctx.lineWidth = 1;
     ctx.fillStyle = '#7a5434'; ctx.fillRect(262, 128, 8, 72); ctx.fillStyle = '#d4ad4a'; ctx.beginPath(); ctx.arc(266, 130, 10, 0, Math.PI * 2); ctx.fill();
     for (let i = 0; i < 5; i++) { ctx.fillStyle = i === 2 ? '#6b3f2a' : '#d9c89e'; ctx.fillRect(170 + i * 18, 200 - (i === 2 ? 30 : 17), 10, i === 2 ? 30 : 17); }
-    text(ctx, '布は閉じ、里に朝が来た。', W / 2, 24, '#2a2018', 'center', 12);
+    text(ctx, el.lines.join('').slice(0, Math.max(0, Math.min(99, el.chars))), W / 2, 24, '#2a2018', 'center', 12);
+    endMarkClassic(el, 36);
     return;
   }
   if (artCfg.enabled) { // 絵巻のエンディング（§8）: 布が閉じ、絵巻が巻き取られ、奥書と朱の方印
@@ -222,9 +241,38 @@ function drawKeys() {
   }
   text(ctx, hintText('keysClose', input), VIEW_W / 2, VIEW_H - 8, '#a09080', 'center', 8);
 }
+const LOG_PAGE = 6;
+const LOG_KIND: Record<string, string> = { narr: '語り', voice: 'ほどく者の声', guard: '守り手', memory: '結び目の記憶', say: '台詞', item: '取得', lesson: '手ほどき', kill: '縫い留め' };
+/** 詞書の帳（TEXT §7）: 新しい順、1 ページ 6 件。記憶・里の小窓は絵を小さく添える */
+function drawLog() {
+  const W = VIEW_W, H = VIEW_H, log = g.st.log, art = artCfg.enabled;
+  ctx.fillStyle = art ? 'rgba(30,24,18,0.94)' : 'rgba(0,0,0,0.85)'; ctx.fillRect(0, 0, W, H);
+  if (art) { ctx.fillStyle = 'rgba(244,236,214,0.96)'; ctx.fillRect(16, 8, W - 32, H - 16); }
+  const ink = art ? '#2a2018' : '#f0e8d0', sub = art ? '#7a6a58' : '#a09080';
+  text(ctx, '― 詞書の帳 ―', W / 2, 24, ink, 'center', 12);
+  text(ctx, '×', W - 22, 24, ink, 'center', 14);
+  if (!log.length) text(ctx, 'まだ何も記されていない', W / 2, H / 2, sub, 'center', 10);
+  const top = Math.min(ui.logTop, Math.max(0, log.length - 1));
+  log.slice(top, top + LOG_PAGE).forEach((e, i) => {
+    const y = 40 + i * 36, lines = g.story.logText(e).slice(0, 2);
+    let x = 28;
+    if (art && e.pic !== undefined) { // 小窓の絵（0.5 倍）
+      ctx.save(); ctx.translate(x, y - 2); ctx.scale(0.5, 0.5);
+      if (e.pic === 'sato4') drawScene(ctx, 'sato4', 0, 0, 1); else drawMemory(ctx, e.pic as MemK, 0, 0, 1);
+      ctx.restore(); x += 66;
+    }
+    const mark = e.mark === 'skip' ? '（飛ばした）' : e.mark === 'seen' ? '（前に見た）' : '';
+    text(ctx, `${e.who ?? LOG_KIND[e.kind] ?? ''}　結び目 ${e.k}${mark}`, x, y + 6, sub, 'left', 8);
+    lines.forEach((ln, j) => text(ctx, ln, x, y + 18 + j * 11, ink, 'left', 9.5));
+  });
+  const pages = Math.max(1, Math.ceil(log.length / LOG_PAGE)), pg = Math.floor(top / LOG_PAGE) + 1;
+  const help = input.source === 'touch' ? '上下のタップでめくる・× で閉じる' : `${input.source === 'gamepad' ? '十字上下' : '↑↓'} でめくる・${hintText('keysClose', input)}`;
+  text(ctx, `${pg} / ${pages}　${help}`, W / 2, H - 12, sub, 'center', 8);
+}
 function drawPause() {
   if (ui.settings) { if (!ui.edit) mobile.menus.settings.draw(ctx); return; }
   if (keysOpen) { drawKeys(); return; }
+  if (ui.log) { drawLog(); return; }
   const opts = pauseOptions(), sp = opts.length > 5 ? 13 : opts.length > 4 ? 15 : 18, pauseSel = ui.pauseSel;
   const obj = g.story.objective(); // 目的の短冊は中断メニューにも出す（OPENING W7）
   if (artCfg.enabled) { drawPauseArt(ctx, { options: opts, sel: pauseSel, stats: `収集率 ${g.st.collected}/${ITEMS.length}　プレイ時間 ${fmtTime(g.st.playTimeSec)}　死亡 ${g.st.deaths}` }); if (obj) drawObjectiveArt(ctx, obj.text, obj.icon, 0, false); return; }
@@ -239,7 +287,7 @@ function drawPause() {
 function stepOnce() {
   mobile.beforeStep(); // ゲームパッド（MOBILE §4）
   input.beginStep();
-  if (g.mode !== 'pause') keysOpen = false;
+  if (g.mode !== 'pause') { keysOpen = false; ui.log = false; }
   switch (g.mode) {
     case 'title': titleStep(); break;
     case 'pause': pauseStep(); break;
@@ -330,6 +378,10 @@ const mv = {
     seen: () => [...g.story.seenSet],
     resetSeen: () => { g.story.resetSeen(); return true; },
     view: () => g.story.view(),
+    /** 詞書の帳（TEXT §7）: 新しい順の記録 */
+    log: () => g.st.log.map((e) => ({ ...e, text: g.story.logText(e) })),
+    /** テスト用: 送り待ちの文を、送れるようになってから s 秒後に自動で送る（エンディングも）。false で人間と同じ */
+    autoAdvance: (s?: number | false) => { if (s !== undefined) g.story.autoAdv = s === false ? null : s; return g.story.autoAdv; },
     /** 「飛ばす ▸▸」札の位置（ロジカル座標） */
     tagRect: () => skipTagAt(hudTouch.roomShift),
     // ---- STORY ST-1（テスト用）: k（縫い留めた結び目の数）と物語の拍を操作する

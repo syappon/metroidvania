@@ -8,6 +8,17 @@ import { knot } from './props';
 import { hintText } from '../hints';
 import { drawFolk, drawYori } from './npc';
 import { OP_DEMO, drawKanameKnot } from './opening';
+import { drawWaitMark } from './caption';
+/** エンディングの 3 枚の文（TEXT §2.6）: chars 本文の出した字数・vchars end1v の字数・wait 送り待ちの印が出てからの秒（-1 は出ていない）・next 「次へ」の札 */
+export interface EndText { chars: number; vchars: number; wait: number; next: string | null }
+/** 焼いた帯の文字を字数まで（行ごと）。帯の上の文字は中央揃え */
+function endLines(ctx: CanvasRenderingContext2D, lines: string[], chars: number, cx: number, y0: number, lh: number, color: string, size: number) {
+  let left = chars;
+  lines.forEach((ln, j) => { if (left <= 0) return; const n = Math.min(ln.length, Math.floor(left)); left -= ln.length;
+    if (n >= ln.length) { textM(ctx, ln, cx, y0 + j * lh, color, 'center', size); return; }
+    ctx.save(); ctx.font = fontM(size); const fw = ctx.measureText(ln).width, pw = ctx.measureText(ln.slice(0, n)).width; ctx.restore();
+    ctx.save(); ctx.beginPath(); ctx.rect(cx - fw / 2 - 2, y0 + j * lh - size - 2, pw + 2, size + 6); ctx.clip(); textM(ctx, ln, cx, y0 + j * lh, color, 'center', size); ctx.restore(); });
+}
 
 // ---------------------------------------------------------------- 焼き込みのキャッシュ
 const cache = new Map<string, Baked>();
@@ -477,7 +488,7 @@ export function kotobaToast(s: number, key: string, msg: string, size: number, m
 let villageScene: ((x: CanvasRenderingContext2D, s: number) => void) | null = null;
 export function setVillageScene(fn: (x: CanvasRenderingContext2D, s: number) => void) { villageScene = fn; }
 /** 既存の drawEndingArt の前に呼ぶ一段（t は秒、dur は 2.5 か 1.0）。1 枚に焼いて（480×272、1 回だけ）、人物だけ毎フレーム */
-export function drawEndingVillage(ctx: CanvasRenderingContext2D, t: number, dur: number, time: number) {
+export function drawEndingVillage(ctx: CanvasRenderingContext2D, t: number, dur: number, time: number, tx?: EndText, lines?: string[]) {
   const W = VIEW_W, H = VIEW_H, s = scaleOf(ctx);
   put(ctx, cachedUI('endVillage', W, H, s, (x) => { if (villageScene) villageScene(x, s); else { x.fillStyle = P.gofun; x.fillRect(0, 0, W, H); } }), 0, 0);
   // ヨリ（lookUp）と端切れ衆 4〜5 体（wave 2 体・idle）が東を向いて見上げる
@@ -490,19 +501,22 @@ export function drawEndingVillage(ctx: CanvasRenderingContext2D, t: number, dur:
   drawFolk(ctx, kx + 18, fl, 'monban', 'idle', 1, time + 1.1, 11);
   ctx.restore();
   // 語りの詞書（§11.7 a）
-  if (t > 0.4) {
-    const msg = '布は閉じ、里に朝が来た。', bw = 176, bh = 22;
-    const b = cachedUI('endVillageNarr', bw, bh, s, (x) => { kotobaBand(x, bw, bh, hashStr(msg), 0.93, true); textM(x, msg, bw / 2, 15, P.sumi, 'center', 11); });
-    ctx.save(); ctx.globalAlpha = Math.min(1, (t - 0.4) / 0.25); put(ctx, b, Math.round(W / 2 - bw / 2), 6); ctx.restore();
+  const msg = (lines ?? ['布は閉じ、里に朝が来た。']).join(''), bw = 176, bh = 22;
+  if (tx ? tx.chars > 0 : t > 0.4) { // 文は送り待ち（TEXT §2.6）: 字送り → 印 ▼
+    const b = cachedUI('endVillageBand', bw, bh, s, (x) => { kotobaBand(x, bw, bh, hashStr(msg), 0.93, true); });
+    ctx.save(); ctx.globalAlpha = tx ? 1 : Math.min(1, (t - 0.4) / 0.25); put(ctx, b, Math.round(W / 2 - bw / 2), 6);
+    endLines(ctx, [msg], tx ? tx.chars : Infinity, W / 2, 21, 15, P.sumi, 11);
+    if (tx && tx.wait >= 0) drawWaitMark(ctx, Math.round(W / 2 + bw / 2) - 10, 6 + bh - 2, tx.wait, P.sumi, tx.next ?? undefined);
+    ctx.restore();
   }
-  // 0〜0.4 秒で胡粉から溶け出し、終わりは既存の drawEndingArt の胡粉のフェードへつなぐ
-  const a = t < 0.4 ? 1 - t / 0.4 : t > dur - 0.4 ? Math.min(1, (t - (dur - 0.4)) / 0.4) : 0;
+  // 0〜0.4 秒で胡粉から溶け出す（絵の終わりは最後の形で止まる: TEXT §2.6。送られるまで胡粉のフェードはしない）
+  const a = t < 0.4 ? 1 - t / 0.4 : !tx && t > dur - 0.4 ? Math.min(1, (t - (dur - 0.4)) / 0.4) : 0;
   if (a > 0) { ctx.fillStyle = rgba(P.gofun, a); ctx.fillRect(0, 0, W, H); }
 }
 
 // ---------------------------------------------------------------- エンディングの 3 枚の一・二（STORY §8。P0: 本番の絵 ST-A18 までの代用）
 /** 墨の地に要の結び目（既存の drawKanameKnot）を置き、語りの帯（kotobaBand）を重ねるだけ。i=0 縫い留め（結び目が締まる）、i=1 糸が還る（結び目から金の糸が四方へ） */
-export function drawEndingSheet(ctx: CanvasRenderingContext2D, i: number, t: number, dur: number, lines: string[], voice: string[] | null, time: number) {
+export function drawEndingSheet(ctx: CanvasRenderingContext2D, i: number, t: number, dur: number, lines: string[], voice: string[] | null, time: number, tx?: EndText) {
   const W = VIEW_W, H = VIEW_H, s = scaleOf(ctx), cx = W / 2, cy = H / 2 + 24;
   ctx.fillStyle = P.sumi; ctx.fillRect(0, 0, W, H);
   if (i === 1) { // 金の糸が四方の布地へ流れ出る
@@ -513,13 +527,21 @@ export function drawEndingSheet(ctx: CanvasRenderingContext2D, i: number, t: num
   }
   const kk = i === 0 ? Math.min(1, t / Math.max(0.3, dur * 0.6)) : 1; // 一: 輪が 1 つずつ結ばれて締まる（ほどける動きの逆回し）
   drawKanameKnot(ctx, cx, cy, 24, kk < 1 ? 'unravel' : 'whole', kk < 1 ? 0.7 * (1 - kk) : 0, time);
-  if (t > 0.2 && lines.length) {
-    const bw = 220, bh = 12 + lines.length * 15, msg = lines.join('/');
-    const b = cachedUI('endSheet:' + msg, bw, bh, s, (x) => { kotobaBand(x, bw, bh, hashStr(msg), 0.93, true); lines.forEach((ln, j) => textM(x, ln, bw / 2, 16 + j * 15, P.sumi, 'center', 11)); });
-    ctx.save(); ctx.globalAlpha = Math.min(1, (t - 0.2) / 0.25); put(ctx, b, Math.round(W / 2 - bw / 2), 6); ctx.restore();
+  const bw = 220, bh = 12 + lines.length * 15;
+  if ((tx ? tx.chars > 0 : t > 0.2) && lines.length) { // 文は送り待ち（TEXT §2.6）
+    const msg = lines.join('/');
+    const b = cachedUI('endSheetBand:' + msg, bw, bh, s, (x) => { kotobaBand(x, bw, bh, hashStr(msg), 0.93, true); });
+    ctx.save(); ctx.globalAlpha = tx ? 1 : Math.min(1, (t - 0.2) / 0.25); put(ctx, b, Math.round(W / 2 - bw / 2), 6);
+    endLines(ctx, lines, tx ? tx.chars : Infinity, W / 2, 22, 15, P.sumi, 11);
+    if (tx && tx.wait >= 0 && !voice) drawWaitMark(ctx, Math.round(W / 2 + bw / 2) - 10, 6 + bh - 2, tx.wait, P.sumi, tx.next ?? undefined);
+    ctx.restore();
   }
-  // ほどく者の最後の一言（d の色＝金泥の文字。一の後半だけ）
-  if (voice && t > dur * 0.5) { ctx.save(); ctx.globalAlpha = Math.min(1, (t - dur * 0.5) / 0.3); voice.forEach((ln, j) => textM(ctx, ln, cx, cy + 46 + j * 14, P.kindei, 'center', 10)); ctx.restore(); }
+  // ほどく者の最後の一言（d の色＝金泥の文字）。一枚目の 2 つ目の送りで本文の下に足す（TEXT §2.6）
+  if (voice && (tx ? tx.vchars > 0 : t > dur * 0.5)) {
+    ctx.save(); ctx.globalAlpha = tx ? 1 : Math.min(1, (t - dur * 0.5) / 0.3); endLines(ctx, voice, tx ? tx.vchars : Infinity, cx, cy + 46, 14, P.kindei, 10);
+    if (tx && tx.wait >= 0) { ctx.font = fontM(10); const vw = Math.max(...voice.map((l) => ctx.measureText(l).width)); drawWaitMark(ctx, cx + vw / 2 + 4, cy + 46 + (voice.length - 1) * 14 + 2, tx.wait, P.kindei, tx.next ?? undefined); }
+    ctx.restore();
+  }
   const a = t < 0.25 ? 1 - t / 0.25 : 0;
   if (a > 0) { ctx.fillStyle = rgba(P.sumi, a); ctx.fillRect(0, 0, W, H); }
 }

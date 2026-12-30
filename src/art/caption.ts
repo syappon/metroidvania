@@ -13,7 +13,10 @@ export interface CaptionView {
   inT: number; outK: number;                 // 出てからの秒 / 消えていく進み 0..1
   speaker?: string;                          // say の話者名（小札）
   anchor?: { x: number; y: number };         // say: 話者の頭頂の画面座標（画面外でもそのまま渡す。描画側で端に寄せる）
-  wait?: boolean;                            // 送り待ちの印を出す（ロック中）
+  wait?: boolean;                            // 送り待ちの印 ▼ を出す（TEXT §2.4: 全文＋0.5 秒から。送り待ち・話しかけた吹き出し）
+  waitT?: number;                            // 印が出てからの秒（1 秒周期の上下）
+  next?: string;                             // 「次へ」の札（印から 2.5 秒。α0.7・明朝 8px）
+  picMem?: MemK;                             // 2 回目以降: 記憶の文を出さず、この帯（守り手・声）の左に記憶の小窓の絵だけ（TEXT §8）
   // ---- 物語（ST-1 §12.6）。無ければ変更前と同じ
   emblem?: GuardWho;                         // guard: 左の印（B2〜B7、エンディング一の終わりは 'loom'）
   memory?: MemK;                             // memory: 何個目の結び目の記憶か（小窓の絵と料紙）。lines が空なら絵だけ（2 回目以降の周回）
@@ -64,6 +67,10 @@ export function captionRect(v: CaptionView, avoid: Rect[]): Rect {
     const vr = fitRow(Math.max(MEM_W, bw), MEM_H + 4 + bh, avoid, false); if (vr) return { ...vr, lay: 'v' };
     return { ...topRow(MEM_W + 6 + bw, MEM_H, avoid), lay: 'h' };
   }
+  if (v.picMem) { // 2 回目以降: 守り手・声の帯の左に記憶の小窓（120×48）を添える（TEXT §8）
+    const sub = bandSize(v, tw), w = MEM_W + 6 + sub.w;
+    return { ...(fitRow(w, MEM_H, avoid) ?? topRow(w, MEM_H, avoid)), lay: 'h' };
+  }
   if (v.kind === 'guard') return topRow(Math.min(230, Math.ceil(14 + tw + 28)), 22, avoid);
   if (v.kind === 'memory') { // 小窓 120×48 の下 4px に語り（幅 120〜200）。最小画面で重なるなら、語りを小窓の右に並べる横組み（120+6+150 × 48）
     const lines = v.lines.length > 0, bw = Math.max(120, Math.min(200, Math.ceil(tw + 26))), bh = n === 2 ? 34 : 22;
@@ -74,6 +81,14 @@ export function captionRect(v: CaptionView, avoid: Rect[]): Rect {
   }
   return topRow(Math.min(230, Math.ceil(tw + 26)), n === 2 ? 34 : 22, avoid);
 }
+/** 帯だけの大きさ（守り手・声・語り） */
+function bandSize(v: CaptionView, tw: number): { w: number; h: number } {
+  const n = Math.max(1, Math.min(2, v.lines.length));
+  if (v.kind === 'guard') return { w: Math.min(230, Math.ceil(14 + tw + 28)), h: 22 };
+  return { w: Math.min(230, Math.ceil(tw + 26)), h: n === 2 ? 34 : 22 };
+}
+/** 記憶の小窓を添えた帯の、帯の部分の矩形 */
+function picMemBand(v: CaptionView, r: Rect): Rect { const b = bandSize(v, textW(v.kind, v.lines.slice(0, 2))); return { x: r.x + MEM_W + 6, y: r.y + Math.round((MEM_H - b.h) / 2), w: b.w, h: b.h }; }
 /** 上端 y=6、左右の空きの中央。重なるなら色紙形の下 y=30 へ（左の短冊も避ける）
  *（それでも重なるなら、画面の上半分にある矩形の下端の段を順に試す。タッチのボタンの段より下へは行かない）。first: y=6 と 30 だけ試す */
 function fitRow(w: number, h: number, avoid: Rect[], first = false): Rect | null {
@@ -175,8 +190,15 @@ export function prebakeCaption(v: CaptionView, s: number) {
 export function drawCaption(ctx: CanvasRenderingContext2D, v: CaptionView, time: number, avoid: Rect[]) {
   if (v.kind === 'memory' || v.scene) { drawMemoryCaption(ctx, v, time, avoid); return; }
   if (!v.lines.length) return;
-  const s = scaleOf(ctx), r = captionRect(v, avoid), b = baked(v, r, s);
-  if (v.kind === 'guard') { drawGuard(ctx, v, r, b, m0(v)); return; }
+  let r = captionRect(v, avoid);
+  if (v.picMem) { // 記憶の小窓（繰り開き 0.4 秒）→ 帯は開き終えてから
+    const open = Math.min(1, v.inT / 0.4);
+    ctx.save(); ctx.globalAlpha = 1 - Math.min(1, v.outK); drawMemory(ctx, v.picMem, r.x, r.y, open); ctx.restore();
+    if (open < 1) return;
+    r = picMemBand(v, r); v = { ...v, inT: v.inT - 0.4 };
+  }
+  const s = scaleOf(ctx), b = baked(v, r, s);
+  if (v.kind === 'guard') { drawGuard(ctx, v, r, b, m0(v), time); return; }
   const m = metrics(v.kind, v.lines.slice(0, 2)), size = SIZE[v.kind];
   ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   // 出入り
@@ -201,6 +223,7 @@ export function drawCaption(ctx: CanvasRenderingContext2D, v: CaptionView, time:
     ctx.globalAlpha = k; put(ctx, b.band, X, Y);
     ctx.globalAlpha = Math.min(1, k * 2); revealed(ctx, b.halo!, m, v.chars, X, Y, r, v.kind);
     ctx.globalAlpha = Math.max(0, k * 2 - 1); revealed(ctx, b.text, m, v.chars, X, Y, r, v.kind);
+    ctx.globalAlpha = k; markOf(ctx, v, X + r.w, Y + r.h, time, P.beni);
     if (vs >= 3) { // 帯の右端（芯の側）から紅の糸 2〜3 本が右へ引かれて伸びる（0.6px、8〜14px、まっすぐ。1.5 秒周期で 1px 伸び縮み）
       ctx.globalAlpha = k; ctx.strokeStyle = P.beni; ctx.lineWidth = 0.6; ctx.lineCap = 'butt';
       const st = Math.sin(time * Math.PI * 2 / 1.5) * 0.5 + 0.5, R = rng(hashStr(v.lines.join('') + 'pull'));
@@ -222,7 +245,7 @@ export function drawCaption(ctx: CanvasRenderingContext2D, v: CaptionView, time:
   put(ctx, b.band, X, Y);
   if (v.kind === 'say' && b.halo) put(ctx, b.halo, X - 3, Y - 7);
   revealed(ctx, b.text, m, v.chars, X, Y, r, v.kind);
-  if (v.wait && v.chars >= m.reduce((n, l) => n + l.length, 0)) drawWaitMark(ctx, X + r.w - 6, Y + r.h - 5, time);
+  markOf(ctx, v, X + r.w, Y + r.h, time);
   ctx.restore();
   void size;
 }
@@ -249,7 +272,7 @@ function guardBand(x: CanvasRenderingContext2D, w: number, h: number, seed: numb
   if (who) drawGuardEmblem(x, who, 8, (h - 12) / 2);
 }
 /** d を描く: 入り 0.25 秒（a と同じ）、消える 0.5 秒＝焼いた帯を幅 1px の縦の帯に分け、各帯が上へ 6〜10px 昇りながら α→0 */
-function drawGuard(ctx: CanvasRenderingContext2D, v: CaptionView, r: Rect, b: { band: Baked; text: Baked; whole?: Baked }, m: number[][]) {
+function drawGuard(ctx: CanvasRenderingContext2D, v: CaptionView, r: Rect, b: { band: Baked; text: Baked; whole?: Baked }, m: number[][], time: number) {
   ctx.save();
   if (v.outK > 0) {
     const k = Math.min(1, v.outK), R = rng(hashStr(v.lines.join('') + 'rise'));
@@ -259,6 +282,7 @@ function drawGuard(ctx: CanvasRenderingContext2D, v: CaptionView, r: Rect, b: { 
   }
   const k = Math.min(1, v.inT / 0.25); ctx.globalAlpha = k; const Y = r.y - 2 * (1 - k);
   put(ctx, b.band, r.x, Y); revealed(ctx, b.text, m, v.chars, r.x, Y, r, 'guard');
+  markOf(ctx, v, r.x + r.w, Y + r.h, time);
   ctx.restore();
 }
 /** e を描く: 小窓を右から左へ繰り開く 0.4 秒 → 語りは a と同じ字送り（開き終えてから）→ 消えるとき 0.3 秒で α→0 */
@@ -267,12 +291,13 @@ function drawMemoryCaption(ctx: CanvasRenderingContext2D, v: CaptionView, time: 
   ctx.save(); ctx.globalAlpha = 1 - Math.min(1, v.outK);
   const hz = r.lay === 'h', wx = hz ? r.x : Math.round(r.x + (r.w - MEM_W) / 2);
   if (v.scene) drawScene(ctx, v.scene, wx, r.y, open); else drawMemory(ctx, k, wx, r.y, open);
+  if (!v.lines.length && open >= 1) markOf(ctx, v, wx + MEM_W, r.y + MEM_H, time);
   if (v.lines.length && open >= 1) {
     const n = Math.min(2, v.lines.length), bh = n === 2 ? 34 : 22, bw = hz ? r.w - MEM_W - 6 : r.w;
     const pv: CaptionView = { kind: 'narr', lines: v.lines.slice(0, 2), chars: v.chars, inT: 1, outK: 0 }, pr: Rect = { x: hz ? r.x + MEM_W + 6 : r.x, y: hz ? r.y + Math.round((MEM_H - bh) / 2) : r.y + MEM_H + 4, w: bw, h: bh };
     const b = baked(pv, pr, s);
     put(ctx, b.band, pr.x, pr.y); revealed(ctx, b.text, m0(pv), v.chars, pr.x, pr.y, pr, 'narr');
-    if (v.wait && v.chars >= m0(pv).reduce((q, l) => q + l.length, 0)) drawWaitMark(ctx, pr.x + pr.w - 6, pr.y + pr.h - 5, time);
+    markOf(ctx, v, pr.x + pr.w, pr.y + pr.h, time);
   }
   ctx.restore();
 }
@@ -289,11 +314,23 @@ function revealed(ctx: CanvasRenderingContext2D, t: Baked, m: number[][], chars:
   }
   void size;
 }
-/** 送り待ちの印: 墨の小さな結び玉 3px が 1.2 秒周期で 1px 上下（またたかない） */
-export function drawWaitMark(ctx: CanvasRenderingContext2D, x: number, y: number, time: number) {
-  const yy = y + Math.sin(time * Math.PI * 2 / 1.2) * 0.5;
-  ctx.fillStyle = P.sumi; ctx.beginPath(); ctx.arc(x, yy, 1.5, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = P.sumi; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(x - 0.6, yy + 1.2); ctx.lineTo(x - 1.4, yy + 2.6); ctx.moveTo(x + 0.6, yy + 1.2); ctx.lineTo(x + 1.4, yy + 2.6); ctx.stroke();
+/** 帯の右下（rx, by は帯の右端・下端）に送り待ちの印と「次へ」の札（TEXT §2.4） */
+function markOf(ctx: CanvasRenderingContext2D, v: CaptionView, rx: number, by: number, time: number, ink: string = P.sumi) {
+  if (!v.wait) return;
+  drawWaitMark(ctx, rx - 10, by - 2, v.waitT ?? time, ink, v.next);
+}
+/** 送り待ちの印 ▼（7×7 論理 px、墨、1 秒周期で 2px 上下）。x は印の左端、y は印の下端。label があれば印の左に札（α0.7・明朝 8px） */
+export function drawWaitMark(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, ink: string = P.sumi, label?: string) {
+  const yy = y - 1 - Math.sin(t * Math.PI * 2); // 下端が y-2〜y の間を 1 秒周期で上下
+  ctx.save();
+  ctx.fillStyle = ink; ctx.beginPath(); ctx.moveTo(x, yy - 7); ctx.lineTo(x + 7, yy - 7); ctx.lineTo(x + 3.5, yy); ctx.closePath(); ctx.fill();
+  if (label) {
+    ctx.globalAlpha *= 0.7;
+    const bg = ink === P.beni ? KURO : P.torinoko;
+    for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) textM(ctx, label, x - 3 + ox, y + oy, bg, 'right', 8);
+    textM(ctx, label, x - 3, y, ink, 'right', 8);
+  }
+  ctx.restore();
 }
 /** 「↑」の印（NPC の頭上 4px。x,y は印の下端の中央）: 鳥の子の丸札（直径 10、墨 0.6 の縁）に墨の明朝 8px。2 字以上は横長の角丸 */
 export function drawTalkMark(ctx: CanvasRenderingContext2D, x: number, y: number, label: string, time: number) {

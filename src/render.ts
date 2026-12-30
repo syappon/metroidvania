@@ -200,7 +200,11 @@ function drawOpHudClassic(ctx: CanvasRenderingContext2D, op: OpView, time: numbe
     ctx.strokeStyle = c.kind === 'voice' ? '#d23a7a' : '#f0d090'; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
     if (c.speaker) text(ctx, c.speaker, x + 4, y - 2, '#f0d090', 'left', 8);
     shown.forEach((l, i) => text(ctx, l, x + w / 2, y + 15 + i * 13, c.kind === 'voice' ? '#ff7ab0' : '#f0e8d0', 'center', 10));
-    if (c.wait && left >= 0) text(ctx, '▾', x + w - 8, y + h - 2 + Math.sin(time * 5), '#f0d090', 'center', 8);
+    if (c.wait) { // 送り待ちの印 ▼（TEXT §2.4）と「次へ」の札
+      const yy = y + h - 3 - Math.sin((c.waitT ?? time) * Math.PI * 2);
+      ctx.fillStyle = '#f0d090'; ctx.beginPath(); ctx.moveTo(x + w - 12, yy - 7); ctx.lineTo(x + w - 5, yy - 7); ctx.lineTo(x + w - 8.5, yy); ctx.closePath(); ctx.fill();
+      if (c.next) { ctx.globalAlpha = a * 0.7; text(ctx, c.next, x + w - 15, y + h - 3, '#f0e8d0', 'right', 8); ctx.globalAlpha = a; }
+    }
     ctx.globalAlpha = 1;
   }
   if (op.skipTag) { const x = VIEW_W - 64 - hudTouch.roomShift, y = 26; ctx.fillStyle = 'rgba(10,8,6,0.7)'; ctx.fillRect(x, y, 58, 16); text(ctx, '飛ばす ▸▸', x + 29, y + 12, '#f0e8d0', 'center', 9); }
@@ -281,23 +285,25 @@ export function drawHud(ctx: CanvasRenderingContext2D, g: Game, time: number) {
   if (g.banner) {
     const b = g.banner;
     // ツムギが画面の上半分なら帯は下寄り（150〜）、下半分なら上寄り（70〜）。字幕帯は帯と反対の端（PT R3 バグ5）
-    const bY = b.low ? 150 : 70;
-    if ((b.t > 0 || g.freezeT > 0) && b.t < 3.2) {
+    const bY = b.low ? 150 : g.lesson ? 100 : 70;
+    if (b.t <= b.hold + 0.3) {
       ctx.fillStyle = 'rgba(10,8,6,0.75)'; ctx.fillRect(VIEW_W / 2 - 130, bY, 260, 52);
       ctx.strokeStyle = '#f0d090'; ctx.strokeRect(VIEW_W / 2 - 129.5, bY + 0.5, 259, 51);
       text(ctx, b.title, VIEW_W / 2, bY + 21, '#ffe8a0', 'center', 14);
       text(ctx, b.desc, VIEW_W / 2, bY + 41, '#e8e0d0', 'center', 9);
     }
-    if (b.tutorial && b.t > 0.8 && b.t < 4.0) {
-      const by = b.low ? VIEW_H - 46 : 44;
-      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(VIEW_W / 2 - 120, by, 240, 20);
-      text(ctx, b.tutorial, VIEW_W / 2, by + 14, '#ffffff', 'center', 10);
-    }
+  }
+  if (g.lesson) { // 手ほどきの短冊（TEXT §4）: 目的の短冊の下、左揃え
+    const y = (op?.objective ? 56 : 39), t = g.lesson.text, lw = Math.min(200, t.length * 9 + 12);
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(4, y, lw, 30);
+    if (g.lesson.done > 0) { ctx.strokeStyle = '#f0d090'; ctx.strokeRect(4.5, y + 0.5, lw - 1, 29); }
+    wrap(ctx, t, 10, y + 12, lw - 12, 12, '#f0e8d0', 9);
   }
   if (g.toast) {
-    const tw = Math.min(VIEW_W - 8, Math.max(280, g.toast.text.length * 9 + 12)); // 長い文（CB-1 の手ほどき）も枠に収める
-    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(VIEW_W / 2 - tw / 2, 40, tw, 18);
-    text(ctx, g.toast.text, VIEW_W / 2, 53, '#f0e8d0', 'center', 9);
+    const tw = Math.min(VIEW_W - 8, Math.max(160, g.toast.text.length * 9 + 12)); // 長い文（CB-1 の手ほどき）も枠に収める
+    const tx = g.lesson ? Math.min(VIEW_W - 4 - tw / 2, Math.max(VIEW_W / 2, 210 + tw / 2)) : VIEW_W / 2;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(tx - tw / 2, 40, tw, 18);
+    text(ctx, g.toast.text, tx, 53, '#f0e8d0', 'center', 9);
   }
   if (g.mode === 'lore' && g.loreText) {
     ctx.fillStyle = 'rgba(20,14,10,0.88)'; ctx.fillRect(40, 180, VIEW_W - 80, 60);

@@ -5,11 +5,13 @@ import { TILE, VIEW_H, VIEW_W } from './constants';
 import type { Game } from './game';
 import type { EntityDef, RoomDef } from './rooms/types';
 import { ROOMS } from './rooms';
-import { BOSSES } from './items';
-import { fillKeys, hintText } from './hints';
+import { BOSSES, ITEM_BY_ID } from './items';
+import { fillKeys, hintText, itemDesc } from './hints';
 import { Input } from './input';
 import { sfx, type Sfx } from './audio';
 import { writeSave, STORY_EVENTS } from './save';
+import { charCount, type TItem } from './textq';
+import type { LogEntry } from './state';
 export { STORY_EVENTS };
 import type { OpView, NpcView, ActorView, KanameState, RiftStage, SkyStage, TaleActor } from './art/opening';
 import type { GuardWho, MemK } from './art/tale';
@@ -71,19 +73,28 @@ Object.assign(LINES, {
 export const VOICE_K: Record<number, string[]> = { 1: LINES.voice1, 2: LINES.voice2, 3: LINES.voice3, 4: LINES.voice4, 5: LINES.voice5, 6: LINES.voice6, 7: LINES.voice7 };
 /** 互換: B1 の声（S10） */
 export const VOICE: Record<string, string> = { B1: LINES.voice1[0] };
-/** 撃破後の三段の尺（STORY §5.2） */
+/** 撃破後の三段の尺（STORY §5.2）。TEXT §9.2 で三段は送り待ちの場面になり、尺は使わない（互換のため残す） */
 export const POST_DUR = { guard: 2.0, memory: 3.5, voice: 2.5, turn: 3.0, turnShort: 1.5 };
 /** 緊張の段（STORY §2.2）。k と B8 で決める */
 export function stageOf(k: number, b8: boolean): string { return b8 ? 'ketsu' : k <= 0 ? 'jo' : k <= 2 ? 'ha1' : k === 3 ? 'ha2' : k === 4 ? 'ten' : k <= 6 ? 'kyu' : 'ketsuzen'; }
-/** エンディングの 3 枚（STORY §8）: 尺は初回／2 回目以降 */
+/** エンディングの 3 枚（STORY §8）: dur は絵の動きの尺（初回／2 回目以降。TEXT §2.6）。文は送り待ち */
 export const ENDING_SHEETS: { id: string; dur: [number, number] }[] = [{ id: 'end1', dur: [3.0, 0.7] }, { id: 'end2', dur: [2.5, 0.6] }, { id: 'end3', dur: [2.5, 0.7] }];
-/** ロック中の台詞の表示時間（OPENING §4.1）: T = max(1.5, 字数÷8) 秒、0.1 秒単位で切り上げ。字数は改行・空白を除く全字 */
+/** 互換: OPENING §4.1 のロック中の台詞の尺（TEXT §2 で廃止。ロック中の文は送り待ち） */
 export function sayDur(lines: string[]): number {
   const n = lines.join('').replace(/\s/g, '').length;
   return Math.max(1.5, Math.ceil((n * 10) / 8 - 1e-9) / 10);
 }
-/** 送り ②（次の台詞へ）を受け付けるまでの時間（1 字目から） */
-export const SAY_MIN = 0.6;
+/** 字送りの速さ（毎秒の字数。TEXT §6） */
+export const CHAR_RATE = 25;
+/** 送り ②（次へ）を受け付けるまでの時間（全文が出てから。TEXT §2.3） */
+export const ADV_GUARD = 0.5;
+/** 送り ①（全文を出す）を受け付けるまでの時間（1 字目から） */
+export const ADV_FIRST = 0.2;
+/** 送り待ちの印が出てから「次へ」の札を出すまで（TEXT §2.4） */
+export const NEXT_CARD = 2.5;
+/** 詞書の帳の件数（TEXT §7） */
+export const LOG_MAX = 80;
+export { SPEAKER };
 const SPEAKER: Record<string, string> = { yori: 'ヨリ', hoshite: '干し手', mihari: '見張り', itoguruma: '糸車番', monban: '門番', suimonban: '水門番', watashimori: '渡し守', ohari: 'お針', kokean: '苔庵の主' };
 /** 足元から頭頂までの高さ（art/npc の headTop と同じ値。art を読み込まないよう写す） */
 const headTop = (who: string) => (who === 'yori' ? 31 : who === 'ohari' ? 15 : who === 'kokean' ? 12 : 17);
@@ -115,8 +126,9 @@ export type Step =
   | { t: 'cam'; x: number; y: number; s: number }          // 画面の中心（ワールド px）へ ease-in-out。部屋の範囲にクランプ
   | { t: 'camBack'; s: number }                             // 追従の位置へ戻して追従に返す
   | { t: 'shake'; s: number }
-  | { t: 'say'; who: string; id: string; s: number; lead?: number; free?: boolean } // 話者（NPC id）の頭上の短冊。ロック中は §4.1 の T で自動（s は使わない）。lead: 消える何秒前に次のステップへ進むか（短冊は残す）。free: ロック中でも待たずに次へ進む吹き出し（自分の時間で消える。飛ばすと消す）
-  | { t: 'caption'; kind: CapKind; id: string; lines?: string[]; s: number; beat?: Beat; emblem?: GuardWho; mem?: MemK; vs?: VoiceStage; pic?: 'sato4'; onShow?: { sfx?: Sfx; shake?: number } } // 上端の帯（止めない）。beat: 出た時に storyBeat を送る。pic: 帯の左の小窓（CaptionView.scene）。onShow: 帯が出る瞬間の音・揺れ
+  | { t: 'say'; who: string; id: string; s: number } // 話者（NPC id）の頭上の短冊。送り待ち（TEXT §2: 送りの入力でだけ消える。s は使わない）
+  | { t: 'caption'; kind: CapKind; id: string; lines?: string[]; s: number; beat?: Beat; emblem?: GuardWho; mem?: MemK; vs?: VoiceStage; pic?: 'sato4'; picMem?: MemK; onShow?: { sfx?: Sfx; shake?: number } } // 上端の帯。送り待ち。beat: 出た時に storyBeat を送る。pic: 帯の左の小窓（CaptionView.scene）。picMem: 帯の左に記憶の小窓（2 回目以降: TEXT §8）。onShow: 帯が出る瞬間の音・揺れ
+  | { t: 'await' }                                           // まだ送られていない文があれば送りを待つ（文・unlock・終わりの前は自動で待つ。所作の前に明示: TEXT §2.1-4）
   | { t: 'waitCap'; id: string; s: number }                // その帯が出て s 秒たつまで待つ（帯が待たされても順序を守る）
   | { t: 'actor'; id: string; who: 'hami' | 'knot'; pose?: HamiPose; x?: number; y?: number; toX?: number; toY?: number; arc?: number; s?: number; u?: Num2; facing?: 1 | -1; knot?: boolean; layer?: 'fg' | 'bg'; size?: 18 | 24; state?: 'whole' | 'gnawed' | 'unravel'; to?: { x: number; y: number } }
   | { t: 'actorOff'; id: string }
@@ -147,31 +159,45 @@ export const voiceStageOf = (k: number): VoiceStage => (k <= 2 ? 1 : k <= 4 ? 2 
 /** A1 の空の時刻（§12.2）・芯の倍率（§12.1） */
 export const skyOf = (k: number): SkyStage => (k <= 1 ? 0 : k <= 3 ? 1 : k === 4 ? 2 : k <= 6 ? 3 : 4);
 export const coreOf = (k: number): { scale: 1 | 1.3 | 1.6; quiver: number } => ({ scale: k >= 7 ? 1.6 : k >= 5 ? 1.3 : 1, quiver: k >= 7 ? 1 : 0 });
-interface Cap { id: string; scene?: string; kind: 'say' | CapKind; emblem?: GuardWho; mem?: MemK; vs?: VoiceStage; lines: string[]; who?: string; t: number; dur: number; full: boolean; locked: boolean; done: boolean; lead?: number; beat?: Beat; shown?: boolean; pic?: 'sato4'; onShow?: { sfx?: Sfx; shake?: number }; free?: boolean }
+/** 画面の文（TEXT §1）: wait＝送り待ち（ロック中の物語の文。送りでだけ消える）／timed＝住人の入室の一言（キューの H で消える）／talk＝話しかけた吹き出し（↑ で送る・離れたら閉じる） */
+interface Cap { id: string; scene?: string; kind: 'say' | CapKind; emblem?: GuardWho; mem?: MemK; vs?: VoiceStage; lines: string[]; who?: string;
+  /** 出てからの秒・字送りを始めるまで（記憶・里の小窓が開く 0.4 秒） */
+  t: number; delay: number;
+  full: boolean; fullT: number; wait?: boolean; timed?: TItem; talk?: boolean;
+  /** 送った・閉じた後の薄れ（秒）。-1 は出ている */
+  gone: number; beat?: Beat; shown?: boolean; pic?: 'sato4'; picMem?: MemK; onShow?: { sfx?: Sfx; shake?: number }; locked: boolean }
 
 class Runner {
-  pc = 0; left = 0; cap: Cap | null = null; kids: Runner[] | null = null; until: { id: string; s: number } | null = null;
-  constructor(readonly steps: Step[], readonly sc: Scene) {}
-  /** 進める。終わったら true。instant は「最後まで一気に」（待たない・帯を出さない・補間は終わりの値） */
+  pc = 0; left = 0; kids: Runner[] | null = null; until: { id: string; s: number } | null = null;
+  /** 送り待ちで止まっている（TEXT §2.1-4）。blockT はいまの送り待ちの秒 */
+  blocked = false; blockT = 0;
+  constructor(readonly steps: Step[], readonly sc: Scene, readonly top = true) {}
+  /** 進める。終わったら true。instant は「最後まで一気に」（待たない・帯を出さない・補間は終わりの値）。
+   *  絵の時刻表は文が出ている間も進み、次の文・unlock・await・終わりに来た時にまだ送られていない文があれば止まる */
   update(dt: number, instant: boolean, leave = false): boolean {
     const S = this.sc.story;
     for (;;) {
       if (this.kids) { const all = this.kids.map((k) => k.update(dt, instant, leave)).every(Boolean); if (!all) return false; this.kids = null; }
-      if (this.cap) { if (!instant && !this.cap.done && this.cap.t < this.cap.dur - (this.cap.lead ?? 0)) return false; if (instant) S.dropCap(this.cap); this.cap = null; }
       if (this.until) { if (!instant && !S.capPassed(this.until.id, this.until.s, this.sc.id)) return false; this.until = null; }
       if (this.left > 0 && !instant) { this.left -= dt; if (this.left > 0) return false; dt = -this.left; this.left = 0; }
       this.left = 0;
-      if (this.pc >= this.steps.length) return true;
+      const end = this.pc >= this.steps.length, nx = end ? null : this.steps[this.pc];
+      if (this.top && !instant && (end || nx!.t === 'say' || nx!.t === 'caption' || nx!.t === 'unlock' || nx!.t === 'await') && S.pending(this.sc)) {
+        if (!this.blocked) { this.blocked = true; this.blockT = 0; }
+        return false;
+      }
+      this.blocked = false;
+      if (end) return true;
       const st = this.steps[this.pc++];
-      const r = S.exec(st, this.sc, instant, leave);
+      S.exec(st, this.sc, instant, leave);
       if (st.t === 'wait') this.left = st.s;
       else if (st.t === 'waitCap') this.until = { id: st.id, s: st.s };
-      else if (r === 'say') this.cap = S.lastCap;
-      else if (st.t === 'parallel') this.kids = st.steps.map((x) => new Runner([x], this.sc));
+      else if (st.t === 'parallel') this.kids = st.steps.map((x) => new Runner([x], this.sc, false));
     }
   }
 }
-interface Scene { id: string; story: Story; runner: Runner; t: number; first: boolean; locked: boolean; skipped: boolean; room: string; tweens: Tween[]; auto: boolean; lockT: number }
+/** waitT: 送り待ちの合計秒（TEXT §9.1: 演出の尺 = lock − wait） */
+interface Scene { id: string; story: Story; runner: Runner; t: number; first: boolean; locked: boolean; skipped: boolean; room: string; tweens: Tween[]; auto: boolean; lockT: number; waitT: number }
 
 // ================================================================ NPC（W5: 部屋データの entity kind 'npc'）
 type Phase = 'pre' | 'chase' | 'after';
@@ -189,7 +215,9 @@ const GUIDE_EXIT: Record<string, string> = { A1_06: 'A1_04', A1_10: 'A1_07', A1_
 
 export interface OpState { scene: string | null; locked: boolean; t: number; auto: boolean; flags: string[]; seen: string[]; objective: string | null; captions: { id: string; kind: string; lines: string[] }[]; npcs: { id: string; who: string; x: number }[]; rift: number; endingPre: { t: number; dur: number; sheet: number; sheetT: number; sheets: number[] } | null; skipArmed: boolean;
   /** STORY SW6: 縫い留めた結び目の数（表示上）と緊張の段・キューに残る帯 */
-  k: number; stage: string; queued: string[] }
+  k: number; stage: string; queued: string[];
+  /** TEXT §11: スクリプトが送り待ちで止まっている・いまの送り待ちの秒・話しかけた吹き出しが開いている */
+  waiting: boolean; waitT: number; talk: string | null }
 
 export class Story {
   /** ボット・テスト用: 演出を即座に終わりの状態へ進める（ロックしない・一度見たを記録しない）。__mv.newGame() の既定 */
@@ -198,8 +226,14 @@ export class Story {
   sv: SV = {};
   actors = new Map<string, ActorRT>();
   caps: Cap[] = [];
-  private qTop: Cap[] = []; private qSay: Cap[] = [];
-  lastCap: Cap | null = null;
+  /** いまの送り待ちの文（場面に 1 つまで） */
+  waitCap: Cap | null = null;
+  /** 話しかけた吹き出し（TEXT §5.1）: 住人・文の id の列・いまの行 */
+  talkB: { npc: string; ids: string[]; i: number; cap: Cap } | null = null;
+  /** ロックの開始時に押されていた送りの入力（離すまで数えない: TEXT §2.3） */
+  private heldAtLock = new Set<string>();
+  /** テスト用: 送り待ちを自動で進める（送れるようになってから s 秒後。null で人間と同じ） */
+  autoAdv: number | null = null;
   npcs: NpcRT[] = [];
   /** A1_02 の敵など props.after のフラグ待ちで出していない敵 */
   deferred: { room: string; e: EntityDef }[] = [];
@@ -216,12 +250,15 @@ export class Story {
   /** 目的・空の裂け目の表示を止める（ボス撃破〜声の後まで。OPENING §4 S10・§5.3） */
   hold: { knots: number; b1: boolean } | null = null;
   pendingPost: { boss: string; reward: string | null; room: string } | null = null;
+  /** 部屋を出た後、次の部屋で始める撃破後の三段（ロックつきなので部屋の切り替えの後に） */
+  private postGo: { boss: string; reward: string | null; room: string } | null = null;
   shownObj: { id: string; text: string; icon: 'chase' | 'knot' | 'gate' } | null = null;
   objHiT = 0;
   near = 0;
   guideT = 0;
   /** エンディングの 3 枚（STORY §8）: t は通しの秒、st はいまの枚の秒 */
-  endingPre: { t: number; dur: number; sheet: number; st: number; sheets: number[]; first: boolean } | null = null;
+  /** sub: 一枚目の end1v を足した（1）。ct: 文の時計（負は出し始めまでの待ち）。full/fullT: 全文が出た時。waitT: 送り待ちの合計 */
+  endingPre: { t: number; dur: number; sheet: number; st: number; sheets: number[]; first: boolean; sub: number; ct: number; full: boolean; fullT: number; waitT: number } | null = null;
   /** 最後に worldStage を送った k（SW6） */
   private lastK = -1;
   readonly nullInput = new Input();
@@ -265,12 +302,12 @@ export class Story {
   /** 表示上の進み（撃破〜声の間は撃破前の値のまま） */
   shown() { const st = this.g.st; return this.hold ?? { knots: this.g.knotCount(), b1: st.bosses.has('B1') }; }
   phase(): Phase { const s = this.shown(); return !this.has('op.tear') ? 'pre' : !s.b1 ? 'chase' : 'after'; }
-  /** 周回の始め（はじめから: fresh、つづきから: fresh なし） */
+  /** 周回の始め（はじめから: fresh、つづきから: fresh なし）。帳は GameState（はじめからで空・つづきからはセーブから） */
   reset(fresh: boolean, auto: boolean) {
     this.auto = auto; this.fresh = fresh;
-    this.scene = null; this.sv = {}; this.actors.clear(); this.caps = []; this.qTop = []; this.qSay = [];
+    this.scene = null; this.sv = {}; this.actors.clear(); this.caps = []; this.waitCap = null; this.talkB = null;
     this.runOnce.clear(); this.camOv = null; this.camTw = null; this.postUnlockT = 0; this.skipArm = 0; this.advance = false;
-    this.hold = null; this.pendingPost = null; this.shownObj = this.objectiveNow(); this.objHiT = 0; this.endingPre = null; this.deferred = [];
+    this.hold = null; this.pendingPost = null; this.postGo = null; this.shownObj = this.objectiveNow(); this.objHiT = 0; this.endingPre = null; this.deferred = [];
     this.lastK = this.shown().knots;
   }
 
@@ -302,12 +339,11 @@ export class Story {
   onLeaveRoom() {
     // ロック中は出口を通れないので、ここに来るのはデバッグのワープ・復活だけ。どちらも終わりの状態へ進めて止める
     if (this.scene) this.finish(true, 'leave');
+    this.closeTalk();
     this.deferred = [];
-    if (this.pendingPost) {
-      const pp = this.pendingPost; this.pendingPost = null;
-      if (pp.boss === 'B1') this.start('s10', this.s10(false), false, true); // 取得帯が出なかった: 1・2 を省き 3・4 だけ（即座に）
-      else this.startPost(pp.boss);
-    }
+    // 撃破後の三段: 報酬の取得帯が出ている（次の部屋へ持ち越す）なら帯が消えてから。報酬を拾わずに出たら次の部屋で始める
+    const pp = this.pendingPost;
+    if (pp && !(pp.reward && this.g.textQ.has('banner:' + pp.reward))) { this.pendingPost = null; this.postGo = pp; }
     for (const a of [...this.actors.values()]) if (a.who === 'knot' || a.layer === 'fg') this.actors.delete(a.id);
   }
   onEnterRoom(def: RoomDef, first: boolean) {
@@ -341,7 +377,7 @@ export class Story {
   // ---------------------------------------------------------------- 起点（W1: 部屋ごとのデータ）
   private triggers() {
     const g = this.g, r = g.room.def.id, p = g.player, st = g.st;
-    if (r === 'A1_01' && this.fresh && !this.once('s0')) { if (!this.seen('s0')) this.start('s0', this.s0(), true); return; }
+    if (r === 'A1_01' && this.fresh && !this.once('s0')) { if (!this.seen('s0')) this.start('s0', this.s0(), true); else this.logSeen(['s0'], 'narr'); return; }
     if (r === 'A1_02' && !this.has('op.tear') && p.cx >= 16 * TILE && p.b.onGround) { const first = !this.seen('s2'); this.start('s2', first ? this.s2() : this.s2short(), first); return; }
     if (r === 'A1_03' && this.has('op.tear') && !this.has('op.view')) {
       if (this.onTop() && p.b.onGround) { this.zoneT += 1 / 60; if (this.zoneT >= 0.5) { const first = !this.seen('s3'); this.start('s3', this.s3(first), first); return; } } else this.zoneT = 0;
@@ -351,12 +387,13 @@ export class Story {
     if (r === 'A1_17' && !st.bosses.has('B1') && !this.has('op.nest') && g.boss && !g.bossActive) { const first = !this.seen('s9'); this.start('s9', this.s9(first), first); return; }
     // ★主軸イベント（STORY §6）
     if (this.storyTriggers()) return;
-    // 部屋に入って最初の一言（話しかけ不要、2.5 秒。周回に 1 回。追跡の後は autoAfter の住人だけ、緊張の段ごとに 1 回）
+    // 部屋に入って最初の一言（話しかけ不要。時間で消える文のキューへ: TEXT §3。周回に 1 回。追跡の後は autoAfter の住人だけ、緊張の段ごとに 1 回）
     const ph = this.phase();
     for (const n of this.visibleNpcs()) {
       if (!n.auto || !(ph === 'chase' || (ph === 'after' && n.autoAfter))) continue;
-      if (this.once('auto:' + r + ':' + n.id + (ph === 'after' ? ':' + this.stage() : ''))) continue;
-      this.say(n.id, n.auto, 2.5, false); this.g.tele.emit('npcTalk', { id: n.id, room: r, auto: true });
+      const key = 'auto:' + r + ':' + n.id + (ph === 'after' ? ':' + this.stage() : '');
+      if (this.once(key)) continue;
+      this.autoLine(n, n.auto, key);
     }
   }
   /** ★の起点（STORY §6.1）。始めたら true */
@@ -379,8 +416,9 @@ export class Story {
   private onTop(): boolean { const p = this.g.player; return this.g.room?.def.id === 'A1_03' && Math.abs(p.feet - 9 * TILE) < 2 && p.cx > 9 * TILE && p.cx < 22 * TILE; }
 
   // ---------------------------------------------------------------- 場面（OPENING §4）
+  /** S0（TEXT §9: 語りは送り待ち。送ったら解除して、前ぶれ（rumble・omen）はロックなしで） */
   private s0(): Step[] {
-    return [{ t: 'caption', kind: 'narr', id: 's0', s: 4 }, { t: 'wait', s: 2.5 }, { t: 'sfx', name: 'rumble' }, { t: 'tween', key: 'omen', from: 0, to: 1, s: 1.5 }, { t: 'wait', s: 1.5 }, { t: 'set', key: 'omen', v: 0 }];
+    return [{ t: 'lock' }, { t: 'caption', kind: 'narr', id: 's0', s: 4 }, { t: 'unlock' }, { t: 'wait', s: 0.3 }, { t: 'sfx', name: 'rumble' }, { t: 'tween', key: 'omen', from: 0, to: 1, s: 1.5 }, { t: 'wait', s: 1.5 }, { t: 'set', key: 'omen', v: 0 }];
   }
   /** S2 空、裂ける（初回 9.4 秒。OPENING §4 S2 の OP-2 の時刻表）: 絵の部分 3.6 秒 → ヨリの s2b・s2c（各 §4.1 の T）→ うなずき 0.4 秒 */
   private s2(): Step[] {
@@ -407,8 +445,9 @@ export class Story {
       { t: 'wait', s: 0.1 }, // 3.6
       { t: 'actorOff', id: 'hami' }, { t: 'set', key: 'tsumugi.tug', v: 0 }, { t: 'camBack', s: 0.6 },
       { t: 'npc', id: 'yori', x: -12, toX: this.yoriStopS2(), s: 1.2, facing: 1, stay: true },
-      { t: 'say', who: 'yori', id: 's2b', s: 0 },           // 23 字 → 2.9 秒（→ 6.5）
-      { t: 'say', who: 'yori', id: 's2c', s: 0, lead: 0.4 }, // 23 字 → 2.9 秒（→ 9.4）。消える 0.4 秒前（9.0）にうなずきへ
+      { t: 'say', who: 'yori', id: 's2b', s: 0 },           // 送り待ち（s2a が送られていなければここで待つ）
+      { t: 'say', who: 'yori', id: 's2c', s: 0 },
+      { t: 'await' },                                         // s2c の ② の後にうなずき 0.4 秒 → 解除（TEXT §2.1-3）
       { t: 'set', key: 'tsumugi.raise', v: 1 }, { t: 'tween', key: 'tsumugi.nod', from: 0, to: 1, s: 0.4 }, { t: 'sfx', name: 'knot' },
       { t: 'wait', s: 0.4 }, // 9.4
       { t: 'flag', name: 'op.tear' }, { t: 'objective' }, { t: 'unlock' },
@@ -428,6 +467,7 @@ export class Story {
   private s2short(): Step[] {
     const c = this.g.cam, fl = FLOOR_02;
     return [
+      { t: 'fn', f: (s) => s.logSeen(['s2a', 's2b', 's2c'], 'narr') }, // 短縮で省いた文は帳へ（TEXT §7）
       { t: 'lock' }, { t: 'shake', s: 0.4 }, { t: 'sfx', name: 'rumble' }, { t: 'set', key: 'folkPull', v: 'pulled' }, { t: 'set', key: 'guide.on', v: 0 },
       { t: 'set', key: 'rift.open', v: 0 }, { t: 'tween', key: 'rift.open', from: 0, to: 1, s: 0.8 }, { t: 'sfx', name: 'rip' },
       { t: 'wait', s: 0.6 },
@@ -442,7 +482,9 @@ export class Story {
   }
   /** S3 見張りの眺め（頂上）: 近い芯へのクロスフェードは常設（op.view と立ち位置で決める） */
   private s3(first: boolean): Step[] {
-    return [{ t: 'flag', name: 'op.view' }, ...(first ? [{ t: 'caption', kind: 'narr', id: 's3b', s: 3.4 } as Step, { t: 'wait', s: 3.4 } as Step] : [{ t: 'wait', s: 0.6 } as Step])];
+    // TEXT §9.3: 初回は芯の絵のクロスフェード 0.6 → 語りを送り待ち（ロック）。2 回目以降はロックなし
+    if (first) return [{ t: 'lock' }, { t: 'flag', name: 'op.view' }, { t: 'wait', s: 0.6 }, { t: 'caption', kind: 'narr', id: 's3b', s: 3.4 }, { t: 'unlock' }];
+    return [{ t: 'fn', f: (s) => s.logSeen(['s3b'], 'narr') }, { t: 'flag', name: 'op.view' }, { t: 'wait', s: 0.6 }];
   }
   /** S4 広場の騒ぎ: 大鼠の影が横切り、木箱・樽が倒れ、群衆がおびえる */
   private s4(): Step[] {
@@ -483,32 +525,34 @@ export class Story {
       { t: 'flag', name: 'op.nest' }, { t: 'actorOff', id: 'hami' }, { t: 'actorOff', id: 'nest' }, { t: 'set', key: 'hideBoss', v: 0 }, { t: 'unlock' },
     ];
   }
-  /** S10 縫い留め（ロックなし）: 語り 2 行 → ほどく者の声 → 導きの糸が巻き戻る → 目的「芯へ ― 結び目 1/7」 */
+  /** S10 縫い留め（TEXT §9.2: 送り待ちの場面）: 語り 2 行（記憶の小窓）→ ほどく者の声 → 導きの糸が巻き戻る → 目的「芯へ ― 結び目 1/7」→ 解除。
+   *  2 回目以降は記憶の文を出さず、記憶の小窓の絵を声の帯の左に添える（TEXT §8） */
   private s10(full: boolean): Step[] {
-    const head: Step[] = full ? [{ t: 'caption', kind: 'memory', mem: 1, id: 's10', s: 3, beat: { id: 'memory1', kind: 'memory', k: 1 } }, { t: 'wait', s: 3 }] : [];
+    const head: Step[] = full ? [{ t: 'caption', kind: 'memory', mem: 1, id: 's10', s: 3, beat: { id: 'memory1', kind: 'memory', k: 1 } }]
+      : [{ t: 'fn', f: (s) => s.logSeen(['s10'], 'memory', 1) }];
     return [
-      { t: 'set', key: 'guide.on', v: 1 }, { t: 'set', key: 'guide.rewind', v: 0 }, ...head,
-      { t: 'caption', kind: 'voice', id: 'voiceB1', lines: [VOICE.B1], s: 2.5, beat: { id: 'voice1', kind: 'voice', k: 1 } }, { t: 'wait', s: 2.5 },
+      { t: 'lock' }, { t: 'set', key: 'guide.on', v: 1 }, { t: 'set', key: 'guide.rewind', v: 0 }, ...head,
+      { t: 'caption', kind: 'voice', id: 'voiceB1', lines: [VOICE.B1], s: 2.5, beat: { id: 'voice1', kind: 'voice', k: 1 }, ...(full ? {} : { picMem: 1 as MemK }) }, { t: 'await' },
       { t: 'tween', key: 'guide.rewind', from: 0, to: 1, s: 0.5 }, { t: 'sfx', name: 'knot' }, { t: 'wait', s: 0.5 }, { t: 'set', key: 'guide.on', v: 0 },
-      { t: 'flag', name: 'op.knot1' }, { t: 'objective' },
+      { t: 'flag', name: 'op.knot1' }, { t: 'objective' }, { t: 'unlock' },
     ];
   }
-  /** 撃破後の三段（STORY §5.2・SW1。ロックなし）: d 守り手の声 → e 結び目の記憶（k の順）→ c ほどく者の声（k ごと）→（k4）a 語り → 目的。
-   *  帯はキューで順に出る。部屋を出たら残りはキューに積んで次の部屋で続ける（OPENING §14-1） */
+  /** 撃破後の三段（STORY §5.2・SW1。TEXT §9.2 で送り待ちの場面: ロックする）: d 守り手の声 → e 結び目の記憶（k の順）→ c ほどく者の声（k ごと）→（k4）a 語り
+   *  → 目的の短冊の更新 → 解除。各文は送り待ち。2 回目以降は記憶の文を出さず、記憶の小窓の絵を守り手の帯の左に添える（TEXT §8） */
   postScript(boss: string, k: number): Step[] {
-    const out: Step[] = [];
-    if (LINES['guard' + boss]) out.push({ t: 'caption', kind: 'guard', emblem: boss as GuardWho, id: 'guard' + boss, s: POST_DUR.guard, beat: { id: 'guard' + boss, kind: 'guard', k } });
-    // 同じ k の記憶は 2 回目以降の周回では文を出さない（P0 は絵が無いので出さない: §5.3）
-    const memId = 'memory' + k;
-    if (LINES[memId] && !this.seen(memId)) { out.push({ t: 'caption', kind: 'memory', mem: Math.max(1, Math.min(7, k)) as MemK, id: memId, s: POST_DUR.memory, beat: { id: memId, kind: 'memory', k } }); this.markSeen(memId); }
-    let last = 'voice' + k;
-    if (VOICE_K[k]) out.push({ t: 'caption', kind: 'voice', id: last, s: POST_DUR.voice, beat: { id: last, kind: 'voice', k } });
-    if (k === 4) { // ST-2 §15.2: 里の小窓付きの語り 2 行（初回 3.0 秒）。2 回目以降の周回は 2 行目だけ 1.5 秒（id turn4s）。ロックなし・目的は変えない
-      const again = this.seen('turn4'); last = again ? 'turn4s' : 'turn4';
-      out.push({ t: 'caption', kind: 'narr', id: last, s: again ? POST_DUR.turnShort : POST_DUR.turn, pic: 'sato4', onShow: { sfx: 'rumble', shake: 0.2 }, beat: { id: 'turn4', kind: 'turn', k } });
+    const out: Step[] = [{ t: 'lock' }];
+    const memId = 'memory' + k, mk = Math.max(1, Math.min(7, k)) as MemK, memNew = !!LINES[memId] && !this.seen(memId);
+    if (LINES['guard' + boss]) out.push({ t: 'caption', kind: 'guard', emblem: boss as GuardWho, id: 'guard' + boss, s: POST_DUR.guard, beat: { id: 'guard' + boss, kind: 'guard', k }, ...(LINES[memId] && !memNew ? { picMem: mk } : {}) });
+    // 同じ k の記憶は 2 回目以降の周回では文を出さない（帳には「前に見た」で入る。P0 は絵が無いので出さない: §5.3）
+    if (memNew) { out.push({ t: 'caption', kind: 'memory', mem: mk, id: memId, s: POST_DUR.memory, beat: { id: memId, kind: 'memory', k } }); this.markSeen(memId); }
+    else if (LINES[memId]) out.push({ t: 'fn', f: (s) => s.logSeen([memId], 'memory', mk) });
+    if (VOICE_K[k]) out.push({ t: 'caption', kind: 'voice', id: 'voice' + k, s: POST_DUR.voice, beat: { id: 'voice' + k, kind: 'voice', k } });
+    if (k === 4) { // ST-2 §15.2: 里の小窓付きの語り 2 行。2 回目以降の周回は 2 行目だけ（id turn4s）。送り待ち・目的は変えない
+      const again = this.seen('turn4'), id = again ? 'turn4s' : 'turn4';
+      out.push({ t: 'caption', kind: 'narr', id, s: again ? POST_DUR.turnShort : POST_DUR.turn, pic: 'sato4', onShow: { sfx: 'rumble', shake: 0.2 }, beat: { id: 'turn4', kind: 'turn', k } });
       this.markSeen('turn4');
     }
-    out.push({ t: 'waitCap', id: last, s: 1.2 }, { t: 'objective' });
+    out.push({ t: 'await' }, { t: 'objective' }, { t: 'unlock' });
     return out;
   }
   private startPost(boss: string) { const k = this.g.knotCount(); this.start('post' + boss, this.postScript(boss, k), false); }
@@ -528,29 +572,29 @@ export class Story {
         const k = this.npcAt('suimon');
         return [
           { t: 'lock' }, { t: 'cam', x: k.x, y: k.y - 70, s: 0.4 }, { t: 'npc', id: 'suimon', pose: 'reach', facing: -1 },
-          { t: 'say', who: 'suimon', id: 'a2s', s: 0, free: true }, // 手を伸ばす 0.4 秒に一言（ロックは延ばさない。吹き出しは自分の時間で消える: §15.4-3）
+          { t: 'say', who: 'suimon', id: 'a2s', s: 0 }, // 手を伸ばす 0.4 秒に一言。送り待ち（ほどける絵は出ている間も進み、a2a のステップで送りを待つ: TEXT §2.1-5）
           { t: 'wait', s: 0.4 }, { t: 'sfx', name: 'string' }, { t: 'npc', id: 'suimon', gone: true }, // 0.4 こちらへ手を伸ばしたまま、紅の細糸が掛かる
           { t: 'set', key: 'unravel', v: 0 }, { t: 'tween', key: 'unravel', from: 0, to: 1, s: 1.2 },
           { t: 'wait', s: 0.7 }, { t: 'fn', f: (s) => s.threads(k.x + 6, k.y - 10, 8, '#3a4a78', true) }, { t: 'sfx', name: 'knot' }, // 1.1 糸が真上〜右上の空へ昇る（§15.4-3）
           { t: 'wait', s: 0.5 }, fl('a2'), { t: 'camBack', s: 0.4 }, // 1.6 抜け殻が落ちた・カメラが戻る
-          { t: 'wait', s: 0.4 }, { t: 'unlock' },
-          { t: 'caption', kind: 'narr', id: 'a2a', s: 2.5 },
+          { t: 'wait', s: 0.4 },
+          { t: 'caption', kind: 'narr', id: 'a2a', s: 2.5 }, { t: 'unlock' }, // 語りは解除の前に送り待ち（TEXT §12）
         ];
       }
       case 'a3': { // 名がほどける（2.5 秒 / 0.8 秒）。ART §12.8 の名札の布と drawTagUnravel（★の 0.3〜1.0 秒）
-        if (!first) return [{ t: 'lock' }, { t: 'set', key: 'tag', v: 0 }, { t: 'tween', key: 'tag', from: 0, to: 1, s: 0.7 }, { t: 'sfx', name: 'string' }, { t: 'wait', s: 0.8 }, fl('a3'), { t: 'unlock' }];
+        if (!first) return [{ t: 'fn', f: (s) => s.logSeen(['a3a'], 'say', undefined, 'ohari') }, { t: 'lock' }, { t: 'set', key: 'tag', v: 0 }, { t: 'tween', key: 'tag', from: 0, to: 1, s: 0.7 }, { t: 'sfx', name: 'string' }, { t: 'wait', s: 0.8 }, fl('a3'), { t: 'unlock' }];
         return [
           { t: 'lock' }, { t: 'npc', id: 'ohari', pose: 'sew', facing: -1 },
           { t: 'wait', s: 0.3 }, { t: 'set', key: 'tag', v: 0 }, { t: 'tween', key: 'tag', from: 0, to: 1, s: 0.7 }, // 0.3 1 枚が震える → ほどけて昇る
           { t: 'wait', s: 0.3 }, { t: 'sfx', name: 'string' },
           { t: 'wait', s: 0.4 }, { t: 'npc', id: 'ohari', pose: 'lookUp', facing: -1 }, // 1.0 お針が顔を上げる
-          { t: 'say', who: 'ohari', id: 'a3a', s: 0 }, // 11 字 → 1.5 秒（→ 2.5）
+          { t: 'say', who: 'ohari', id: 'a3a', s: 0 }, // 送り待ち
           fl('a3'), { t: 'unlock' },
         ];
       }
       case 'a5': { // 縫い直された者たち（2.0 秒 / 0.8 秒）: 舞台をなめる → 語り（ロック中に出し、解除後も自分の時間で消える）
         const y = 9 * TILE, c = g.cam.x + VIEW_W / 2;
-        if (!first) return [{ t: 'lock' }, { t: 'cam', x: c + 120, y, s: 0.4 }, { t: 'wait', s: 0.4 }, { t: 'camBack', s: 0.4 }, { t: 'wait', s: 0.4 }, fl('a5'), { t: 'unlock' }];
+        if (!first) return [{ t: 'fn', f: (s) => s.logSeen(['a5a'], 'narr') }, { t: 'lock' }, { t: 'cam', x: c + 120, y, s: 0.4 }, { t: 'wait', s: 0.4 }, { t: 'camBack', s: 0.4 }, { t: 'wait', s: 0.4 }, fl('a5'), { t: 'unlock' }];
         return [
           { t: 'lock' }, { t: 'caption', kind: 'narr', id: 'a5a', s: 3.2 },
           { t: 'cam', x: 30 * TILE, y, s: 0.6 }, { t: 'wait', s: 0.6 }, { t: 'cam', x: 60 * TILE, y, s: 0.6 }, { t: 'wait', s: 0.6 }, // 1.2
@@ -561,6 +605,7 @@ export class Story {
       case 'a6': { // 引かれる針の子（2.0 秒 / 1.0 秒）: ART §12.8 のほどく者の手（窓の外。出る 0.2・握る 0.6〜1.6・消える 0.2）と取られた糸
         const tugOn: Step[] = [{ t: 'tween', key: 'tsumugi.tug', from: 0, to: 1, s: 0.3 }, { t: 'sfx', name: 'string' }];
         if (!first) return [
+          { t: 'fn', f: (s) => s.logSeen(['a6a'], 'voice') },
           { t: 'lock' }, { t: 'shake', s: 0.3 }, { t: 'sfx', name: 'rumble' }, { t: 'tween', key: 'hand.open', from: 0, to: 1, s: 0.15 }, ...tugOn,
           { t: 'wait', s: 0.2 }, { t: 'tween', key: 'hand.grip', from: 0, to: 1, s: 0.4 }, { t: 'wait', s: 0.5 },
           { t: 'tween', key: 'hand.open', from: 1, to: 0, s: 0.2 }, { t: 'set', key: 'tsumugi.tug', v: 0 }, { t: 'wait', s: 0.3 }, fl('a6'), { t: 'unlock' }];
@@ -573,25 +618,25 @@ export class Story {
         ];
       }
       case 'y7': { // 門の前のヨリ（6.0 秒以下 / 2.0 秒）: ART §12.9 の frozenSit → rise（霜が落ちる）→ tie（帰りの糸を結ぶ）
-        if (!first) return [{ t: 'lock' }, { t: 'npc', id: 'yori7', pose: 'tie', facing: -1, u: [0, 1], s: 0.8 }, { t: 'say', who: 'yori7', id: 'y7b', s: 0 }, { t: 'wait', s: 0.3 }, fl('y7'), { t: 'unlock' }];
+        if (!first) return [{ t: 'fn', f: (s) => s.logSeen(['y7a', 'y7c'], 'say', undefined, 'yori') }, { t: 'lock' }, { t: 'npc', id: 'yori7', pose: 'tie', facing: -1, u: [0, 1], s: 0.8 }, { t: 'say', who: 'yori7', id: 'y7b', s: 0 }, { t: 'wait', s: 0.3 }, fl('y7'), { t: 'unlock' }];
         return [
           { t: 'lock' }, { t: 'npc', id: 'yori7', pose: 'rise', facing: -1, u: [0, 1], s: 0.5 },
           { t: 'wait', s: 0.6 }, { t: 'npc', id: 'yori7', pose: 'lookUp' },
-          { t: 'say', who: 'yori7', id: 'y7a', s: 0 },            // 12 字 → 1.5（→ 2.1）
-          { t: 'say', who: 'yori7', id: 'y7b', s: 0 },            // 13 字 → 1.7（→ 3.8）
-          { t: 'npc', id: 'yori7', pose: 'tie', u: [0, 1], s: 0.8 }, { t: 'sfx', name: 'knot' },
-          { t: 'say', who: 'yori7', id: 'y7c', s: 0, lead: 0.4 }, // 11 字 → 1.5（→ 5.3）。結び終えて、消える 0.4 秒前にうなずき
+          { t: 'say', who: 'yori7', id: 'y7a', s: 0 },            // 送り待ち
+          { t: 'say', who: 'yori7', id: 'y7b', s: 0 },
+          { t: 'await' }, { t: 'npc', id: 'yori7', pose: 'tie', u: [0, 1], s: 0.8 }, { t: 'sfx', name: 'knot' },
+          { t: 'say', who: 'yori7', id: 'y7c', s: 0 }, { t: 'await' }, // 結んで、y7c の ② の後にうなずき
           fl('y7'), { t: 'set', key: 'tsumugi.raise', v: 1 }, { t: 'tween', key: 'tsumugi.nod', from: 0, to: 1, s: 0.4 },
           { t: 'wait', s: 0.4 }, { t: 'unlock' },
         ];
       }
       case 'b8pre': { // 芯の主（3.0 秒 / 1.0 秒）: 既存の B8 の絵のまま、破れ穴へカメラを寄せて声
         const b = g.boss!, bx = b.cx, by = b.cy;
-        if (!first) return [{ t: 'lock' }, { t: 'shake', s: 0.3 }, { t: 'sfx', name: 'rumble' }, { t: 'wait', s: 1.0 }, fl('b8pre'), { t: 'unlock' }];
+        if (!first) return [{ t: 'fn', f: (s) => s.logSeen(['b8a'], 'voice') }, { t: 'lock' }, { t: 'shake', s: 0.3 }, { t: 'sfx', name: 'rumble' }, { t: 'wait', s: 1.0 }, fl('b8pre'), { t: 'unlock' }];
         return [
           { t: 'lock' }, { t: 'cam', x: bx, y: by, s: 0.8 }, { t: 'shake', s: 0.3 }, { t: 'sfx', name: 'rumble' },
-          { t: 'wait', s: 0.8 }, { t: 'caption', kind: 'voice', vs: 4, id: 'b8a', s: 2.0 }, // 17 字 → 2.2 秒の帯
-          { t: 'wait', s: 1.6 }, { t: 'camBack', s: 0.6 }, { t: 'wait', s: 0.6 }, // 3.0
+          { t: 'wait', s: 0.8 }, { t: 'caption', kind: 'voice', vs: 4, id: 'b8a', s: 2.0 }, // 送り待ち（送ったらカメラが戻る）
+          { t: 'await' }, { t: 'camBack', s: 0.6 }, { t: 'wait', s: 0.6 },
           fl('b8pre'), { t: 'unlock' },
         ];
       }
@@ -612,14 +657,14 @@ export class Story {
     }
     if (!item) this.postNow();
   }
-  /** 取得の帯が消えた（OPENING S10: 帯の t > 3.2 で消えた次のフレーム） */
+  /** 取得の帯が消えた（OPENING S10・TEXT §3.4: 帯が薄れ終えた次のフレーム） */
   onBannerGone(itemId: string | undefined) {
     const pp = this.pendingPost;
-    if (pp && pp.reward && pp.reward === itemId) this.postNow();
+    if (pp && pp.reward && pp.reward === itemId) { this.pendingPost = null; this.postNow(pp); }
   }
-  private postNow() {
-    const pp = this.pendingPost; if (!pp) return;
-    this.pendingPost = null;
+  private postNow(pp = this.pendingPost) {
+    if (!pp) return;
+    if (pp === this.pendingPost) this.pendingPost = null;
     if (pp.boss === 'B1') { const first = !this.seen('s10'); this.start('s10', this.s10(first), first); }
     else this.startPost(pp.boss);
   }
@@ -641,16 +686,70 @@ export class Story {
     return best;
   }
   private talkLines(n: NpcRT): string[] { return n.once && this.has(n.once) ? n.lines.slice(-1) : n.lines; }
+  /** 話しかけた吹き出しが開いているか（TEXT §5.1） */
+  talkOpen(): boolean { return !!this.talkB; }
+  /** ↑ で話しかける（TEXT §5.1）: 1 文ずつ出し、↑ で次の文、最後の文の ↑ で閉じる。時間では消えない。ロックはしない */
   talk(n: NpcRT) {
     const ids = this.talkLines(n);
-    if (this.qSay.length || this.caps.some((c) => c.kind === 'say' && c.who === n.id && !c.done)) return; // 話している間は重ねない
-    ids.forEach((id) => this.say(n.id, id, 2.5, false));
+    if (this.talkB || !ids.length) return;
+    this.g.textQ.suspend((it) => it.kind === 'auto' || it.kind === 'voice'); // 出ていた住人の一言は中断（取得帯・ボス名・トーストは出したまま）
+    this.talkB = { npc: n.id, ids, i: 0, cap: this.talkCap(n, ids[0]) };
     if (n.once) this.setFlag(n.once);
     this.g.tele.emit('npcTalk', { id: n.id, room: this.g.room.def.id, line: ids[0] });
   }
-  /** タッチの 1 タップ（ロック中だけ）: 飛ばすの札なら飛ばす、それ以外は送り。'pass' は通常のタッチへ */
-  touchTap(lx: number, ly: number, tag: { x: number; y: number; w: number; h: number } | null): 'skip' | 'advance' | 'pass' {
-    if (!this.locked) return 'pass';
+  private talkCap(n: NpcRT, id: string): Cap {
+    const c: Cap = { id, kind: 'say', lines: this.fill(LINES[id] ?? []), who: n.id, t: 0, delay: 0, full: false, fullT: 0, talk: true, gone: -1, locked: false };
+    this.caps = this.caps.filter((x) => !x.talk); this.caps.push(c);
+    this.g.tele.emit('captionShown', { id }); this.logAdd({ id, kind: 'say', who: this.speakerOf(n.id) });
+    return c;
+  }
+  /** 話しかけた吹き出しの送り（↑・吹き出しのタップ）。受付は §2.3 と同じ */
+  talkAdvance(input: 'up' | 'tap') {
+    const b = this.talkB; if (!b) return;
+    const c = b.cap;
+    if (!c.full) { if (c.t >= ADV_FIRST) { c.full = true; c.fullT = c.t; } return; }
+    if (c.t - c.fullT < ADV_GUARD) return;
+    this.g.tele.emit('captionAdvance', { id: c.id, input, tFull: +c.fullT.toFixed(2), tPress: +c.t.toFixed(2), talk: true });
+    c.gone = 0;
+    b.i++;
+    const n = this.npcs.find((q) => q.id === b.npc);
+    if (b.i < b.ids.length && n) b.cap = this.talkCap(n, b.ids[b.i]);
+    else this.talkB = null;
+  }
+  /** 吹き出しを閉じる（離れた・部屋を出た・ロックが始まった）。残りの文は帳に入る */
+  closeTalk() {
+    const b = this.talkB; if (!b) return;
+    this.talkB = null; b.cap.gone = 0;
+    for (let i = b.i + 1; i < b.ids.length; i++) this.logAdd({ id: b.ids[i], kind: 'say', who: this.speakerOf(b.npc) });
+  }
+  /** 住人の入室の一言（時間で消える文のキュー: TEXT §3。出なかった一言は「言った」に数えない） */
+  private autoLine(n: NpcRT, id: string, onceKey: string) {
+    const g = this.g, room = g.room.def.id;
+    const c: Cap = { id, kind: 'say', lines: [], who: n.id, t: 0, delay: 0, full: false, fullT: 0, gone: -1, locked: false };
+    const it: TItem = { kind: 'auto', key: 'auto:' + n.id + ':' + id, def: 2.5, hold: 2.5, t: 0, carry: false,
+      count: () => charCount(c.lines.join('')),
+      type: (dt, resumed) => { if (resumed) { c.full = true; return true; } c.t += dt; if (!c.full && (c.t - c.delay) * CHAR_RATE >= c.lines.join('').length) { c.full = true; c.fullT = c.t; } return c.full; },
+      onShow: (x) => {
+        c.lines = this.fill(LINES[id] ?? []); c.t = 0; c.gone = -1; c.full = !!x.resumed; c.fullT = 0; c.timed = x;
+        this.caps = this.caps.filter((q) => q !== c); this.caps.push(c);
+        if (!c.shown) { c.shown = true; g.tele.emit('captionShown', { id }); g.tele.emit('npcTalk', { id: n.id, room, auto: true }); this.logAdd({ id, kind: 'say', who: this.speakerOf(n.id) }); }
+      },
+      onHide: (_x, why) => { if (why === 'end') this.caps = this.caps.filter((q) => q !== c); else { c.timed = undefined; this.caps = this.caps.filter((q) => q !== c); } },
+      onDrop: () => { this.runOnce.delete(onceKey); },
+    };
+    g.textQ.push(it);
+  }
+  private speakerOf(npcId: string): string | undefined { const n = this.npcs.find((q) => q.id === npcId); return n?.name ?? SPEAKER[n?.who ?? npcId] ?? undefined; }
+  /** 台詞の中の操作名を今の表記で埋める（出した時の表記で数える: TEXT §1） */
+  private fill(lines: string[]): string[] { return lines.map((l) => fillKeys(l, this.g.input)); }
+  /** タッチの 1 タップ。ロック中: 飛ばすの札なら飛ばす、それ以外は送り（スティック・ボタンの当たりは呼ぶ側が除く）。
+   *  ロックなし: 話しかけた吹き出しの上（±8 論理 px）なら送り（TEXT §5.1）。'pass' は通常のタッチへ */
+  touchTap(lx: number, ly: number, tag: { x: number; y: number; w: number; h: number } | null, talkRect?: { x: number; y: number; w: number; h: number } | null): 'skip' | 'advance' | 'pass' {
+    if (!this.locked) {
+      const r = talkRect;
+      if (this.talkB && r && lx >= r.x - 8 && lx <= r.x + r.w + 8 && ly >= r.y - 8 - 7 && ly <= r.y + r.h + 8) { this.talkAdvance('tap'); return 'advance'; }
+      return 'pass';
+    }
     if (tag && lx >= tag.x - 6 && lx <= tag.x + tag.w + 6 && ly >= tag.y - 6 && ly <= tag.y + tag.h + 6) { this.skip(); return 'skip'; }
     this.advance = true; return 'advance';
   }
@@ -658,7 +757,7 @@ export class Story {
   // ---------------------------------------------------------------- 実行
   start(id: string, steps: Step[], first: boolean, instant = false) {
     if (this.scene) this.finish(true);
-    const sc: Scene = { id, story: this, runner: null as unknown as Runner, t: 0, first, locked: false, skipped: false, room: this.g.room?.def.id ?? '', tweens: [], auto: this.auto || instant, lockT: 0 };
+    const sc: Scene = { id, story: this, runner: null as unknown as Runner, t: 0, first, locked: false, skipped: false, room: this.g.room?.def.id ?? '', tweens: [], auto: this.auto || instant, lockT: 0, waitT: 0 };
     sc.runner = new Runner(steps, sc);
     this.scene = sc;
     this.g.tele.emit('cutsceneStart', { id, first, room: sc.room, auto: sc.auto || undefined });
@@ -671,8 +770,8 @@ export class Story {
   }
   private prewarmView(steps: Step[]): OpView {
     const caps: CaptionView[] = [];
-    const walk = (ss: Step[]) => { for (const s of ss) { if (s.t === 'parallel') walk(s.steps); if (s.t === 'say' || s.t === 'caption') caps.push(this.capView({ id: s.id, kind: s.t === 'say' ? 'say' : s.kind, lines: (s.t === 'caption' && s.lines) || LINES[s.id] || [], who: s.t === 'say' ? s.who : undefined, t: 1, dur: 2, full: true, locked: false, done: false,
-      ...(s.t === 'caption' ? { emblem: s.emblem, mem: s.mem, vs: s.vs ?? (s.kind === 'voice' ? voiceStageOf(s.beat?.k ?? this.g.knotCount()) : undefined) } : {}) })); } };
+    const walk = (ss: Step[]) => { for (const s of ss) { if (s.t === 'parallel') walk(s.steps); if (s.t === 'say' || s.t === 'caption') caps.push(this.capView({ id: s.id, kind: s.t === 'say' ? 'say' : s.kind, lines: (s.t === 'caption' && s.lines) || LINES[s.id] || [], who: s.t === 'say' ? s.who : undefined, t: 1, delay: 0, full: true, fullT: 0, gone: -1, locked: false,
+      ...(s.t === 'caption' ? { emblem: s.emblem, mem: s.mem, pic: s.pic, picMem: s.picMem, vs: s.vs ?? (s.kind === 'voice' ? voiceStageOf(s.beat?.k ?? this.g.knotCount()) : undefined) } : {}) })); } };
     walk(steps);
     const v: OpView = { rift: { stage: this.riftStage() || 1, open: 1, near: 0, shadow: 0, pull: 0 }, captions: caps };
     const cur = this.view(); // 空の段・芯の倍率（いまの部屋の焼き込みを先に済ませる。ART story-1 §4）
@@ -686,16 +785,15 @@ export class Story {
     const sc = this.scene; if (!sc) return;
     const leave = instant && why === 'leave' && !sc.auto;
     if (instant) {
-      sc.skipped = why === 'skip' && !sc.auto && sc.runner.pc < sc.runner.steps.length;
-      sc.runner.update(0, true, leave); // 部屋を出た: 語り・声（W4 の a・c）はキューに積んで次の部屋で出す（§14-1）
+      const pending = sc.runner.pc < sc.runner.steps.length || (!!this.waitCap && this.waitCap.scene === sc.id);
+      sc.skipped = why === 'skip' && !sc.auto && pending;
+      sc.runner.update(0, true, leave); // 残りの文は出さずに帳へ（飛ばした: TEXT §2.5）
       for (const tw of sc.tweens) tw.set(tw.to);
     }
     this.scene = null;
-    // 飛ばしたらその場面の帯も消す。部屋を出て終えた・最後まで見たときは、出ている語り・声の帯は自分の時間で消える。
-    // 部屋を出たときは、まだ出ていない語り・声もキューに残して次の部屋で続ける（OPENING §14-1）
-    this.caps = this.caps.filter((c) => c.scene !== sc.id || ((!instant || why === 'leave') && (c.kind !== 'say' || (!!c.free && !instant))));
-    if (instant) this.qSay = this.qSay.filter((c) => c.scene !== sc.id || !c.free);
-    this.qTop = this.qTop.filter((c) => c.scene !== sc.id || !instant || why === 'leave'); // 最後まで見た: 最後のステップで積んだ帯も出す this.qSay = this.qSay.filter((c) => c.scene !== sc.id);
+    // 送り待ちの文は場面と一緒に消える（最後まで見た時は送り済みなので、薄れている文だけ残る）
+    if (this.waitCap && this.waitCap.scene === sc.id) this.waitCap = null;
+    this.caps = this.caps.filter((c) => c.scene !== sc.id || (!instant && c.gone >= 0));
     const wasLocked = sc.locked;
     sc.locked = false;
     this.hideBoss(false);
@@ -704,25 +802,38 @@ export class Story {
     for (const id of ['hami', 'shadow', 'tail']) this.actors.delete(id);
     if (sc.id === 's9') this.actors.delete('nest');
     if (wasLocked) { this.g.input.clearAll(); this.postUnlockT = 0.2; }
-    this.g.tele.emit('cutsceneEnd', { id: sc.id, skipped: sc.skipped, dur: Math.round(sc.t * 100) / 100, lock: Math.round(sc.lockT * 100) / 100, auto: sc.auto || undefined, left: (instant && why === 'leave') || undefined });
+    this.g.tele.emit('cutsceneEnd', { id: sc.id, skipped: sc.skipped, dur: Math.round(sc.t * 100) / 100, lock: Math.round(sc.lockT * 100) / 100, wait: Math.round(sc.waitT * 100) / 100, auto: sc.auto || undefined, left: (instant && why === 'leave') || undefined });
     this.syncObjective();
   }
-  /** ステップ 1 つを実行。'say' を返したら送り待ち */
-  exec(st: Step, sc: Scene, instant: boolean, leave = false): 'say' | void {
+  /** ステップ 1 つを実行 */
+  exec(st: Step, sc: Scene, instant: boolean, leave = false): void {
     const g = this.g;
+    void leave;
     switch (st.t) {
-      case 'lock': if (!instant) sc.locked = true; break;
+      case 'lock': if (!instant && !sc.locked) this.lockOn(sc); break;
       case 'unlock': if (sc.locked) { sc.locked = false; g.input.clearAll(); this.postUnlockT = 0.2; } break;
       case 'wait': break;
       case 'cam': if (!instant) { const to = this.clampCam(st.x - VIEW_W / 2, st.y - VIEW_H / 2); this.camTw = { x0: g.cam.x, y0: g.cam.y, x1: to.x, y1: to.y, t: 0, dur: st.s, back: false }; this.camOv = { x: g.cam.x, y: g.cam.y }; } break;
       case 'camBack': if (!instant && this.camOv) this.camTw = { x0: this.camOv.x, y0: this.camOv.y, x1: 0, y1: 0, t: 0, dur: st.s, back: true }; break;
       case 'shake': if (!instant) g.shake(st.s); break;
       case 'sfx': if (!instant) sfx(st.name); break;
-      case 'say': if (instant) break;
-        if (st.free) { this.say(st.who, st.id, sayDur(LINES[st.id] ?? []), false, sc.id); this.qSay[this.qSay.length - 1].free = true; break; }
-        this.say(st.who, st.id, sc.locked ? sayDur(LINES[st.id] ?? []) : st.s, sc.locked, sc.id, st.lead); return 'say';
-      case 'caption': if (instant && !leave) break; this.caption(st.kind, st.id, st.lines ?? LINES[st.id] ?? [], st.s, sc.id, st.beat, sc.locked, { emblem: st.emblem, mem: st.mem, vs: st.vs, pic: st.pic, onShow: st.onShow }); break;
-      case 'waitCap': break;
+      case 'say': // 送り待ち（TEXT §2）。飛ばした・ボットは出さずに帳へ
+        if (instant) { if (!sc.auto) this.logAdd({ id: st.id, kind: 'say', who: this.speakerOf(st.who), mark: 'skip' }); break; }
+        if (!sc.locked) this.lockOn(sc);
+        this.showWait({ id: st.id, scene: sc.id, kind: 'say', lines: this.fill(LINES[st.id] ?? []), who: st.who, t: 0, delay: 0, full: false, fullT: 0, wait: true, gone: -1, locked: true });
+        break;
+      case 'caption': {
+        const kind = st.kind, mk = kind === 'memory' ? st.mem : st.picMem;
+        if (instant) { if (!sc.auto) this.logAdd({ id: st.id, kind, mark: 'skip', pic: st.pic ?? (kind === 'memory' ? st.mem : undefined) }); break; }
+        if (!sc.locked) this.lockOn(sc);
+        const c: Cap = { id: st.id, scene: sc.id, kind, lines: this.fill(st.lines ?? LINES[st.id] ?? []), t: 0, delay: kind === 'memory' || st.pic || mk ? 0.4 : 0, full: false, fullT: 0, wait: true, gone: -1, locked: true,
+          beat: st.beat, emblem: st.emblem, mem: st.mem, vs: st.vs, pic: st.pic, picMem: st.picMem, onShow: st.onShow };
+        if (kind === 'voice' && !c.vs) c.vs = voiceStageOf(st.beat?.k ?? this.g.knotCount());
+        void mk;
+        this.showWait(c);
+        break;
+      }
+      case 'await': case 'waitCap': break;
       case 'actor': {
         let a = this.actors.get(st.id);
         if (!a) { a = { id: st.id, who: st.who, pose: st.pose ?? 'run', x: st.x ?? 0, y: st.y ?? 0, facing: st.facing ?? 1, layer: st.layer ?? 'fg', u: 0, size: st.size ?? 18, state: st.state ?? 'whole' }; this.actors.set(st.id, a); }
@@ -782,23 +893,27 @@ export class Story {
   }
   private clampCam(x: number, y: number) { const r = this.g.room; return { x: Math.max(0, Math.min(r.pw - VIEW_W, x)), y: Math.max(0, Math.min(r.ph - VIEW_H, y)) }; }
 
-  // ---------------------------------------------------------------- 詞書（W4）
-  say(who: string, id: string, dur: number, locked: boolean, scene?: string, lead?: number) {
-    const c: Cap = { id, scene, kind: 'say', lines: LINES[id] ?? [], who, t: 0, dur, full: false, locked, done: false, lead };
-    this.lastCap = c;
-    if (locked) { this.caps = this.caps.filter((x) => x.kind !== 'say'); this.caps.push(c); this.g.tele.emit('captionShown', { id }); }
-    else this.qSay.push(c);
+  // ---------------------------------------------------------------- 詞書（W4・TEXT §2）
+  /** ロックを始める: 出ている時間で消える文は中断、話しかけた吹き出しは閉じる、押されていた送りの入力は離すまで数えない */
+  private lockOn(sc: Scene) {
+    sc.locked = true;
+    const inp = this.g.input;
+    this.heldAtLock = new Set(['jump', 'up', 'ok'].filter((a) => inp.held(a as 'jump')));
+    this.g.textQ.suspend();
+    this.closeTalk();
   }
-  caption(kind: CapKind, id: string, lines: string[], dur: number, scene?: string, beat?: Beat, front = false, ex: { emblem?: GuardWho; mem?: MemK; vs?: VoiceStage; pic?: 'sato4'; onShow?: { sfx?: Sfx; shake?: number } } = {}) {
-    const c: Cap = { id, scene, kind, lines, t: 0, dur, full: false, locked: false, done: false, beat, ...ex };
-    if (kind === 'voice' && !c.vs) c.vs = voiceStageOf(beat?.k ?? this.g.knotCount());
-    if (front) this.qTop.unshift(c); else this.qTop.push(c); // ロック中の帯は待たせない
+  /** 送り待ちの文を出す（場面に 1 つ。前の文は送り済み） */
+  private showWait(c: Cap) {
+    this.waitCap = c;
+    this.caps = this.caps.filter((x) => !(x.wait && x.gone < 0));
+    this.showCap(c);
   }
-  /** その場面の帯 id が出て s 秒たったか（もうキューにも画面にも無ければ true） */
+  /** その場面にまだ送られていない文があるか */
+  pending(sc: Scene): boolean { return !!this.waitCap && this.waitCap.scene === sc.id; }
+  /** その場面の帯 id が出て s 秒たったか（もう画面に無ければ true） */
   capPassed(id: string, s: number, scene: string): boolean {
-    const c = this.caps.find((x) => x.id === id && x.scene === scene);
-    if (c) return c.t >= s;
-    return !this.qTop.some((x) => x.id === id && x.scene === scene);
+    const c = this.caps.find((x) => x.id === id && x.scene === scene && x.gone < 0);
+    return c ? c.t >= s : true;
   }
   /** 物語の拍の計測（STORY SW6・§11.1） */
   beat(id: string, kind: string, k = this.shown().knots, extra?: Record<string, unknown>) { this.g.tele.emit('storyBeat', { id, kind, k, room: this.g.room?.def.id ?? null, ...extra }); }
@@ -806,30 +921,34 @@ export class Story {
     this.caps.push(c); c.shown = true; this.g.tele.emit('captionShown', { id: c.id });
     if (c.beat) this.beat(c.beat.id, c.beat.kind, c.beat.k, c.pic ? { scene: c.pic } : undefined);
     if (c.onShow) { if (c.onShow.sfx) sfx(c.onShow.sfx); if (c.onShow.shake) this.g.shake(c.onShow.shake); }
+    this.logAdd({ id: c.id, kind: c.kind, who: c.who ? this.speakerOf(c.who) : undefined, pic: c.pic ?? (c.kind === 'memory' ? c.mem : c.picMem) });
   }
   dropCap(c: Cap) { this.caps = this.caps.filter((x) => x !== c); }
-  /** 取得帯・ボス名帯・刺繍文・地図が出ている間は新しい帯を出さない（キューで待つ） */
-  private capBlocked(): boolean { const g = this.g; return !!g.banner || g.bossBannerT > 0 || g.mode !== 'play' || g.freezeT > 0; }
+  /** 送り待ち・話しかけの文の字送りと、送った文の薄れ（時間で消える文はキューが進める） */
   private updateCaps(dt: number) {
     for (const c of this.caps) {
+      if (c.timed) continue;
+      if (c.gone >= 0) { c.gone += dt; continue; }
       c.t += dt;
-      const n = c.lines.join('').length;
-      if (!c.full && c.t * 25 >= n) c.full = true;
-      if (!c.locked && c.t >= c.dur + (c.kind === 'voice' ? 0.4 : 0.3)) c.done = true;
-      if (c.locked && c.t >= c.dur) c.done = true;
+      if (!c.full && (c.t - c.delay) * CHAR_RATE >= c.lines.join('').length) { c.full = true; c.fullT = c.t; }
     }
-    this.caps = this.caps.filter((c) => !c.done || (c.locked && c === this.lastCap && this.scene?.runner.cap === c));
-    if (this.capBlocked() && !this.locked) return;
-    if (this.qTop.length && !this.caps.some((c) => c.kind !== 'say')) this.showCap(this.qTop.shift()!);
-    if (this.qSay.length && !this.caps.some((c) => c.kind === 'say')) this.showCap(this.qSay.shift()!);
+    this.caps = this.caps.filter((c) => c.gone < 0 || c.gone < (c.kind === 'voice' ? 0.4 : 0.3));
+    // 話しかけた吹き出し: 話者から 3 タイル以上離れたら閉じる（TEXT §5.1）
+    const b = this.talkB;
+    if (b) {
+      const n = this.npcs.find((q) => q.id === b.npc), p = this.g.player;
+      if (!n || Math.abs(p.cx - (n.ov?.x ?? n.x)) >= 48 || Math.abs(p.feet - n.feet) >= 48) this.closeTalk();
+    }
   }
-  /** ロック中の送り（新しく押した入力だけ。OPENING §4.1）: ① 字が出きっていなければ全部出す。② 出きっていて 1 字目から 0.6 秒たっていれば次へ
-   *  （最後の台詞は lead の分だけ短冊を残し、その間にうなずき → 解除） */
-  private doAdvance() {
-    const c = this.scene?.runner.cap ?? null;
-    if (!c) return;
-    if (!c.full) { c.full = true; return; }
-    if (c.t >= SAY_MIN) c.dur = Math.min(c.dur, c.t + (c.lead ?? 0));
+  /** ロック中の送り（TEXT §2.2・§2.3。跳・↑・Enter（ok）・タップ。攻撃は送りにしない）:
+   *  ① 1 字目から 0.2 秒たった後の押下で全文を出す。② 全文が出てから 0.5 秒たった後の押下で次へ（① の押下は ② に数えない） */
+  private doAdvance(input: string) {
+    const c = this.waitCap;
+    if (!c || c.gone >= 0) return;
+    if (!c.full) { if (c.t - c.delay >= ADV_FIRST) { c.full = true; c.fullT = c.t; } return; }
+    if (c.t - c.fullT < ADV_GUARD) return;
+    this.g.tele.emit('captionAdvance', { id: c.id, input, tFull: +c.fullT.toFixed(2), tPress: +c.t.toFixed(2) });
+    c.gone = 0; this.waitCap = null;
   }
 
   // ---------------------------------------------------------------- 毎ステップ（Game.step から）
@@ -839,7 +958,10 @@ export class Story {
       if (this.skipArm > 0) { this.skip(); return; }
       this.skipArm = 2;
     }
-    if (inp.pressed('jump') || inp.pressed('attack') || inp.pressed('up') || this.advance) this.doAdvance();
+    // ロックの開始時に押されていた入力は、一度離すまで数えない
+    for (const a of [...this.heldAtLock]) if (!inp.held(a as 'jump')) this.heldAtLock.delete(a);
+    const src = (['jump', 'up', 'ok'] as const).find((a) => inp.pressed(a) && !this.heldAtLock.has(a));
+    if (src || this.advance) this.doAdvance(src ?? 'tap');
     this.advance = false;
     inp.consume('pause'); inp.consume('map');
   }
@@ -852,10 +974,16 @@ export class Story {
     if (this.tugU >= 0) { this.tugU += dt / 0.3; if (this.tugU >= 1) this.tugU = -1; }
     if (this.coreTugOn() && !this.locked && g.mode === 'play') { this.tugT += dt; if (this.tugT >= 25) { this.tugT = 0; this.tugU = 0; } } else this.tugT = Math.min(this.tugT, 20);
     // 起点（1 フレームに 1 本まで。ボス戦・死亡・フェード中は見ない）
+    if (!this.scene && this.postGo && g.mode === 'play' && g.fadeT <= 0.1 && g.freezeT <= 0) { const pp = this.postGo; this.postGo = null; this.postNow(pp); }
     if (!this.scene && g.mode === 'play' && !g.bossActive && g.fadeT <= 0.1 && g.freezeT <= 0) this.triggers();
     const sc = this.scene;
     if (sc) {
       sc.t += dt; if (sc.locked) sc.lockT += dt;
+      // 送り待ち（字送りの間を含む。記憶・里の小窓が開く 0.4 秒は演出の尺）: TEXT §9.1
+      const w = this.waitCap;
+      if (sc.runner.blocked) { sc.runner.blockT += dt; if (w && w.t >= w.delay) sc.waitT += dt; }
+      // テスト用の自動送り（__mv.op.autoAdvance）
+      if (this.autoAdv !== null && w && w.full && w.t - w.fullT >= ADV_GUARD + this.autoAdv) this.doAdvance('auto');
       for (const tw of sc.tweens) { tw.t += dt; const k = Math.min(1, tw.t / tw.dur); tw.set(tw.from + (tw.to - tw.from) * k); }
       sc.tweens = sc.tweens.filter((tw) => tw.t < tw.dur);
       if (sc.runner.update(dt, false)) this.finish(false);
@@ -897,31 +1025,79 @@ export class Story {
     if (this.auto) return false;
     const first = !this.seen('end');
     const sheets = ENDING_SHEETS.map((e) => e.dur[first ? 0 : 1]);
-    this.endingPre = { t: 0, dur: sheets.reduce((a, b) => a + b, 0), sheet: 0, st: 0, sheets, first };
+    this.endingPre = { t: 0, dur: sheets.reduce((a, b) => a + b, 0), sheet: 0, st: 0, sheets, first, sub: 0, ct: -(first ? 0.45 : 0.2), full: false, fullT: 0, waitT: 0 };
     this.markSeen('end');
     this.g.tele.emit('cutsceneStart', { id: 'end', first });
     this.beat(ENDING_SHEETS[0].id, 'ending');
+    this.logAdd({ id: 'end1', kind: 'narr' });
+    if (!first) this.logSeen(['end1v'], 'voice');
     return true;
   }
-  /** いまの枚の文（main の描画用） */
-  endingLines(): { lines: string[]; voice: string[] | null; id: string } | null {
+  /** いまの枚の文（main の描画用。TEXT §2.6）: chars は本文の出した字数、voice は end1v（一枚目の 2 つ目の送りの後）、
+   *  wait は送り待ちの印（全文＋0.5 秒から。値は印が出てからの秒）、next は「次へ」の札（印から 2.5 秒） */
+  endingLines(): { lines: string[]; voice: string[] | null; id: string; chars: number; vchars: number; wait: number; next: string | null } | null {
     const e = this.endingPre; if (!e) return null;
-    const id = ENDING_SHEETS[e.sheet].id;
-    return { id, lines: LINES[id] ?? [], voice: id === 'end1' && e.first ? LINES.end1v : null };
+    const id = ENDING_SHEETS[e.sheet].id, n = Math.max(0, Math.floor(e.ct * CHAR_RATE));
+    const voice = id === 'end1' && e.sub >= 1 ? LINES.end1v.map((l) => fillKeys(l, this.g.input)) : null;
+    const wait = e.full && e.ct - e.fullT >= ADV_GUARD ? e.ct - e.fullT - ADV_GUARD : -1;
+    return { id, lines: LINES[id] ?? [], voice, chars: e.sub >= 1 ? Infinity : e.full ? Infinity : n, vchars: e.sub >= 1 ? (e.full ? Infinity : n) : 0, wait,
+      next: wait >= NEXT_CARD ? hintText('nextCard', this.g.input) : null };
   }
-  /** エンディングを進める。跳・攻・↑・クリック・タップで次の枚、中断（Esc・Start）で全部飛ばす。終わったら（飛ばしたら）true */
+  /** エンディングを進める（TEXT §2.6）。3 枚とも送り待ち: 跳・↑・Enter（ok）・タップで ①/②、中断（Esc・Start）で全部飛ばす。終わったら（飛ばしたら）true */
   stepEnding(dt: number, inp: Input): boolean {
     const e = this.endingPre; if (!e) return true;
-    e.t += dt; e.st += dt;
-    const all = inp.pressed('pause');
-    const next = inp.pressed('jump') || inp.pressed('attack') || inp.pressed('up');
-    if (all || e.st >= e.sheets[e.sheet] || (next && e.st >= 0.25)) {
-      if (!all && e.sheet < e.sheets.length - 1) { e.sheet++; e.st = 0; inp.clearAll(); this.beat(ENDING_SHEETS[e.sheet].id, 'ending'); return false; }
-      const skipped = e.t < e.dur - 0.05 && (all || next);
-      this.g.tele.emit('cutsceneEnd', { id: 'end', skipped, dur: Math.round(e.t * 100) / 100, sheet: e.sheet });
-      this.endingPre = null; inp.clearAll(); return true;
+    e.t += dt; e.st = Math.min(e.st + dt, Math.max(e.st, e.sheets[e.sheet])); e.ct += dt;
+    const el = this.endingLines()!, n = (e.sub >= 1 ? el.voice ?? [] : el.lines).join('').length;
+    if (!e.full && e.ct * CHAR_RATE >= n) { e.full = true; e.fullT = e.ct; }
+    if (e.full) e.waitT += dt;
+    if (inp.pressed('pause')) return this.endEnding(inp, true);
+    const press = (['jump', 'up', 'ok'] as const).find((a) => inp.pressed(a)) ?? (this.advance ? 'tap' : null);
+    this.advance = false;
+    let go = !!press;
+    if (!go && this.autoAdv !== null && e.full && e.ct - e.fullT >= ADV_GUARD + this.autoAdv) go = true;
+    if (!go) return false;
+    if (!e.full) { if (e.ct >= ADV_FIRST) { e.full = true; e.fullT = e.ct; } return false; }
+    if (e.ct - e.fullT < ADV_GUARD) return false;
+    this.g.tele.emit('captionAdvance', { id: e.sub >= 1 ? 'end1v' : el.id, input: press ?? 'auto', tFull: +e.fullT.toFixed(2), tPress: +e.ct.toFixed(2) });
+    inp.clearAll();
+    if (el.id === 'end1' && e.sub === 0 && e.first) { e.sub = 1; e.ct = 0; e.full = false; e.fullT = 0; this.logAdd({ id: 'end1v', kind: 'voice' }); return false; }
+    if (e.sheet < e.sheets.length - 1) {
+      e.sheet++; e.st = 0; e.sub = 0; e.ct = -(e.first ? 0.45 : 0.2); e.full = false; e.fullT = 0;
+      this.beat(ENDING_SHEETS[e.sheet].id, 'ending'); this.logAdd({ id: ENDING_SHEETS[e.sheet].id, kind: 'narr' });
+      return false;
     }
-    return false;
+    return this.endEnding(inp, false);
+  }
+  private endEnding(inp: Input, skipped: boolean): boolean {
+    const e = this.endingPre!;
+    if (skipped) for (let i = e.sheet + 1; i < ENDING_SHEETS.length; i++) this.logAdd({ id: ENDING_SHEETS[i].id, kind: 'narr', mark: 'skip' });
+    this.g.tele.emit('cutsceneEnd', { id: 'end', skipped, dur: Math.round(e.t * 100) / 100, wait: Math.round(e.waitT * 100) / 100, sheet: e.sheet });
+    this.endingPre = null; inp.clearAll(); return true;
+  }
+
+  // ---------------------------------------------------------------- 詞書の帳（TEXT §7）
+  /** 帳に入れる（新しい順。同じ id が既にあれば先頭へ移す。80 件まで） */
+  logAdd(e: { id: string; kind: string; who?: string; mark?: 'skip' | 'seen'; pic?: number | 'sato4' }) {
+    if (this.auto && this.scene?.auto) return;
+    const log = this.g.st.log;
+    const i = log.findIndex((x) => x.id === e.id); if (i >= 0) log.splice(i, 1);
+    const ent: LogEntry = { id: e.id, kind: e.kind, k: this.g.knotCount() };
+    if (e.who) ent.who = e.who; if (e.mark) ent.mark = e.mark; if (e.pic !== undefined) ent.pic = e.pic;
+    log.unshift(ent);
+    if (log.length > LOG_MAX) log.length = LOG_MAX;
+  }
+  /** 2 回目以降の周回で省いた文（印「前に見た」） */
+  logSeen(ids: string[], kind: string, pic?: number, who?: string) {
+    for (const id of ids) this.logAdd({ id, kind, mark: 'seen', pic, who: who ? SPEAKER[who] : undefined });
+  }
+  /** 帳の文（今の表記で埋める）: 取得は名＋説明、手ほどきは短冊の文、撃破は「結び目「X」を縫い留めた」 */
+  logText(e: LogEntry): string[] {
+    const inp = this.g.input;
+    if (e.id.startsWith('item:')) { const id = e.id.slice(5), it = ITEM_BY_ID[id]; return [it?.name ?? id, itemDesc(id, inp)]; }
+    if (e.id.startsWith('lesson:')) return [this.g.lessonText(e.id.slice(7))];
+    if (e.id.startsWith('kill:')) { const b = BOSSES[e.id.slice(5)]?.name ?? e.id.slice(5); return [`結び目「${b}」を縫い留めた`]; }
+    const l = e.id === 'voiceB1' ? [VOICE.B1] : e.id.startsWith('voice') && VOICE_K[+e.id.slice(5)] ? VOICE_K[+e.id.slice(5)] : LINES[e.id];
+    return (l ?? [e.id]).map((x) => fillKeys(x, inp));
   }
 
   // ---------------------------------------------------------------- 描画に渡す（OpView）
@@ -957,9 +1133,10 @@ export class Story {
     }
     if (sv.omen) { v.omen = sv.omen; if (id === 'A1_01') v.omenRoom = { x0: 9 * TILE, x1: 18 * TILE, yCeil: 8 * TILE, yFloor: 15 * TILE }; }
     // NPC と「↑」の印
-    const npcs: NpcView[] = [], near = this.locked ? null : this.nearestNpc(), mark = this.talkMark();
+    const tg = this.locked || this.talkB ? null : g.upTarget(), mark = this.talkMark(); // 頭上の印は ↑ が実際に働く相手だけ（TEXT §5.2）
+    const npcs: NpcView[] = [], near = tg?.npc ? { n: tg.npc } : null;
     for (const n of this.visibleNpcs()) {
-      const x = n.ov?.x ?? n.x, moving = !!n.ov?.mv, talking = this.caps.some((c) => c.kind === 'say' && c.who === n.id && !c.full);
+      const x = n.ov?.x ?? n.x, moving = !!n.ov?.mv, talking = this.caps.some((c) => c.kind === 'say' && c.who === n.id && !c.full && c.gone < 0);
       let pose = n.flinchT > 0 ? 'flinch' : moving ? (n.who === 'yori' ? 'hurry' : 'idle') : n.ov?.pose ?? (talking ? 'talk' : this.actOf(n, ph));
       if (n.who === 'crowd' && sv.crowd) pose = sv.crowd;
       const nv: NpcView = { who: n.who as NpcView['who'], x: n.who === 'crowd' ? x - 8 : x, yFeet: n.feet, pose, u: n.flinchT > 0 ? 1 - n.flinchT / 0.25 : n.ov?.u ?? 0, facing: n.facing, n: n.n, seed: n.x, mark: near?.n === n && g.mode === 'play' ? mark : undefined };
@@ -1033,26 +1210,38 @@ export class Story {
   private actOf(n: NpcRT, ph: Phase): string { if (n.actIf && this.has(n.actIf[0])) return n.actIf[1]; return typeof n.act === 'string' ? n.act : n.act[ph] ?? n.act.chase ?? 'idle'; }
   capView(c: Cap): CaptionView {
     const g = this.g, inp = g.input;
-    const lines = c.lines.map((l) => fillKeys(l, inp)); // 台詞の中の操作名も表記の差し込みに従う（DESIGN §3.1.4）
-    const out = c.locked ? 0 : Math.max(0, (c.t - c.dur) / (c.kind === 'voice' ? 0.4 : 0.3));
-    const cv: CaptionView = { kind: c.kind, lines, chars: c.full ? Infinity : Math.floor(c.t * 25), inT: c.t, outK: Math.min(1, out) };
+    const lines = c.lines; // 出した時に今の表記で埋めた（DESIGN §3.1.4・TEXT §1）
+    const it = c.timed;
+    const out = c.gone >= 0 ? c.gone / (c.kind === 'voice' ? 0.4 : 0.3) : it && it.full && it.t > it.hold ? (it.t - it.hold) / (c.kind === 'voice' ? 0.4 : 0.3) : 0;
+    const cv: CaptionView = { kind: c.kind, lines, chars: c.full ? Infinity : Math.max(0, Math.floor((c.t - c.delay) * CHAR_RATE)), inT: c.t, outK: Math.min(1, out) };
     if (c.emblem) cv.emblem = c.emblem; if (c.mem) cv.memory = c.mem; if (c.pic) cv.scene = c.pic; if (c.vs && c.vs > 1) cv.voiceStage = c.vs;
+    if (c.picMem) cv.picMem = c.picMem;
     if (c.kind === 'say') {
       const n = this.npcs.find((q) => q.id === c.who);
       cv.speaker = SPEAKER[n?.who ?? c.who ?? ''] ?? undefined;
       if (n?.name) cv.speaker = n.name;
       if (n) cv.anchor = { x: (n.ov?.x ?? n.x) - g.cam.x, y: n.feet - headTop(n.who) - g.cam.y };
-      cv.wait = c.locked;
+    }
+    // 送り待ちの印（TEXT §2.4）: 全文＋0.5 秒から（送り待ち・話しかけた吹き出し）。印から 2.5 秒で「次へ」の札
+    if ((c.wait || c.talk) && c.gone < 0 && c.full && c.t - c.fullT >= ADV_GUARD) {
+      cv.wait = true; cv.waitT = c.t - c.fullT - ADV_GUARD;
+      if (cv.waitT >= NEXT_CARD && c.wait) cv.next = hintText('nextCard', inp);
+      if (c.talk) cv.next = undefined;
     }
     return cv;
   }
+  /** 話しかけた吹き出しの画面の矩形（タッチの送り用。描画側の captionRect で作る: main から渡す） */
+  talkCapView(): CaptionView | null { const b = this.talkB; return b ? this.capView(b.cap) : null; }
   /** テスト・プレイテスター用の状態（__mv.op.state） */
   state(): OpState {
+    const q = this.g.textQ;
     return { scene: this.scene?.id ?? null, locked: this.locked, t: Math.round((this.scene?.t ?? 0) * 100) / 100, auto: this.auto, flags: [...this.flags], seen: [...this.seenSet],
-      objective: this.shownObj?.text ?? null, captions: this.caps.map((c) => ({ id: c.id, kind: c.kind, lines: c.lines })),
+      objective: this.shownObj?.text ?? null, captions: this.caps.filter((c) => c.gone < 0).map((c) => ({ id: c.id, kind: c.kind, lines: c.lines })),
       npcs: this.visibleNpcs().map((n) => ({ id: n.id, who: n.who, x: Math.round(n.ov?.x ?? n.x) })), rift: this.riftStage(),
       endingPre: this.endingPre && { t: this.endingPre.t, dur: this.endingPre.dur, sheet: this.endingPre.sheet, sheetT: this.endingPre.st, sheets: [...this.endingPre.sheets] }, skipArmed: this.skipArm > 0,
-      k: this.shown().knots, stage: this.stage(), queued: this.qTop.map((c) => c.id) };
+      k: this.shown().knots, stage: this.stage(), queued: q.q.map((x) => x.key),
+      waiting: !!this.scene?.runner.blocked || (!!this.endingPre), waitT: Math.round((this.scene?.runner.blocked ? this.scene.runner.blockT : 0) * 100) / 100,
+      talk: this.talkB ? this.talkB.cap.id : null };
   }
 }
 export function roomHasNpc(id: string): boolean { return !!ROOMS[id]?.entities.some((e) => e.kind === 'npc'); }

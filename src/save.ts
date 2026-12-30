@@ -1,6 +1,6 @@
 // DESIGN §8.1 localStorage セーブ
 import { SAVE_KEY } from './constants';
-import { GameState } from './state';
+import { GameState, type LogEntry } from './state';
 
 export interface SaveData {
   version: 1; room: string; spawn: string; hp: number; maxHp: number; maxEnergy: number; atk: number;
@@ -13,6 +13,8 @@ export interface SaveData {
   flags?: string[];
   /** 物語の版（STORY ST-1 で 1）。無いセーブは ST-1 より前: rescueStory をかける */
   story?: number;
+  /** 詞書の帳（TEXT §7。80 件まで。無い古いセーブは空） */
+  log?: LogEntry[];
 }
 
 /** ★イベントの部屋とフラグ（STORY §6.1）。古いセーブの救済にも使う */
@@ -34,7 +36,7 @@ export function writeSave(st: GameState) {
     visited: [...st.visited], warps: [...st.warps], playTimeSec: Math.floor(st.playTimeSec), deaths: st.deaths,
     seenItems: [...st.seenItems], seenGates: [...st.seenGates], color: st.color,
     cleared: st.cleared, clearTimeSec: st.clearTimeSec, clearCollected: st.clearCollected, clearDeaths: st.clearDeaths,
-    flags: [...st.flags], story: 1,
+    flags: [...st.flags], story: 1, log: st.log.slice(0, 80),
   };
   try { s.setItem(SAVE_KEY, JSON.stringify(d)); } catch { /* quota */ }
 }
@@ -56,6 +58,7 @@ export function loadSave(): GameState | null {
     if (d.flags) d.flags.forEach((f) => st.flags.add(f));
     else rescueFlags(st);
     if (!d.story) rescueStory(st);
+    if (Array.isArray(d.log)) st.log = d.log.filter((e) => e && typeof e.id === 'string').slice(0, 80);
     st.hp = st.maxHp; st.energy = st.maxEnergy;
     return st;
   } catch { return null; }

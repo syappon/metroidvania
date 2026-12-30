@@ -2,6 +2,10 @@ import { PHYS, START_STATS, START_STATS as S } from './constants';
 import { ITEM_BY_ID } from './items';
 import { START_ROOM } from './rooms';
 
+/** 詞書の帳の 1 項目（TEXT §7）。文は id から描く時に作る（取得・手ほどきは今の表記で埋め直す）。
+ *  kind: narr 語り / voice 声 / guard 守り手 / memory 記憶 / say 台詞 / item 取得 / lesson 手ほどき / kill 撃破。
+ *  who: 話者（NPC の who・名）、k: その時の結び目の数、mark: skip（飛ばした）/ seen（前に見た）、pic: 記憶・里の小窓 */
+export interface LogEntry { id: string; kind: string; who?: string; k: number; mark?: 'skip' | 'seen'; pic?: number | 'sato4' }
 /** プレイヤーの進行状態（セーブ対象） */
 export class GameState {
   items = new Set<string>();
@@ -28,6 +32,8 @@ export class GameState {
   clearTimeSec = 0;
   clearCollected = 0;
   clearDeaths = 0;
+  /** 詞書の帳（TEXT §7）: 新しい順に最新 80 件。セーブに入る（古いセーブは空） */
+  log: LogEntry[] = [];
 
   has(id: string) { return this.items.has(id); }
   get maxHp() { let n = START_STATS.hp; for (const i of this.items) if (ITEM_BY_ID[i]?.kind === 'hp') n++; return n; }

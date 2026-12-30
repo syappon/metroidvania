@@ -77,6 +77,7 @@ export class Player {
 
   use(g: Game, id: string) {
     g.tele.emit('abilityUse', { ability: id });
+    g.lessonUse(id); // 手ほどきの短冊（TEXT §4）
     if (!this.b.onGround) this.combo.add(id);
   }
 
@@ -146,6 +147,7 @@ export class Player {
       this.attackT = PHYS.attackTime; this.attackCd = st.attackCd;
       this.attackDown = !grounded && D && !swim;
       this.attackUp = !this.attackDown && U;
+      if (this.attackDown || this.attackUp) g.lessonUse(this.attackDown ? 'strikeDown' : 'strikeUp');
       this.attackH = st.attackW; // 描画用（旧描画の上切りの弧）
       this.attackHits.clear(); this.pogoDone = false;
       sfx(this.attackUp ? 'attackUp' : 'attack');
@@ -222,7 +224,7 @@ export class Player {
       b.vy = approach(b.vy, dy * PHYS.swim, 900 * dt);
       if (this.buffer > 0 && !headUnder) { b.vy = -PHYS.jump; this.buffer = 0; this.cutable = true; }
       this.canDouble = true; this.airDashLeft = st.airDashes;
-      if (!this._swimLogged) { this._swimLogged = true; g.tilePassRect('~', b.x, b.y, b.w, b.h); }
+      if (!this._swimLogged) { this._swimLogged = true; g.tilePassRect('~', b.x, b.y, b.w, b.h); g.lessonUse('A05'); }
       moveBody(b, dt, room, opts);
     } else {
       this._swimLogged = false;
