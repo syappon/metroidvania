@@ -1,0 +1,64 @@
+{
+ "boss": "B2",
+ "persona": "leave",
+ "keyset": "B",
+ "stopAfter": 12,
+ "lockAt": null,
+ "unlockAt": null,
+ "lockedFor": null,
+ "winPress": 0,
+ "lines": [],
+ "ev": [
+  {
+   "rt": 0.32,
+   "type": "cutsceneStart",
+   "id": "s0",
+   "first": true,
+   "room": "A1_01"
+  },
+  {
+   "rt": 0.32,
+   "type": "captionShown",
+   "id": "s0"
+  },
+  {
+   "rt": 4.88,
+   "type": "bossKill",
+   "boss": "B2",
+   "room": "A2_19"
+  },
+  {
+   "rt": 9.17,
+   "type": "postLeft",
+   "boss": "B2",
+   "room": "A2_19"
+  }
+ ],
+ "log": [
+  "voice2(left)",
+  "memory2(left)",
+  "guardB2(left)",
+  "kill:B2"
+ ],
+ "errs": [],
+ "end": {
+  "rt": 21.133333333333415,
+  "mode": "play",
+  "scene": null,
+  "locked": false,
+  "waiting": false,
+  "waitT": 0,
+  "talk": null,
+  "caps": [],
+  "end": null,
+  "waitCap": null,
+  "banner": null,
+  "bannerWait": false,
+  "bannerNext": null,
+  "skipArmed": false,
+  "toast": null,
+  "lesson": null,
+  "room": "A2_18",
+  "q": []
+ }
+}

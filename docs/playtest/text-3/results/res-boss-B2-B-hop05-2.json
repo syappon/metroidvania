@@ -1,0 +1,214 @@
+{
+ "jt": [
+  1.02,
+  1.54,
+  2.07,
+  2.57,
+  3.1
+ ],
+ "boss": "B2",
+ "persona": "hop05",
+ "keyset": "B",
+ "stopAfter": 2,
+ "lockAt": 1.124,
+ "unlockAt": 23.764,
+ "lockedFor": 22.64,
+ "winPress": 2,
+ "lines": [
+  {
+   "id": "item:A02",
+   "n": 21,
+   "full": 1.124,
+   "mark": 2.139,
+   "card": 4.641,
+   "press": 7.192,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 7.251
+  },
+  {
+   "id": "guardB2",
+   "n": 12,
+   "full": 7.673,
+   "mark": 8.192,
+   "card": 10.69,
+   "press": 11.509,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 11.543
+  },
+  {
+   "id": "memory2",
+   "n": 24,
+   "full": 12.877,
+   "mark": 13.416,
+   "card": 15.888,
+   "press": 19.689,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 19.725
+  },
+  {
+   "id": "voice2",
+   "n": 11,
+   "full": 20.155,
+   "mark": 20.656,
+   "card": 23.154,
+   "press": 23.723,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 26.278
+  }
+ ],
+ "ev": [
+  {
+   "rt": 0.32,
+   "type": "cutsceneStart",
+   "id": "s0",
+   "first": true,
+   "room": "A1_01"
+  },
+  {
+   "rt": 0.32,
+   "type": "captionShown",
+   "id": "s0"
+  },
+  {
+   "rt": 4.95,
+   "type": "bossKill",
+   "boss": "B2",
+   "room": "A2_19"
+  },
+  {
+   "rt": 6.25,
+   "type": "itemGet",
+   "item": "A02",
+   "kind": "major",
+   "room": "A2_19",
+   "debug": false
+  },
+  {
+   "rt": 6.25,
+   "type": "cutsceneStart",
+   "id": "postB2",
+   "first": false,
+   "room": "A2_19"
+  },
+  {
+   "rt": 6.25,
+   "type": "captionShown",
+   "id": "item:A02"
+  },
+  {
+   "rt": 9.77,
+   "type": "nextCardShown",
+   "id": "item:A02",
+   "why": "wait"
+  },
+  {
+   "rt": 12.33,
+   "type": "captionAdvance",
+   "id": "item:A02",
+   "input": "jump",
+   "tFull": 0,
+   "tPress": 6.07,
+   "first": true,
+   "quiet": 4.08
+  },
+  {
+   "rt": 12.33,
+   "type": "captionShown",
+   "id": "guardB2"
+  },
+  {
+   "rt": 15.82,
+   "type": "nextCardShown",
+   "id": "guardB2",
+   "why": "wait"
+  },
+  {
+   "rt": 16.65,
+   "type": "captionAdvance",
+   "id": "guardB2",
+   "input": "jump",
+   "tFull": 0.48,
+   "tPress": 4.32
+  },
+  {
+   "rt": 16.65,
+   "type": "captionShown",
+   "id": "memory2"
+  },
+  {
+   "rt": 21.02,
+   "type": "nextCardShown",
+   "id": "memory2",
+   "why": "wait"
+  },
+  {
+   "rt": 24.83,
+   "type": "captionAdvance",
+   "id": "memory2",
+   "input": "jump",
+   "tFull": 1.37,
+   "tPress": 8.18
+  },
+  {
+   "rt": 24.83,
+   "type": "captionShown",
+   "id": "voice2"
+  },
+  {
+   "rt": 28.28,
+   "type": "nextCardShown",
+   "id": "voice2",
+   "why": "wait"
+  },
+  {
+   "rt": 28.87,
+   "type": "captionAdvance",
+   "id": "voice2",
+   "input": "jump",
+   "tFull": 0.45,
+   "tPress": 4.03
+  },
+  {
+   "rt": 28.87,
+   "type": "cutsceneEnd",
+   "id": "postB2",
+   "skipped": false,
+   "dur": 22.62,
+   "lock": 22.62,
+   "wait": 22.15
+  }
+ ],
+ "log": [
+  "voice2",
+  "memory2",
+  "guardB2",
+  "lesson:tut:A02",
+  "item:A02",
+  "kill:B2"
+ ],
+ "errs": [],
+ "end": {
+  "rt": 31.416666666666163,
+  "mode": "play",
+  "scene": null,
+  "locked": false,
+  "waiting": false,
+  "waitT": 0,
+  "talk": null,
+  "caps": [],
+  "end": null,
+  "waitCap": null,
+  "banner": null,
+  "bannerWait": false,
+  "bannerNext": null,
+  "skipArmed": false,
+  "toast": null,
+  "lesson": "右クリック でダッシュ（空中でも1回）",
+  "room": "A2_19",
+  "q": []
+ }
+}

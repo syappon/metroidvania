@@ -1,0 +1,287 @@
+{
+ "jt": [
+  1.02,
+  1.28,
+  1.54,
+  1.81,
+  2.09,
+  2.43,
+  2.73,
+  2.99,
+  3.26,
+  3.53,
+  3.78,
+  4.03,
+  4.29,
+  4.56,
+  4.83,
+  5.11,
+  5.39,
+  5.66,
+  5.92,
+  6.19,
+  6.46,
+  6.74,
+  7.01,
+  7.28,
+  7.56,
+  7.83,
+  8.09,
+  8.36,
+  8.62,
+  8.89,
+  9.16,
+  9.42,
+  9.69,
+  9.96,
+  10.22,
+  10.49,
+  10.76,
+  11.03,
+  11.29,
+  11.56,
+  11.82,
+  12.09,
+  12.36,
+  12.63,
+  12.88,
+  13.16
+ ],
+ "boss": "B4",
+ "persona": "hop",
+ "keyset": "B",
+ "stopAfter": 12,
+ "lockAt": 1.31,
+ "unlockAt": 38.645,
+ "lockedFor": 37.34,
+ "winPress": 3,
+ "lines": [
+  {
+   "id": "item:A06",
+   "n": 10,
+   "full": 1.31,
+   "mark": 2.311,
+   "card": 4.83,
+   "press": 13.323,
+   "cardWhy": null,
+   "retries": 1,
+   "lastTry": 14.16,
+   "gone": 14.192
+  },
+  {
+   "id": "guardB4",
+   "n": 12,
+   "full": 14.641,
+   "mark": 15.142,
+   "card": 17.657,
+   "press": 18.457,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 18.493
+  },
+  {
+   "id": "memory4",
+   "n": 28,
+   "full": 20.008,
+   "mark": 20.507,
+   "card": 23.01,
+   "press": 27.826,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 27.86
+  },
+  {
+   "id": "voice4",
+   "n": 11,
+   "full": 28.29,
+   "mark": 28.791,
+   "card": 31.29,
+   "press": 31.862,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 31.892
+  },
+  {
+   "id": "turn4",
+   "n": 19,
+   "full": 33.027,
+   "mark": 33.563,
+   "card": 36.04,
+   "press": 38.607,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 41.182
+  }
+ ],
+ "ev": [
+  {
+   "rt": 0.32,
+   "type": "cutsceneStart",
+   "id": "s0",
+   "first": true,
+   "room": "A1_01"
+  },
+  {
+   "rt": 0.32,
+   "type": "captionShown",
+   "id": "s0"
+  },
+  {
+   "rt": 10.05,
+   "type": "bossKill",
+   "boss": "B4",
+   "room": "A4_25"
+  },
+  {
+   "rt": 11.55,
+   "type": "itemGet",
+   "item": "A06",
+   "kind": "major",
+   "room": "A4_25",
+   "debug": false
+  },
+  {
+   "rt": 11.55,
+   "type": "cutsceneStart",
+   "id": "postB4",
+   "first": false,
+   "room": "A4_25"
+  },
+  {
+   "rt": 11.55,
+   "type": "captionShown",
+   "id": "item:A06"
+  },
+  {
+   "rt": 15.07,
+   "type": "nextCardShown",
+   "id": "item:A06",
+   "why": "wait"
+  },
+  {
+   "rt": 24.43,
+   "type": "captionAdvance",
+   "id": "item:A06",
+   "input": "jump",
+   "tFull": 0,
+   "tPress": 12.87,
+   "first": true,
+   "quiet": 0.83
+  },
+  {
+   "rt": 24.43,
+   "type": "captionShown",
+   "id": "guardB4"
+  },
+  {
+   "rt": 27.92,
+   "type": "nextCardShown",
+   "id": "guardB4",
+   "why": "wait"
+  },
+  {
+   "rt": 28.73,
+   "type": "captionAdvance",
+   "id": "guardB4",
+   "input": "jump",
+   "tFull": 0.48,
+   "tPress": 4.3
+  },
+  {
+   "rt": 28.73,
+   "type": "captionShown",
+   "id": "memory4"
+  },
+  {
+   "rt": 33.27,
+   "type": "nextCardShown",
+   "id": "memory4",
+   "why": "wait"
+  },
+  {
+   "rt": 38.1,
+   "type": "captionAdvance",
+   "id": "memory4",
+   "input": "jump",
+   "tFull": 1.53,
+   "tPress": 9.37
+  },
+  {
+   "rt": 38.1,
+   "type": "captionShown",
+   "id": "voice4"
+  },
+  {
+   "rt": 41.55,
+   "type": "nextCardShown",
+   "id": "voice4",
+   "why": "wait"
+  },
+  {
+   "rt": 42.13,
+   "type": "captionAdvance",
+   "id": "voice4",
+   "input": "jump",
+   "tFull": 0.45,
+   "tPress": 4.03
+  },
+  {
+   "rt": 42.13,
+   "type": "captionShown",
+   "id": "turn4"
+  },
+  {
+   "rt": 46.3,
+   "type": "nextCardShown",
+   "id": "turn4",
+   "why": "wait"
+  },
+  {
+   "rt": 48.88,
+   "type": "captionAdvance",
+   "id": "turn4",
+   "input": "jump",
+   "tFull": 1.17,
+   "tPress": 6.75
+  },
+  {
+   "rt": 48.88,
+   "type": "cutsceneEnd",
+   "id": "postB4",
+   "skipped": false,
+   "dur": 37.33,
+   "lock": 37.33,
+   "wait": 36.45
+  }
+ ],
+ "log": [
+  "turn4",
+  "voice4",
+  "memory4",
+  "guardB4",
+  "lesson:tut:A06",
+  "item:A06",
+  "kill:B4"
+ ],
+ "errs": [],
+ "end": {
+  "rt": 51.44999999999836,
+  "mode": "play",
+  "scene": null,
+  "locked": false,
+  "waiting": false,
+  "waitT": 0,
+  "talk": null,
+  "caps": [],
+  "end": null,
+  "waitCap": null,
+  "banner": null,
+  "bannerWait": false,
+  "bannerNext": null,
+  "skipArmed": false,
+  "toast": null,
+  "lesson": "E で前方上の杭へ鉤糸",
+  "room": "A4_25",
+  "q": []
+ }
+}

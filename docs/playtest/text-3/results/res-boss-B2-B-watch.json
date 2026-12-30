@@ -1,0 +1,97 @@
+{
+ "boss": "B2",
+ "persona": "watch",
+ "keyset": "B",
+ "stopAfter": 12,
+ "lockAt": 1.142,
+ "unlockAt": null,
+ "lockedFor": null,
+ "winPress": 0,
+ "lines": [
+  {
+   "id": "item:A02",
+   "n": 21,
+   "full": 1.142,
+   "mark": 2.158,
+   "card": 4.64,
+   "press": null,
+   "cardWhy": null,
+   "gone": 45.022
+  }
+ ],
+ "ev": [
+  {
+   "rt": 0.32,
+   "type": "cutsceneStart",
+   "id": "s0",
+   "first": true,
+   "room": "A1_01"
+  },
+  {
+   "rt": 0.32,
+   "type": "captionShown",
+   "id": "s0"
+  },
+  {
+   "rt": 5.98,
+   "type": "bossKill",
+   "boss": "B2",
+   "room": "A2_19"
+  },
+  {
+   "rt": 7.28,
+   "type": "itemGet",
+   "item": "A02",
+   "kind": "major",
+   "room": "A2_19",
+   "debug": false
+  },
+  {
+   "rt": 7.28,
+   "type": "cutsceneStart",
+   "id": "postB2",
+   "first": false,
+   "room": "A2_19"
+  },
+  {
+   "rt": 7.28,
+   "type": "captionShown",
+   "id": "item:A02"
+  },
+  {
+   "rt": 10.8,
+   "type": "nextCardShown",
+   "id": "item:A02",
+   "why": "wait"
+  }
+ ],
+ "log": [
+  "item:A02",
+  "kill:B2"
+ ],
+ "errs": [],
+ "end": {
+  "rt": 51.18333333333171,
+  "mode": "play",
+  "scene": "postB2",
+  "locked": true,
+  "waiting": true,
+  "waitT": 43.9,
+  "talk": null,
+  "caps": [],
+  "end": null,
+  "waitCap": {
+   "id": "item:A02",
+   "full": true,
+   "n": 21
+  },
+  "banner": "疾走ボビン",
+  "bannerWait": true,
+  "bannerNext": "Space で次へ",
+  "skipArmed": false,
+  "toast": null,
+  "lesson": null,
+  "room": "A2_19",
+  "q": []
+ }
+}

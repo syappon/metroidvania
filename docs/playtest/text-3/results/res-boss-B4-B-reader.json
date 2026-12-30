@@ -1,0 +1,233 @@
+{
+ "jt": [],
+ "boss": "B4",
+ "persona": "reader",
+ "keyset": "B",
+ "stopAfter": 12,
+ "lockAt": 1.296,
+ "unlockAt": 29.12,
+ "lockedFor": 27.82,
+ "winPress": 0,
+ "lines": [
+  {
+   "id": "item:A06",
+   "n": 10,
+   "full": 1.296,
+   "mark": 2.29,
+   "card": null,
+   "press": 4.598,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 4.64
+  },
+  {
+   "id": "guardB4",
+   "n": 12,
+   "full": 5.107,
+   "mark": 5.589,
+   "card": 8.142,
+   "press": 8.915,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 9.008
+  },
+  {
+   "id": "memory4",
+   "n": 28,
+   "full": 10.493,
+   "mark": 10.987,
+   "card": 13.488,
+   "press": 18.294,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 18.326
+  },
+  {
+   "id": "voice4",
+   "n": 11,
+   "full": 18.758,
+   "mark": 19.258,
+   "card": 21.754,
+   "press": 22.319,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 22.356
+  },
+  {
+   "id": "turn4",
+   "n": 19,
+   "full": 23.503,
+   "mark": 24.002,
+   "card": 26.518,
+   "press": 29.086,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 31.643
+  }
+ ],
+ "ev": [
+  {
+   "rt": 0.32,
+   "type": "cutsceneStart",
+   "id": "s0",
+   "first": true,
+   "room": "A1_01"
+  },
+  {
+   "rt": 0.32,
+   "type": "captionShown",
+   "id": "s0"
+  },
+  {
+   "rt": 9.92,
+   "type": "bossKill",
+   "boss": "B4",
+   "room": "A4_25"
+  },
+  {
+   "rt": 11.4,
+   "type": "itemGet",
+   "item": "A06",
+   "kind": "major",
+   "room": "A4_25",
+   "debug": false
+  },
+  {
+   "rt": 11.4,
+   "type": "cutsceneStart",
+   "id": "postB4",
+   "first": false,
+   "room": "A4_25"
+  },
+  {
+   "rt": 11.4,
+   "type": "captionShown",
+   "id": "item:A06"
+  },
+  {
+   "rt": 14.73,
+   "type": "captionAdvance",
+   "id": "item:A06",
+   "input": "jump",
+   "tFull": 0,
+   "tPress": 3.32,
+   "first": true,
+   "quiet": 99
+  },
+  {
+   "rt": 14.73,
+   "type": "captionShown",
+   "id": "guardB4"
+  },
+  {
+   "rt": 18.22,
+   "type": "nextCardShown",
+   "id": "guardB4",
+   "why": "wait"
+  },
+  {
+   "rt": 19.07,
+   "type": "captionAdvance",
+   "id": "guardB4",
+   "input": "jump",
+   "tFull": 0.48,
+   "tPress": 4.33
+  },
+  {
+   "rt": 19.07,
+   "type": "captionShown",
+   "id": "memory4"
+  },
+  {
+   "rt": 23.6,
+   "type": "nextCardShown",
+   "id": "memory4",
+   "why": "wait"
+  },
+  {
+   "rt": 28.42,
+   "type": "captionAdvance",
+   "id": "memory4",
+   "input": "jump",
+   "tFull": 1.53,
+   "tPress": 9.35
+  },
+  {
+   "rt": 28.42,
+   "type": "captionShown",
+   "id": "voice4"
+  },
+  {
+   "rt": 31.87,
+   "type": "nextCardShown",
+   "id": "voice4",
+   "why": "wait"
+  },
+  {
+   "rt": 32.45,
+   "type": "captionAdvance",
+   "id": "voice4",
+   "input": "jump",
+   "tFull": 0.45,
+   "tPress": 4.03
+  },
+  {
+   "rt": 32.45,
+   "type": "captionShown",
+   "id": "turn4"
+  },
+  {
+   "rt": 36.62,
+   "type": "nextCardShown",
+   "id": "turn4",
+   "why": "wait"
+  },
+  {
+   "rt": 39.22,
+   "type": "captionAdvance",
+   "id": "turn4",
+   "input": "jump",
+   "tFull": 1.17,
+   "tPress": 6.77
+  },
+  {
+   "rt": 39.22,
+   "type": "cutsceneEnd",
+   "id": "postB4",
+   "skipped": false,
+   "dur": 27.82,
+   "lock": 27.82,
+   "wait": 26.93
+  }
+ ],
+ "log": [
+  "turn4",
+  "voice4",
+  "memory4",
+  "guardB4",
+  "lesson:tut:A06",
+  "item:A06",
+  "kill:B4"
+ ],
+ "errs": [],
+ "end": {
+  "rt": 41.76666666666558,
+  "mode": "play",
+  "scene": null,
+  "locked": false,
+  "waiting": false,
+  "waitT": 0,
+  "talk": null,
+  "caps": [],
+  "end": null,
+  "waitCap": null,
+  "banner": null,
+  "bannerWait": false,
+  "bannerNext": null,
+  "skipArmed": false,
+  "toast": null,
+  "lesson": "E で前方上の杭へ鉤糸",
+  "room": "A4_25",
+  "q": []
+ }
+}

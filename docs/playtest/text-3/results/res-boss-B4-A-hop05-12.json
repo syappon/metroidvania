@@ -1,0 +1,265 @@
+{
+ "jt": [
+  1.01,
+  1.55,
+  2.05,
+  2.57,
+  3.09,
+  3.6,
+  4.1,
+  4.61,
+  5.12,
+  5.62,
+  6.12,
+  6.62,
+  7.16,
+  7.67,
+  8.18,
+  8.7,
+  9.2,
+  9.74,
+  10.27,
+  10.79,
+  11.3,
+  11.8,
+  12.34,
+  12.84
+ ],
+ "boss": "B4",
+ "persona": "hop05",
+ "keyset": "A",
+ "stopAfter": 12,
+ "lockAt": 1.292,
+ "unlockAt": 38.623,
+ "lockedFor": 37.33,
+ "winPress": 2,
+ "lines": [
+  {
+   "id": "item:A06",
+   "n": 10,
+   "full": 1.292,
+   "mark": 2.292,
+   "card": 4.829,
+   "press": 13.302,
+   "cardWhy": null,
+   "retries": 1,
+   "lastTry": 14.137,
+   "gone": 14.173
+  },
+  {
+   "id": "guardB4",
+   "n": 12,
+   "full": 14.64,
+   "mark": 15.14,
+   "card": 17.653,
+   "press": 18.47,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 18.507
+  },
+  {
+   "id": "memory4",
+   "n": 28,
+   "full": 20.021,
+   "mark": 20.536,
+   "card": 23.039,
+   "press": 27.834,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 27.871
+  },
+  {
+   "id": "voice4",
+   "n": 11,
+   "full": 28.301,
+   "mark": 28.806,
+   "card": 31.301,
+   "press": 31.869,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 31.905
+  },
+  {
+   "id": "turn4",
+   "n": 19,
+   "full": 33.035,
+   "mark": 33.572,
+   "card": 36.051,
+   "press": 38.586,
+   "cardWhy": null,
+   "retries": 0,
+   "gone": 41.162
+  }
+ ],
+ "ev": [
+  {
+   "rt": 0.32,
+   "type": "cutsceneStart",
+   "id": "s0",
+   "first": true,
+   "room": "A1_01"
+  },
+  {
+   "rt": 0.32,
+   "type": "captionShown",
+   "id": "s0"
+  },
+  {
+   "rt": 9.85,
+   "type": "bossKill",
+   "boss": "B4",
+   "room": "A4_25"
+  },
+  {
+   "rt": 11.4,
+   "type": "itemGet",
+   "item": "A06",
+   "kind": "major",
+   "room": "A4_25",
+   "debug": false
+  },
+  {
+   "rt": 11.4,
+   "type": "cutsceneStart",
+   "id": "postB4",
+   "first": false,
+   "room": "A4_25"
+  },
+  {
+   "rt": 11.4,
+   "type": "captionShown",
+   "id": "item:A06"
+  },
+  {
+   "rt": 14.92,
+   "type": "nextCardShown",
+   "id": "item:A06",
+   "why": "wait"
+  },
+  {
+   "rt": 24.27,
+   "type": "captionAdvance",
+   "id": "item:A06",
+   "input": "jump",
+   "tFull": 0,
+   "tPress": 12.85,
+   "first": true,
+   "quiet": 0.83
+  },
+  {
+   "rt": 24.27,
+   "type": "captionShown",
+   "id": "guardB4"
+  },
+  {
+   "rt": 27.75,
+   "type": "nextCardShown",
+   "id": "guardB4",
+   "why": "wait"
+  },
+  {
+   "rt": 28.6,
+   "type": "captionAdvance",
+   "id": "guardB4",
+   "input": "jump",
+   "tFull": 0.48,
+   "tPress": 4.33
+  },
+  {
+   "rt": 28.6,
+   "type": "captionShown",
+   "id": "memory4"
+  },
+  {
+   "rt": 33.13,
+   "type": "nextCardShown",
+   "id": "memory4",
+   "why": "wait"
+  },
+  {
+   "rt": 37.97,
+   "type": "captionAdvance",
+   "id": "memory4",
+   "input": "jump",
+   "tFull": 1.53,
+   "tPress": 9.37
+  },
+  {
+   "rt": 37.97,
+   "type": "captionShown",
+   "id": "voice4"
+  },
+  {
+   "rt": 41.42,
+   "type": "nextCardShown",
+   "id": "voice4",
+   "why": "wait"
+  },
+  {
+   "rt": 42,
+   "type": "captionAdvance",
+   "id": "voice4",
+   "input": "jump",
+   "tFull": 0.45,
+   "tPress": 4.03
+  },
+  {
+   "rt": 42,
+   "type": "captionShown",
+   "id": "turn4"
+  },
+  {
+   "rt": 46.17,
+   "type": "nextCardShown",
+   "id": "turn4",
+   "why": "wait"
+  },
+  {
+   "rt": 48.72,
+   "type": "captionAdvance",
+   "id": "turn4",
+   "input": "jump",
+   "tFull": 1.17,
+   "tPress": 6.72
+  },
+  {
+   "rt": 48.72,
+   "type": "cutsceneEnd",
+   "id": "postB4",
+   "skipped": false,
+   "dur": 37.32,
+   "lock": 37.32,
+   "wait": 36.43
+  }
+ ],
+ "log": [
+  "turn4",
+  "voice4",
+  "memory4",
+  "guardB4",
+  "lesson:tut:A06",
+  "item:A06",
+  "kill:B4"
+ ],
+ "errs": [],
+ "end": {
+  "rt": 51.29999999999837,
+  "mode": "play",
+  "scene": null,
+  "locked": false,
+  "waiting": false,
+  "waitT": 0,
+  "talk": null,
+  "caps": [],
+  "end": null,
+  "waitCap": null,
+  "banner": null,
+  "bannerWait": false,
+  "bannerNext": null,
+  "skipArmed": false,
+  "toast": null,
+  "lesson": "V で前方上の杭へ鉤糸",
+  "room": "A4_25",
+  "q": []
+ }
+}
