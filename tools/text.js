@@ -901,11 +901,53 @@ async function T24(b) {
   await ctx.close();
 }
 
+// ---------------------------------------------------------------- T25 ▼ が出たら 1 回押せば必ず進む（text-3 §3-1・TEXT §TX-2.2 の改訂）
+const T25_SCENES = ['s10', 'postB2', 'postB4', 'a2', 'a3', 'a5', 'a6', 'y7', 'b8pre', 'end'];
+async function T25(b) {
+  console.log('--- T25 ▼ が出た直後の 1 回の押下で必ず進む（急ぐ人: 跳を 0.25 秒ごとに連打して入り、全文から 0.6〜0.95 秒で手を止め、▼ が出て 0〜0.3 秒で 1 回押す）');
+  const { ctx, p, errs } = await page(b);
+  await p.keyboard.press('Space'); await sleep(300);
+  const good = [], bad = [];
+  for (const [i, id] of T25_SCENES.entries()) {
+    const n0 = await p.evaluate(() => __mv.events.length);
+    const stopAt = 0.6 + (i % 4) * 0.12, delay = (i % 3) * 0.15;
+    await p.evaluate(({ stopAt, delay }) => {
+      const W = window.__t25 = { stopped: false, marked: null, pressed: null, firstId: null };
+      const S = () => __mv.game.story;
+      const cur = () => { const st = S(), e = st.endingPre; if (e) return e.sheet === 0 && e.sub === 0 && e.full ? { id: 'end1', since: e.ct - e.fullT, mark: st.endingLines().wait >= 0 } : null;
+        const c = st.waitCap; return c && c.first && c.full ? { id: c.id, since: c.t - c.fullT, mark: !!st.capMark(c) } : null; };
+      const f = () => {
+        const c = cur();
+        if (c && !W.stopped && c.since >= stopAt) { clearInterval(window.__mash); W.stopped = true; W.firstId = c.id; }
+        if (c && W.stopped && c.mark && W.marked === null) {
+          W.marked = __mv.game.tele.rt;
+          setTimeout(() => { W.pressed = __mv.game.tele.rt; dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', key: ' ' })); setTimeout(() => dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', key: ' ' })), 60); }, delay * 1000);
+        }
+        if (W.pressed === null || __mv.game.tele.rt - W.pressed < 1) requestAnimationFrame(f);
+      };
+      requestAnimationFrame(f);
+    }, { stopAt, delay });
+    await mash(p, 'Space', 250);
+    await startScene(p, id);
+    if (/^post/.test(id) || id === 's10') { await sleep(200); await pickReward(p); }
+    const W = await until(p, () => (window.__t25.pressed !== null ? window.__t25 : null), 20000);
+    await unmash(p); await sleep(500);
+    const W2 = await p.evaluate(() => window.__t25);
+    const adv = W && (await p.evaluate(({ n0, id }) => __mv.events.slice(n0).filter((e) => e.type === 'captionAdvance' && e.id === id), { n0, id: W2.firstId }));
+    if (W && adv.length === 1 && adv[0].first) good.push(`${id}:${W2.firstId} ▼+${delay}s 押下→送り（直前 ${adv[0].quiet}s）`);
+    else bad.push({ id, first: W2.firstId, marked: W2.marked, pressed: W2.pressed, adv: adv && adv.length });
+    await endNow(p); await p.evaluate(() => __mv.op.autoAdvance(false)); await sleep(200);
+  }
+  ok(`T25: ▼ が出た後の 1 回目の押下で 1 枚目が送られた ${good.length}/10`, good.length === 10 && bad.length === 0, bad.length ? bad : good.join(' / '));
+  ok('ページエラーなし', errs.length === 0, errs.join(' | '));
+  await ctx.close();
+}
+
 (async () => {
   const b = await chromium.launch();
   const only = process.argv[2];
   try {
-    for (const f of [T1T2, T3, T4T5, T6T7, T8, T9, T10, T11, T12, T13, T14T16, T17T18, T19, T20, T21, T22, T23, T24]) {
+    for (const f of [T1T2, T3, T4T5, T6T7, T8, T9, T10, T11, T12, T13, T14T16, T17T18, T19, T20, T21, T22, T23, T24, T25]) {
       if (only && !f.name.includes(only)) continue;
       try { await f(b); } catch (e) { fails++; console.log('FAIL', f.name, 'threw', e && e.stack); }
     }

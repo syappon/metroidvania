@@ -110,14 +110,14 @@ function topRow(w: number, h: number, avoid: Rect[]): Rect {
 // ---------------------------------------------------------------- 送り待ちの印・「次へ」の札の位置（TEXT §TX-2.3）
 /** 帯・吹き出しの矩形（rect）・字の外接矩形（textRect）・印（markRect）・札（nextRect）・全体（box: 小窓を含む） */
 export interface CapLayout { rect: Rect; textRect: Rect | null; markRect: Rect | null; nextRect: Rect | null; box: Rect }
-/** 札の大きさ（w は札の文字幅＋2、h = 10） */
-export function cardSize(label: string): { w: number; h: number } { const x = P0(); x.font = fontM(8); return { w: Math.ceil(x.measureText(label).width) + 2, h: 10 }; }
+/** 札の大きさ（料紙の下地ごと: 文字の外に 2px。w は札の文字幅＋4、h = 12。text-3 §3-3） */
+export function cardSize(label: string): { w: number; h: number } { const x = P0(); x.font = fontM(8); return { w: Math.ceil(x.measureText(label).width) + 4, h: 12 }; }
 /** 印 ▼ の矩形（帯の右下の内側。rx, by は帯の右端・下端。1 秒周期の上下 2px を含む） */
 export function markRectAt(rx: number, by: number): Rect { return { x: rx - 10, y: by - 11, w: 7, h: 9 }; }
 /** 札を置く（TEXT §TX-2.3）: 既定は右端を帯の右端 − 2、上端を帯の下端 + drop。side 'L' は左端を帯の左端 + 2。
  *  画面の下端 − 4 を越える・avoid と重なる → 帯の上端 − above。それも重なる → 帯の左端 + 2 にそろえて下 */
 export function placeCard(label: string, band: Rect, avoid: Rect[], opt: { drop?: number; above?: number; side?: 'L' | 'R' } = {}): Rect {
-  const { w, h } = cardSize(label), drop = opt.drop ?? 3, above = opt.above ?? 13;
+  const { w, h } = cardSize(label), drop = opt.drop ?? 3, above = (opt.above ?? 13) + h - 10; // above は札の下端と帯の上端の間を保つ
   const cx = (x: number) => Math.max(2, Math.min(VIEW_W - 2 - w, Math.round(x)));
   const xR = band.x + band.w - 2 - w, xL = band.x + 2, x0 = opt.side === 'L' ? xL : xR;
   const bad = (c: Rect) => c.y + c.h > VIEW_H - 4 || c.y < 2 || avoid.some((a) => hit(c, a));
@@ -371,16 +371,17 @@ function markOf(ctx: CanvasRenderingContext2D, v: CaptionView, rx: number, by: n
   if (!v.wait) return;
   drawWaitMark(ctx, rx - 10, by - 2, v.waitT ?? time, ink);
 }
-/** 「次へ」の札（TEXT §2.4・§TX-2.3）: 料紙の縁取りの明朝 8px・α0.7。r は札の矩形（右寄せで描く） */
+/** 「次へ」の札（TEXT §2.4・§TX-2.3）: 鳥の子の料紙の下地（α0.85・角丸 2px・文字の外に 2px）に明朝 8px。r は下地の矩形（右寄せで描く）。
+ *  下地は背景（★y7 の柱・k4 の幟・声の濃紺地）に埋もれないため（text-3 §3-3） */
 export function drawNextCard(ctx: CanvasRenderingContext2D, r: Rect, label: string, ink: string = P.sumi) {
-  ctx.save(); ctx.globalAlpha *= 0.7;
-  const bg = ink === P.beni ? KURO : P.torinoko, x = r.x + r.w - 1, y = r.y + 8;
-  for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) textM(ctx, label, x + ox, y + oy, bg, 'right', 8);
-  textM(ctx, label, x, y, ink, 'right', 8);
+  ctx.save();
+  const a0 = ctx.globalAlpha;
+  ctx.globalAlpha = a0 * 0.85; ctx.fillStyle = P.torinoko; ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 2); ctx.fill();
+  ctx.globalAlpha = a0 * 0.9; textM(ctx, label, r.x + r.w - 2, r.y + 9, ink, 'right', 8);
   ctx.restore();
 }
 /** 札の矩形（ラベルの右端 x・基線 y から。エンディングの今の位置: drawWaitMark の旧来の札と同じ所） */
-export function cardRectAt(label: string, xRight: number, yBase: number): Rect { const { w, h } = cardSize(label); return { x: Math.round(xRight + 1 - w), y: yBase - 8, w, h }; }
+export function cardRectAt(label: string, xRight: number, yBase: number): Rect { const { w, h } = cardSize(label); return { x: Math.round(xRight + 3 - w), y: yBase - 9, w, h }; }
 /** 送り待ちの印 ▼（7×7 論理 px、墨、1 秒周期で 2px 上下）。x は印の左端、y は印の下端。label があれば印の左に札（α0.7・明朝 8px） */
 export function drawWaitMark(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, ink: string = P.sumi, label?: string) {
   const yy = y - 1 - Math.sin(t * Math.PI * 2); // 下端が y-2〜y の間を 1 秒周期で上下

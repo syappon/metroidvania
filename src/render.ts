@@ -201,10 +201,10 @@ const hitR = (a: R4, b: R4) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y +
 /** 旧描画の「次へ」の札（TEXT §TX-2.3 と同じ規則: 帯の外、下 3px・右寄せ。吹き出しは糸と反対の側。入らなければ上） */
 function placeCardC(label: string, band: R4, avoid: R4[], side: 'L' | 'R' = 'R', above = 13): R4 {
   const x = cprobe ??= document.createElement('canvas').getContext('2d')!; x.font = GOTHIC(8);
-  const w = Math.ceil(x.measureText(label).width) + 2, h = 10, cx = (v: number) => Math.max(2, Math.min(VIEW_W - 2 - w, Math.round(v)));
+  const w = Math.ceil(x.measureText(label).width) + 4, h = 12, cx = (v: number) => Math.max(2, Math.min(VIEW_W - 2 - w, Math.round(v)));
   const x0 = side === 'L' ? band.x + 2 : band.x + band.w - 2 - w;
   const bad = (c: R4) => c.y + c.h > VIEW_H - 4 || c.y < 2 || avoid.some((a) => hitR(c, a));
-  const cands = [{ x: cx(x0), y: band.y + band.h + 3, w, h }, { x: cx(x0), y: band.y - above, w, h }, { x: cx(band.x + 2), y: band.y + band.h + 3, w, h }];
+  const cands = [{ x: cx(x0), y: band.y + band.h + 3, w, h }, { x: cx(x0), y: band.y - above - (h - 10), w, h }, { x: cx(band.x + 2), y: band.y + band.h + 3, w, h }];
   return cands.find((c) => !bad(c)) ?? cands[0];
 }
 /** 旧描画で避ける矩形（左上の体力・糸量、目的、右上の部屋名、タッチの操作部） */
@@ -241,7 +241,11 @@ function drawMarkC(ctx: CanvasRenderingContext2D, m: R4, t: number) {
   const yy = m.y + m.h - 1 - Math.sin(t * Math.PI * 2);
   ctx.fillStyle = '#f0d090'; ctx.beginPath(); ctx.moveTo(m.x, yy - 7); ctx.lineTo(m.x + 7, yy - 7); ctx.lineTo(m.x + 3.5, yy); ctx.closePath(); ctx.fill();
 }
-function drawCardC(ctx: CanvasRenderingContext2D, r: R4, label: string, a: number) { ctx.globalAlpha = a * 0.7; text(ctx, label, r.x + r.w - 1, r.y + 8, '#f0e8d0', 'right', 8); ctx.globalAlpha = a; }
+/** 「次へ」の札: 鳥の子の下地（α0.85・角丸 2px・文字の外に 2px）に墨の字（text-3 §3-3） */
+function drawCardC(ctx: CanvasRenderingContext2D, r: R4, label: string, a: number) {
+  ctx.globalAlpha = a * 0.85; ctx.fillStyle = '#e6d6b0'; ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.h, 2); ctx.fill();
+  ctx.globalAlpha = a * 0.9; text(ctx, label, r.x + r.w - 2, r.y + 9, '#1e1a17', 'right', 8); ctx.globalAlpha = a;
+}
 function drawOpHudClassic(ctx: CanvasRenderingContext2D, op: OpView, time: number, g: Game) {
   if (op.objective) { const a = op.objective.hi > 0 ? 1 : 0.7; ctx.globalAlpha = a; text(ctx, `▸ ${op.objective.text}`, 6, 40, op.objective.hi > 0 ? '#ffe8a0' : '#e0d8c0', 'left', 9); ctx.globalAlpha = 1; }
   const L = classicCaptionLayouts(g, op);

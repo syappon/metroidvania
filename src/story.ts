@@ -173,6 +173,8 @@ export const coreOf = (k: number): { scale: 1 | 1.3 | 1.6; quiver: number } => (
 interface Cap { id: string; scene?: string; kind: 'say' | 'banner' | CapKind; emblem?: GuardWho;
   /** 動いて始まる場面の 1 枚目（TEXT §TX-2.2: 全文＋1.0 秒・直前 0.6 秒は押下なし） */
   first?: boolean;
+  /** 1 枚目の印 ▼ が出た時（文の時計。TEXT §TX-2.2: 全文＋1.0 秒と直前の送りの押下＋0.6 秒の遅い方） */
+  markAt?: number;
   /** 「次へ」の札を出した（nextCardShown を 1 回だけ） */
   cardShown?: boolean;
   /** 取得帯（kind 'banner'） */
@@ -278,7 +280,7 @@ export class Story {
   guideT = 0;
   /** エンディングの 3 枚（STORY §8）: t は通しの秒、st はいまの枚の秒 */
   /** sub: 一枚目の end1v を足した（1）。ct: 文の時計（負は出し始めまでの待ち）。full/fullT: 全文が出た時。waitT: 送り待ちの合計 */
-  endingPre: { t: number; dur: number; sheet: number; st: number; sheets: number[]; first: boolean; sub: number; ct: number; full: boolean; fullT: number; waitT: number;
+  endingPre: { t: number; dur: number; sheet: number; st: number; sheets: number[]; first: boolean; sub: number; ct: number; full: boolean; fullT: number; waitT: number; markAt: number;
     /** held: 始まりに押されていた送りの入力（離すまで数えない）。cardNow: 攻撃を押した（札を印と同時に）。cardShown: いまの文の札を出した */
     held: Set<'jump' | 'up' | 'ok'>; cardNow: 'attack' | null; cardShown: boolean } | null = null;
   /** 最後に worldStage を送った k（SW6） */
@@ -991,7 +993,8 @@ export class Story {
   capMark(c: Cap): { waitT: number; next: string | null; why: 'wait' | 'attack' | 'jump' | null } | null {
     if (!(c.wait || c.talk) || c.gone >= 0 || !c.full) return null;
     const gd = this.guardOf(c); if (c.t - c.fullT < gd) return null;
-    const waitT = c.t - c.fullT - gd;
+    if (c.first && c.markAt === undefined) return null;
+    const waitT = c.first ? c.t - c.markAt! : c.t - c.fullT - gd;
     const now = c.talk ? (this.talkB?.cap === c ? this.talkB.cardNow ?? null : null) : (this.scene && this.scene.id === c.scene ? this.scene.cardNow : null);
     const why = waitT >= NEXT_CARD ? (c.cardShown && now ? now : 'wait') : now;
     return { waitT, next: why ? hintText(c.talk ? 'talkCard' : 'nextCard', this.g.input) : null, why };
@@ -1004,6 +1007,8 @@ export class Story {
       if (c.gone >= 0) { c.gone += dt; continue; }
       c.t += dt;
       if (!c.full && (c.t - c.delay) * CHAR_RATE >= c.lines.join('').length) { c.full = true; c.fullT = c.t; }
+      // 1 枚目の印は「今押せば進む」時から（TEXT §TX-2.2: 全文＋1.0 秒、かつ直前の送りの押下から 0.6 秒）
+      if (c.first && c.full && c.markAt === undefined && c.t - c.fullT >= ADV_GUARD_FIRST && this.quietNow()) c.markAt = c.t;
     }
     for (const c of this.caps) { // 「次へ」の札が出た（TEXT §TX-2.4: nextCardShown）
       if (c.cardShown || c.gone >= 0 || !(c.wait || c.talk)) continue;
@@ -1032,6 +1037,8 @@ export class Story {
     c.gone = 0; this.waitCap = null;
     if (c.banner) this.bannerDone(c);
   }
+  /** 直前 0.6 秒に送りの押下が無い（いま押せば 1 枚目も受け付ける: TEXT §TX-2.2） */
+  private quietNow(): boolean { return this.g.tele.rt - this.lastAdvPress >= ADV_QUIET - 1e-6; }
   /** 毎ステップの頭（Game.step）: 送りの入力の押下の時刻を記録する（ロックの前から。TEXT §TX-2.2） */
   notePress(inp: Input) {
     this.advPrev = this.lastAdvPress;
@@ -1120,7 +1127,7 @@ export class Story {
     const first = !this.seen('end');
     const sheets = ENDING_SHEETS.map((e) => e.dur[first ? 0 : 1]);
     const inp = this.g.input;
-    this.endingPre = { t: 0, dur: sheets.reduce((a, b) => a + b, 0), sheet: 0, st: 0, sheets, first, sub: 0, ct: -(first ? 0.45 : 0.2), full: false, fullT: 0, waitT: 0,
+    this.endingPre = { t: 0, dur: sheets.reduce((a, b) => a + b, 0), sheet: 0, st: 0, sheets, first, sub: 0, ct: -(first ? 0.45 : 0.2), full: false, fullT: 0, waitT: 0, markAt: -1,
       held: new Set((['jump', 'up', 'ok'] as const).filter((a) => inp.held(a))), cardNow: null, cardShown: false };
     this.skipArm = 0;
     this.markSeen('end');
@@ -1140,7 +1147,7 @@ export class Story {
     const id = ENDING_SHEETS[e.sheet].id, n = Math.max(0, Math.floor(e.ct * CHAR_RATE));
     const voice = id === 'end1' && e.sub >= 1 ? LINES.end1v.map((l) => fillKeys(l, this.g.input)) : null;
     const gd = this.endFirst() ? ADV_GUARD_FIRST : ADV_GUARD;
-    const wait = e.full && e.ct - e.fullT >= gd ? e.ct - e.fullT - gd : -1;
+    const wait = !e.full || e.ct - e.fullT < gd ? -1 : this.endFirst() ? (e.markAt >= 0 ? e.ct - e.markAt : -1) : e.ct - e.fullT - gd;
     return { id, lines: LINES[id] ?? [], voice, chars: e.sub >= 1 ? Infinity : e.full ? Infinity : n, vchars: e.sub >= 1 ? (e.full ? Infinity : n) : 0, wait,
       next: wait >= 0 && (wait >= NEXT_CARD || e.cardNow) ? hintText('nextCard', this.g.input) : null,
       skip: this.skipArm > 0 ? 1 - this.skipArm / 2 : null, skipText: hintText('skipAgain', this.g.input), skipTag: this.g.input.source === 'touch' };
@@ -1155,6 +1162,7 @@ export class Story {
     const el = this.endingLines()!, n = (e.sub >= 1 ? el.voice ?? [] : el.lines).join('').length;
     if (!e.full && e.ct * CHAR_RATE >= n) { e.full = true; e.fullT = e.ct; }
     if (e.full) e.waitT += dt;
+    if (this.endFirst() && e.full && e.markAt < 0 && e.ct - e.fullT >= ADV_GUARD_FIRST && this.quietNow()) e.markAt = e.ct; // TX-2.2 の印
     if (inp.pressed('pause')) { if (this.skipArm > 0) return this.endEnding(inp, true); this.skipArm = 2; inp.consume('pause'); }
     // 攻撃は送りにしない。札をその場で（残りの枚は印と同時に: TX-2.4）
     if (inp.pressed('attack') && !inp.pressed('ok') && !e.cardNow) e.cardNow = 'attack';
@@ -1175,9 +1183,9 @@ export class Story {
     this.g.tele.emit('captionAdvance', { id: e.sub >= 1 ? 'end1v' : el.id, input: press ?? 'auto', tFull: +e.fullT.toFixed(2), tPress: +e.ct.toFixed(2), first: first || undefined, quiet: first ? +Math.min(99, quiet).toFixed(2) : undefined });
     inp.clearAll();
     e.cardShown = false;
-    if (el.id === 'end1' && e.sub === 0 && e.first) { e.sub = 1; e.ct = 0; e.full = false; e.fullT = 0; this.logAdd({ id: 'end1v', kind: 'voice' }); return false; }
+    if (el.id === 'end1' && e.sub === 0 && e.first) { e.sub = 1; e.ct = 0; e.full = false; e.fullT = 0; e.markAt = -1; this.logAdd({ id: 'end1v', kind: 'voice' }); return false; }
     if (e.sheet < e.sheets.length - 1) {
-      e.sheet++; e.st = 0; e.sub = 0; e.ct = -(e.first ? 0.45 : 0.2); e.full = false; e.fullT = 0;
+      e.sheet++; e.st = 0; e.sub = 0; e.ct = -(e.first ? 0.45 : 0.2); e.full = false; e.fullT = 0; e.markAt = -1;
       this.beat(ENDING_SHEETS[e.sheet].id, 'ending'); this.logAdd({ id: ENDING_SHEETS[e.sheet].id, kind: 'narr' });
       return false;
     }
