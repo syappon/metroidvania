@@ -175,6 +175,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     KeyE: "hook"
     // PC-1: Enter は攻撃（ポーズから外した）、E は鉤糸
   };
+  var KEYMAP2 = { Enter: "ok" };
   var NOTE_A = /* @__PURE__ */ new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "KeyZ", "KeyX", "KeyC", "KeyV", "KeyM"]);
   var NOTE_BK = /* @__PURE__ */ new Set(["KeyJ", "KeyK", "KeyL", "KeyU", "KeyI", "Enter"]);
   var NOTE_B = /* @__PURE__ */ new Set(["KeyW", "KeyA", "KeyS", "KeyD", "Space", "KeyE", "KeyP", "Tab"]);
@@ -218,12 +219,16 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         this.setSource("keyboard");
         this.setNotation(notationAfterKey(this.notation, e.code));
         this.vPress(a, e.code);
+        const a2 = KEYMAP2[e.code];
+        if (a2) this.vPress(a2, e.code);
       });
       target.addEventListener("keyup", (e) => {
         const a = KEYMAP[e.code];
         if (!a) return;
         e.preventDefault();
         this.vRelease(a, e.code);
+        const a2 = KEYMAP2[e.code];
+        if (a2) this.vRelease(a2, e.code);
       });
       target.addEventListener("blur", () => this.releaseAll());
     }
@@ -377,7 +382,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ["\u7E2B\u3044\u76F4\u3057", "LB"],
     ["\u5730\u56F3", "Back"],
     ["\u4E2D\u65AD", "Start"],
-    ["\u6C7A\u5B9A", "A / X"]
+    ["\u6C7A\u5B9A", "A / X"],
+    ["\u6587\u3092\u9001\u308B", "A / \u5341\u5B57\u4E0A"]
   ];
   var KEY_LABELS = {
     A: { move: "\u2190\u2192", dirs: "\u65B9\u5411\u30AD\u30FC", sel: "\u2190\u2192", jump: "Z", attack: "X", dash: "C", hook: "V", dye: "F", heal: "R", up: "\u2191", down: "\u2193", map: "M", pause: "Esc", ok: "Z" },
@@ -434,12 +440,16 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       "\u5DE6\u3067\u6B69\u304F\u30FB\u8DF3 \u8DF3\u3076\u30FB\u91DD \u65AC\u308B\u30FB\u2191\u3067\u8ABF\u3079\u308B",
       "\u5DE6\u30B9\u30C6\u30A3\u30C3\u30AF\u79FB\u52D5 A\u8DF3 X\u653B\u6483 B\u75BE\u8D70 Y\u9264\u7CF8 RB\u67D3\u3081\u66FF\u3048 LB\u7E2B\u3044\u76F4\u3057 \u2191\u8ABF\u3079\u308B Back\u5730\u56F3 Start\u4E2D\u65AD"
     ),
-    /** 初めて敵を倒したときの手ほどき（CB-1 §3.5.2） */
+    /** 初めて敵を倒したときの手ほどき（CB-1 §3.5.2）。TEXT §4: 上切り・下突きの 2 枚の手ほどきの短冊に分けた（strike は両方をつないだ文） */
     strike: T(
       "{up}+{attack} \u3067\u4E0A\u3092\u65AC\u308B\uFF0F\u7A7A\u4E2D\u3067 {down}+{attack} \u3067\u4E0B\u7A81\u304D\uFF08\u7740\u5730\u306E\u76F4\u524D\u306B\u62BC\u3059\u3068\u6575\u3067\u8DF3\u306D\u308B\uFF09",
       "\u30B9\u30C6\u30A3\u30C3\u30AF\u4E0A+\u91DD \u3067\u4E0A\u3092\u65AC\u308B\uFF0F\u7A7A\u4E2D\u3067\u30B9\u30C6\u30A3\u30C3\u30AF\u4E0B+\u91DD \u3067\u4E0B\u7A81\u304D\uFF08\u7740\u5730\u306E\u76F4\u524D\u306B\u62BC\u3059\u3068\u6575\u3067\u8DF3\u306D\u308B\uFF09",
       "\u2191+X \u3067\u4E0A\u3092\u65AC\u308B\uFF0F\u7A7A\u4E2D\u3067 \u2193+X \u3067\u4E0B\u7A81\u304D\uFF08\u7740\u5730\u306E\u76F4\u524D\u306B\u62BC\u3059\u3068\u6575\u3067\u8DF3\u306D\u308B\uFF09"
     ),
+    strikeUp: T("{up}+{attack} \u3067\u4E0A\u3092\u65AC\u308B", "\u30B9\u30C6\u30A3\u30C3\u30AF\u4E0A+\u91DD \u3067\u4E0A\u3092\u65AC\u308B", "\u2191+X \u3067\u4E0A\u3092\u65AC\u308B"),
+    strikeDown: T("\u7A7A\u4E2D\u3067 {down}+{attack} \u3067\u4E0B\u7A81\u304D\uFF08\u7740\u5730\u306E\u76F4\u524D\u306B\u62BC\u3059\u3068\u6575\u3067\u8DF3\u306D\u308B\uFF09", "\u7A7A\u4E2D\u3067\u30B9\u30C6\u30A3\u30C3\u30AF\u4E0B+\u91DD \u3067\u4E0B\u7A81\u304D\uFF08\u7740\u5730\u306E\u76F4\u524D\u306B\u62BC\u3059\u3068\u6575\u3067\u8DF3\u306D\u308B\uFF09", "\u7A7A\u4E2D\u3067 \u2193+X \u3067\u4E0B\u7A81\u304D\uFF08\u7740\u5730\u306E\u76F4\u524D\u306B\u62BC\u3059\u3068\u6575\u3067\u8DF3\u306D\u308B\uFF09"),
+    /** 送り待ちの「次へ」の札（TEXT §2.4） */
+    nextCard: T("{jump} \u3067\u6B21\u3078", "\u30BF\u30C3\u30D7\u3067\u6B21\u3078", "A \u3067\u6B21\u3078"),
     /** 「操作一覧」を閉じる */
     keysClose: T("{ok} / {pause} \u3067\u9589\u3058\u308B", "\u30BF\u30C3\u30D7\u3067\u9589\u3058\u308B", "A / Start \u3067\u9589\u3058\u308B"),
     /** エンディングの「〜でタイトルへ」 */
@@ -470,7 +480,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ["\u5929\u4E0A\u7CF8", "\u5730\u4E0A \u21930.6\u79D2\u2192Z", "\u5730\u4E0A S0.6\u79D2\u2192Space", "\u5730\u4E0A S0.6\u79D2\u2192Space"],
     ["\u5730\u56F3", "M", "Tab", "Tab"],
     ["\u4E2D\u65AD", "Esc", "Esc / P", "Esc / P"],
-    ["\u6C7A\u5B9A", "Z / X", "Space / \u30AF\u30EA\u30C3\u30AF", "Space / J / Enter"]
+    ["\u6C7A\u5B9A", "Z / X", "Space / \u30AF\u30EA\u30C3\u30AF", "Space / J / Enter"],
+    ["\u6587\u3092\u9001\u308B", "Z / \u2191 / Enter", "Space / W / Enter", "Space / W / Enter"]
   ];
   var KEY_TABLE_HEAD = ["", "A \u77E2\u5370\uFF0BZXC", "B \u30DE\u30A6\u30B9", "B \u30AD\u30FC"];
   var NOTATION_COL = { A: 1, BM: 2, BK: 3 };
@@ -3260,7 +3271,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       ],
       entities: [
         { kind: "save", x: 8, y: 14 },
-        { kind: "lore", x: 17, y: 14, props: { text: "\u8DB3\u5834\u306E\u4E0B\u306F\u6B6F\u8ECA\u306E\u9593\u3002\u2193\u3068Z\u3067\u964D\u308A\u308C\u3070\u8FD1\u9053\u306B\u306A\u308B\u3002" } }
+        { kind: "lore", x: 17, y: 14, props: { text: "\u8DB3\u5834\u306E\u4E0B\u306F\u6B6F\u8ECA\u306E\u9593\u3002{down}\u3068{jump}\u3067\u964D\u308A\u308C\u3070\u8FD1\u9053\u306B\u306A\u308B\u3002" } }
       ]
     },
     {
@@ -4168,7 +4179,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         { kind: "E5", x: 26, y: 13 },
         { kind: "E7", x: 50, y: 14 },
         { kind: "E2", x: 4, y: 8 },
-        { kind: "lore", x: 36, y: 14, props: { text: "\u8DB3\u5834\u306E\u4E0B\u306F\u7E6D\u306E\u4E0A\u306E\u68A2\u3002\u2193\u3068Z\u3067\u964D\u308A\u3089\u308C\u308B\u3002" } }
+        { kind: "lore", x: 36, y: 14, props: { text: "\u8DB3\u5834\u306E\u4E0B\u306F\u7E6D\u306E\u4E0A\u306E\u68A2\u3002{down}\u3068{jump}\u3067\u964D\u308A\u3089\u308C\u308B\u3002" } }
       ]
     },
     {
@@ -4797,7 +4808,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       ],
       entities: [
         { kind: "save", x: 20, y: 14 },
-        { kind: "lore", x: 14, y: 14, props: { text: "\u540A\u308A\u6A4B\u306E\u8DB3\u5834\u306E\u4E0B\u306F\u88C2\u3051\u5E55\u306E\u5C0F\u5F84\u3002\u2193\u3068Z\u3067\u964D\u308A\u3089\u308C\u308B\u3002" } }
+        { kind: "lore", x: 14, y: 14, props: { text: "\u540A\u308A\u6A4B\u306E\u8DB3\u5834\u306E\u4E0B\u306F\u88C2\u3051\u5E55\u306E\u5C0F\u5F84\u3002{down}\u3068{jump}\u3067\u964D\u308A\u3089\u308C\u308B\u3002" } }
       ]
     }
   ];
@@ -8947,6 +8958,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.clearTimeSec = 0;
       this.clearCollected = 0;
       this.clearDeaths = 0;
+      /** 詞書の帳（TEXT §7）: 新しい順に最新 80 件。セーブに入る（古いセーブは空） */
+      this.log = [];
     }
     has(id) {
       return this.items.has(id);
@@ -9437,6 +9450,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     use(g2, id) {
       g2.tele.emit("abilityUse", { ability: id });
+      g2.lessonUse(id);
       if (!this.b.onGround) this.combo.add(id);
     }
     attackBox(g2) {
@@ -9512,6 +9526,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         this.attackCd = st.attackCd;
         this.attackDown = !grounded && D && !swim;
         this.attackUp = !this.attackDown && U;
+        if (this.attackDown || this.attackUp) g2.lessonUse(this.attackDown ? "strikeDown" : "strikeUp");
         this.attackH = st.attackW;
         this.attackHits.clear();
         this.pogoDone = false;
@@ -9627,6 +9642,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         if (!this._swimLogged) {
           this._swimLogged = true;
           g2.tilePassRect("~", b.x, b.y, b.w, b.h);
+          g2.lessonUse("A05");
         }
         moveBody(b, dt, room, opts);
       } else {
@@ -11841,7 +11857,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       clearCollected: st.clearCollected,
       clearDeaths: st.clearDeaths,
       flags: [...st.flags],
-      story: 1
+      story: 1,
+      log: st.log.slice(0, 80)
     };
     try {
       s.setItem(SAVE_KEY, JSON.stringify(d));
@@ -11878,6 +11895,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       if (d.flags) d.flags.forEach((f) => st.flags.add(f));
       else rescueFlags(st);
       if (!d.story) rescueStory(st);
+      if (Array.isArray(d.log)) st.log = d.log.filter((e) => e && typeof e.id === "string").slice(0, 80);
       st.hp = st.maxHp;
       st.energy = st.maxEnergy;
       return st;
@@ -11912,6 +11930,125 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     const s = storage();
     if (s) s.removeItem(SAVE_KEY);
   }
+
+  // src/textq.ts
+  var T_PRIO = { banner: 1, boss: 2, toast: 3, voice: 4, auto: 5 };
+  var T_FADE = { banner: 0.3, boss: 0.3, toast: 0.3, voice: 0.4, auto: 0.3 };
+  var charCount = (s) => s.replace(/\s/g, "").length;
+  function holdDur(n, def) {
+    return Math.max(def, Math.ceil((0.8 + n / 3) * 10 - 1e-9) / 10);
+  }
+  var TextQueue = class {
+    constructor(canShow) {
+      this.canShow = canShow;
+      this.cur = null;
+      this.q = [];
+      /** 中断のテレメトリ（captionSuspend） */
+      this.onSuspend = null;
+    }
+    has(key) {
+      return this.cur?.key === key || this.q.some((x) => x.key === key);
+    }
+    push(it) {
+      if (this.has(it.key)) return;
+      it.t = 0;
+      it.full = !it.type;
+      const c = this.cur;
+      if (c && T_PRIO[it.kind] <= 3 && T_PRIO[it.kind] < T_PRIO[c.kind] && this.canShow(it)) {
+        this.suspend();
+        this.show(it);
+        return;
+      }
+      this.insert(it, false);
+      this.pump();
+    }
+    /** 優先順に差し込む（front: 同じ順位の先頭へ＝中断した文） */
+    insert(it, front) {
+      const p = T_PRIO[it.kind];
+      let i = front ? this.q.findIndex((x) => T_PRIO[x.kind] >= p) : this.q.findIndex((x) => T_PRIO[x.kind] > p);
+      if (i < 0) i = this.q.length;
+      this.q.splice(i, 0, it);
+    }
+    show(it) {
+      this.cur = it;
+      it.shown = true;
+      if (it.resumed) {
+        it.full = true;
+        it.t = 0;
+      }
+      it.hold = holdDur(it.count(), it.def);
+      it.onShow(it);
+      it.hold = holdDur(it.count(), it.def);
+    }
+    /** 出ている文を中断してキューへ戻す（ロック開始・割り込み・話しかけ） */
+    suspend(filter) {
+      const c = this.cur;
+      if (!c || filter && !filter(c)) return;
+      this.cur = null;
+      c.resumed = true;
+      c.t = 0;
+      c.onHide(c, "suspend");
+      if (this.onSuspend) this.onSuspend(c);
+      this.insert(c, true);
+    }
+    /** 出せるなら次の 1 本を出す */
+    pump(filter) {
+      if (this.cur) return;
+      const i = this.q.findIndex((x) => this.canShow(x) && (!filter || filter(x)));
+      if (i < 0) return;
+      const [it] = this.q.splice(i, 1);
+      this.show(it);
+    }
+    /** 時計を進める（呼ぶ側が「進めてよい」時だけ呼ぶ） */
+    tick(dt) {
+      const c = this.cur;
+      if (!c) return;
+      if (!c.full) {
+        c.full = c.type ? c.type(dt, !!c.resumed) : true;
+        if (!c.full) return;
+        c.t = 0;
+        return;
+      }
+      c.t += dt;
+      if (c.t >= c.hold + T_FADE[c.kind]) {
+        this.cur = null;
+        c.onHide(c, "end");
+      }
+    }
+    /** 部屋を出た: 持ち越さない文（住人の一言）を捨てる */
+    leaveRoom() {
+      if (this.cur && !this.cur.carry) {
+        const c = this.cur;
+        this.cur = null;
+        c.onHide(c, "drop");
+      }
+      const drop = this.q.filter((x) => !x.carry);
+      this.q = this.q.filter((x) => x.carry);
+      for (const d of drop) {
+        if (d.shown) d.onHide(d, "drop");
+        else if (d.onDrop) d.onDrop(d);
+      }
+    }
+    /** 死亡・はじめから: 全部捨てる */
+    clear() {
+      const all = [...this.cur ? [this.cur] : [], ...this.q];
+      this.cur = null;
+      this.q = [];
+      for (const d of all) {
+        if (d.shown) d.onHide(d, "drop");
+        else if (d.onDrop) d.onDrop(d);
+      }
+    }
+    /** 鍵で取り除く（出ていても） */
+    remove(key) {
+      if (this.cur?.key === key) {
+        const c = this.cur;
+        this.cur = null;
+        c.onHide(c, "drop");
+      }
+      this.q = this.q.filter((x) => x.key !== key);
+    }
+  };
 
   // src/story.ts
   var LINES = {
@@ -11999,11 +12136,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     return b8 ? "ketsu" : k <= 0 ? "jo" : k <= 2 ? "ha1" : k === 3 ? "ha2" : k === 4 ? "ten" : k <= 6 ? "kyu" : "ketsuzen";
   }
   var ENDING_SHEETS = [{ id: "end1", dur: [3, 0.7] }, { id: "end2", dur: [2.5, 0.6] }, { id: "end3", dur: [2.5, 0.7] }];
-  function sayDur(lines) {
-    const n = lines.join("").replace(/\s/g, "").length;
-    return Math.max(1.5, Math.ceil(n * 10 / 8 - 1e-9) / 10);
-  }
-  var SAY_MIN = 0.6;
+  var CHAR_RATE = 25;
+  var ADV_GUARD = 0.5;
+  var ADV_FIRST = 0.2;
+  var NEXT_CARD = 2.5;
+  var LOG_MAX = 80;
   var SPEAKER = { yori: "\u30E8\u30EA", hoshite: "\u5E72\u3057\u624B", mihari: "\u898B\u5F35\u308A", itoguruma: "\u7CF8\u8ECA\u756A", monban: "\u9580\u756A", suimonban: "\u6C34\u9580\u756A", watashimori: "\u6E21\u3057\u5B88", ohari: "\u304A\u91DD", kokean: "\u82D4\u5EB5\u306E\u4E3B" };
   var headTop = (who) => who === "yori" ? 31 : who === "ohari" ? 15 : who === "kokean" ? 12 : 17;
   var KANAME_X = 46.5 * TILE;
@@ -12035,16 +12172,20 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   var skyOf = (k) => k <= 1 ? 0 : k <= 3 ? 1 : k === 4 ? 2 : k <= 6 ? 3 : 4;
   var coreOf = (k) => ({ scale: k >= 7 ? 1.6 : k >= 5 ? 1.3 : 1, quiver: k >= 7 ? 1 : 0 });
   var Runner = class _Runner {
-    constructor(steps, sc) {
+    constructor(steps, sc, top = true) {
       this.steps = steps;
       this.sc = sc;
+      this.top = top;
       this.pc = 0;
       this.left = 0;
-      this.cap = null;
       this.kids = null;
       this.until = null;
+      /** 送り待ちで止まっている（TEXT §2.1-4）。blockT はいまの送り待ちの秒 */
+      this.blocked = false;
+      this.blockT = 0;
     }
-    /** 進める。終わったら true。instant は「最後まで一気に」（待たない・帯を出さない・補間は終わりの値） */
+    /** 進める。終わったら true。instant は「最後まで一気に」（待たない・帯を出さない・補間は終わりの値）。
+     *  絵の時刻表は文が出ている間も進み、次の文・unlock・await・終わりに来た時にまだ送られていない文があれば止まる */
     update(dt, instant, leave = false) {
       const S = this.sc.story;
       for (; ; ) {
@@ -12052,11 +12193,6 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           const all = this.kids.map((k) => k.update(dt, instant, leave)).every(Boolean);
           if (!all) return false;
           this.kids = null;
-        }
-        if (this.cap) {
-          if (!instant && !this.cap.done && this.cap.t < this.cap.dur - (this.cap.lead ?? 0)) return false;
-          if (instant) S.dropCap(this.cap);
-          this.cap = null;
         }
         if (this.until) {
           if (!instant && !S.capPassed(this.until.id, this.until.s, this.sc.id)) return false;
@@ -12069,13 +12205,21 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           this.left = 0;
         }
         this.left = 0;
-        if (this.pc >= this.steps.length) return true;
+        const end = this.pc >= this.steps.length, nx = end ? null : this.steps[this.pc];
+        if (this.top && !instant && (end || nx.t === "say" || nx.t === "caption" || nx.t === "unlock" || nx.t === "await") && S.pending(this.sc)) {
+          if (!this.blocked) {
+            this.blocked = true;
+            this.blockT = 0;
+          }
+          return false;
+        }
+        this.blocked = false;
+        if (end) return true;
         const st = this.steps[this.pc++];
-        const r = S.exec(st, this.sc, instant, leave);
+        S.exec(st, this.sc, instant, leave);
         if (st.t === "wait") this.left = st.s;
         else if (st.t === "waitCap") this.until = { id: st.id, s: st.s };
-        else if (r === "say") this.cap = S.lastCap;
-        else if (st.t === "parallel") this.kids = st.steps.map((x) => new _Runner([x], this.sc));
+        else if (st.t === "parallel") this.kids = st.steps.map((x) => new _Runner([x], this.sc, false));
       }
     }
   };
@@ -12108,9 +12252,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.sv = {};
       this.actors = /* @__PURE__ */ new Map();
       this.caps = [];
-      this.qTop = [];
-      this.qSay = [];
-      this.lastCap = null;
+      /** いまの送り待ちの文（場面に 1 つまで） */
+      this.waitCap = null;
+      /** 話しかけた吹き出し（TEXT §5.1）: 住人・文の id の列・いまの行 */
+      this.talkB = null;
+      /** ロックの開始時に押されていた送りの入力（離すまで数えない: TEXT §2.3） */
+      this.heldAtLock = /* @__PURE__ */ new Set();
+      /** テスト用: 送り待ちを自動で進める（送れるようになってから s 秒後。null で人間と同じ） */
+      this.autoAdv = null;
       this.npcs = [];
       /** A1_02 の敵など props.after のフラグ待ちで出していない敵 */
       this.deferred = [];
@@ -12128,11 +12277,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       /** 目的・空の裂け目の表示を止める（ボス撃破〜声の後まで。OPENING §4 S10・§5.3） */
       this.hold = null;
       this.pendingPost = null;
+      /** 部屋を出た後、次の部屋で始める撃破後の三段（ロックつきなので部屋の切り替えの後に） */
+      this.postGo = null;
       this.shownObj = null;
       this.objHiT = 0;
       this.near = 0;
       this.guideT = 0;
       /** エンディングの 3 枚（STORY §8）: t は通しの秒、st はいまの枚の秒 */
+      /** sub: 一枚目の end1v を足した（1）。ct: 文の時計（負は出し始めまでの待ち）。full/fullT: 全文が出た時。waitT: 送り待ちの合計 */
       this.endingPre = null;
       /** 最後に worldStage を送った k（SW6） */
       this.lastK = -1;
@@ -12202,7 +12354,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       const s = this.shown();
       return !this.has("op.tear") ? "pre" : !s.b1 ? "chase" : "after";
     }
-    /** 周回の始め（はじめから: fresh、つづきから: fresh なし） */
+    /** 周回の始め（はじめから: fresh、つづきから: fresh なし）。帳は GameState（はじめからで空・つづきからはセーブから） */
     reset(fresh, auto) {
       this.auto = auto;
       this.fresh = fresh;
@@ -12210,8 +12362,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.sv = {};
       this.actors.clear();
       this.caps = [];
-      this.qTop = [];
-      this.qSay = [];
+      this.waitCap = null;
+      this.talkB = null;
       this.runOnce.clear();
       this.camOv = null;
       this.camTw = null;
@@ -12220,6 +12372,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.advance = false;
       this.hold = null;
       this.pendingPost = null;
+      this.postGo = null;
       this.shownObj = this.objectiveNow();
       this.objHiT = 0;
       this.endingPre = null;
@@ -12255,12 +12408,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     /** 部屋を出る直前（enterRoom の頭）: ロックなしの演出は終わりの状態へ。撃破後の声は今出す */
     onLeaveRoom() {
       if (this.scene) this.finish(true, "leave");
+      this.closeTalk();
       this.deferred = [];
-      if (this.pendingPost) {
-        const pp = this.pendingPost;
+      const pp = this.pendingPost;
+      if (pp && !(pp.reward && this.g.textQ.has("banner:" + pp.reward))) {
         this.pendingPost = null;
-        if (pp.boss === "B1") this.start("s10", this.s10(false), false, true);
-        else this.startPost(pp.boss);
+        this.postGo = pp;
       }
       for (const a of [...this.actors.values()]) if (a.who === "knot" || a.layer === "fg") this.actors.delete(a.id);
     }
@@ -12319,6 +12472,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       const g2 = this.g, r = g2.room.def.id, p = g2.player, st = g2.st;
       if (r === "A1_01" && this.fresh && !this.once("s0")) {
         if (!this.seen("s0")) this.start("s0", this.s0(), true);
+        else this.logSeen(["s0"], "narr");
         return;
       }
       if (r === "A1_02" && !this.has("op.tear") && p.cx >= 16 * TILE && p.b.onGround) {
@@ -12353,9 +12507,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       const ph = this.phase();
       for (const n of this.visibleNpcs()) {
         if (!n.auto || !(ph === "chase" || ph === "after" && n.autoAfter)) continue;
-        if (this.once("auto:" + r + ":" + n.id + (ph === "after" ? ":" + this.stage() : ""))) continue;
-        this.say(n.id, n.auto, 2.5, false);
-        this.g.tele.emit("npcTalk", { id: n.id, room: r, auto: true });
+        const key = "auto:" + r + ":" + n.id + (ph === "after" ? ":" + this.stage() : "");
+        if (this.once(key)) continue;
+        this.autoLine(n, n.auto, key);
       }
     }
     /** ★の起点（STORY §6.1）。始めたら true */
@@ -12388,8 +12542,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       return this.g.room?.def.id === "A1_03" && Math.abs(p.feet - 9 * TILE) < 2 && p.cx > 9 * TILE && p.cx < 22 * TILE;
     }
     // ---------------------------------------------------------------- 場面（OPENING §4）
+    /** S0（TEXT §9: 語りは送り待ち。送ったら解除して、前ぶれ（rumble・omen）はロックなしで） */
     s0() {
-      return [{ t: "caption", kind: "narr", id: "s0", s: 4 }, { t: "wait", s: 2.5 }, { t: "sfx", name: "rumble" }, { t: "tween", key: "omen", from: 0, to: 1, s: 1.5 }, { t: "wait", s: 1.5 }, { t: "set", key: "omen", v: 0 }];
+      return [{ t: "lock" }, { t: "caption", kind: "narr", id: "s0", s: 4 }, { t: "unlock" }, { t: "wait", s: 0.3 }, { t: "sfx", name: "rumble" }, { t: "tween", key: "omen", from: 0, to: 1, s: 1.5 }, { t: "wait", s: 1.5 }, { t: "set", key: "omen", v: 0 }];
     }
     /** S2 空、裂ける（初回 9.4 秒。OPENING §4 S2 の OP-2 の時刻表）: 絵の部分 3.6 秒 → ヨリの s2b・s2c（各 §4.1 の T）→ うなずき 0.4 秒 */
     s2() {
@@ -12445,9 +12600,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         { t: "camBack", s: 0.6 },
         { t: "npc", id: "yori", x: -12, toX: this.yoriStopS2(), s: 1.2, facing: 1, stay: true },
         { t: "say", who: "yori", id: "s2b", s: 0 },
-        // 23 字 → 2.9 秒（→ 6.5）
-        { t: "say", who: "yori", id: "s2c", s: 0, lead: 0.4 },
-        // 23 字 → 2.9 秒（→ 9.4）。消える 0.4 秒前（9.0）にうなずきへ
+        // 送り待ち（s2a が送られていなければここで待つ）
+        { t: "say", who: "yori", id: "s2c", s: 0 },
+        { t: "await" },
+        // s2c の ② の後にうなずき 0.4 秒 → 解除（TEXT §2.1-3）
         { t: "set", key: "tsumugi.raise", v: 1 },
         { t: "tween", key: "tsumugi.nod", from: 0, to: 1, s: 0.4 },
         { t: "sfx", name: "knot" },
@@ -12473,6 +12629,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     s2short() {
       const c = this.g.cam, fl = FLOOR_02;
       return [
+        { t: "fn", f: (s) => s.logSeen(["s2a", "s2b", "s2c"], "narr") },
+        // 短縮で省いた文は帳へ（TEXT §7）
         { t: "lock" },
         { t: "shake", s: 0.4 },
         { t: "sfx", name: "rumble" },
@@ -12503,7 +12661,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     /** S3 見張りの眺め（頂上）: 近い芯へのクロスフェードは常設（op.view と立ち位置で決める） */
     s3(first) {
-      return [{ t: "flag", name: "op.view" }, ...first ? [{ t: "caption", kind: "narr", id: "s3b", s: 3.4 }, { t: "wait", s: 3.4 }] : [{ t: "wait", s: 0.6 }]];
+      if (first) return [{ t: "lock" }, { t: "flag", name: "op.view" }, { t: "wait", s: 0.6 }, { t: "caption", kind: "narr", id: "s3b", s: 3.4 }, { t: "unlock" }];
+      return [{ t: "fn", f: (s) => s.logSeen(["s3b"], "narr") }, { t: "flag", name: "op.view" }, { t: "wait", s: 0.6 }];
     }
     /** S4 広場の騒ぎ: 大鼠の影が横切り、木箱・樽が倒れ、群衆がおびえる */
     s4() {
@@ -12565,42 +12724,43 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         { t: "unlock" }
       ];
     }
-    /** S10 縫い留め（ロックなし）: 語り 2 行 → ほどく者の声 → 導きの糸が巻き戻る → 目的「芯へ ― 結び目 1/7」 */
+    /** S10 縫い留め（TEXT §9.2: 送り待ちの場面）: 語り 2 行（記憶の小窓）→ ほどく者の声 → 導きの糸が巻き戻る → 目的「芯へ ― 結び目 1/7」→ 解除。
+     *  2 回目以降は記憶の文を出さず、記憶の小窓の絵を声の帯の左に添える（TEXT §8） */
     s10(full) {
-      const head2 = full ? [{ t: "caption", kind: "memory", mem: 1, id: "s10", s: 3, beat: { id: "memory1", kind: "memory", k: 1 } }, { t: "wait", s: 3 }] : [];
+      const head2 = full ? [{ t: "caption", kind: "memory", mem: 1, id: "s10", s: 3, beat: { id: "memory1", kind: "memory", k: 1 } }] : [{ t: "fn", f: (s) => s.logSeen(["s10"], "memory", 1) }];
       return [
+        { t: "lock" },
         { t: "set", key: "guide.on", v: 1 },
         { t: "set", key: "guide.rewind", v: 0 },
         ...head2,
-        { t: "caption", kind: "voice", id: "voiceB1", lines: [VOICE.B1], s: 2.5, beat: { id: "voice1", kind: "voice", k: 1 } },
-        { t: "wait", s: 2.5 },
+        { t: "caption", kind: "voice", id: "voiceB1", lines: [VOICE.B1], s: 2.5, beat: { id: "voice1", kind: "voice", k: 1 }, ...full ? {} : { picMem: 1 } },
+        { t: "await" },
         { t: "tween", key: "guide.rewind", from: 0, to: 1, s: 0.5 },
         { t: "sfx", name: "knot" },
         { t: "wait", s: 0.5 },
         { t: "set", key: "guide.on", v: 0 },
         { t: "flag", name: "op.knot1" },
-        { t: "objective" }
+        { t: "objective" },
+        { t: "unlock" }
       ];
     }
-    /** 撃破後の三段（STORY §5.2・SW1。ロックなし）: d 守り手の声 → e 結び目の記憶（k の順）→ c ほどく者の声（k ごと）→（k4）a 語り → 目的。
-     *  帯はキューで順に出る。部屋を出たら残りはキューに積んで次の部屋で続ける（OPENING §14-1） */
+    /** 撃破後の三段（STORY §5.2・SW1。TEXT §9.2 で送り待ちの場面: ロックする）: d 守り手の声 → e 結び目の記憶（k の順）→ c ほどく者の声（k ごと）→（k4）a 語り
+     *  → 目的の短冊の更新 → 解除。各文は送り待ち。2 回目以降は記憶の文を出さず、記憶の小窓の絵を守り手の帯の左に添える（TEXT §8） */
     postScript(boss, k) {
-      const out = [];
-      if (LINES["guard" + boss]) out.push({ t: "caption", kind: "guard", emblem: boss, id: "guard" + boss, s: POST_DUR.guard, beat: { id: "guard" + boss, kind: "guard", k } });
-      const memId = "memory" + k;
-      if (LINES[memId] && !this.seen(memId)) {
-        out.push({ t: "caption", kind: "memory", mem: Math.max(1, Math.min(7, k)), id: memId, s: POST_DUR.memory, beat: { id: memId, kind: "memory", k } });
+      const out = [{ t: "lock" }];
+      const memId = "memory" + k, mk = Math.max(1, Math.min(7, k)), memNew = !!LINES[memId] && !this.seen(memId);
+      if (LINES["guard" + boss]) out.push({ t: "caption", kind: "guard", emblem: boss, id: "guard" + boss, s: POST_DUR.guard, beat: { id: "guard" + boss, kind: "guard", k }, ...LINES[memId] && !memNew ? { picMem: mk } : {} });
+      if (memNew) {
+        out.push({ t: "caption", kind: "memory", mem: mk, id: memId, s: POST_DUR.memory, beat: { id: memId, kind: "memory", k } });
         this.markSeen(memId);
-      }
-      let last2 = "voice" + k;
-      if (VOICE_K[k]) out.push({ t: "caption", kind: "voice", id: last2, s: POST_DUR.voice, beat: { id: last2, kind: "voice", k } });
+      } else if (LINES[memId]) out.push({ t: "fn", f: (s) => s.logSeen([memId], "memory", mk) });
+      if (VOICE_K[k]) out.push({ t: "caption", kind: "voice", id: "voice" + k, s: POST_DUR.voice, beat: { id: "voice" + k, kind: "voice", k } });
       if (k === 4) {
-        const again = this.seen("turn4");
-        last2 = again ? "turn4s" : "turn4";
-        out.push({ t: "caption", kind: "narr", id: last2, s: again ? POST_DUR.turnShort : POST_DUR.turn, pic: "sato4", onShow: { sfx: "rumble", shake: 0.2 }, beat: { id: "turn4", kind: "turn", k } });
+        const again = this.seen("turn4"), id = again ? "turn4s" : "turn4";
+        out.push({ t: "caption", kind: "narr", id, s: again ? POST_DUR.turnShort : POST_DUR.turn, pic: "sato4", onShow: { sfx: "rumble", shake: 0.2 }, beat: { id: "turn4", kind: "turn", k } });
         this.markSeen("turn4");
       }
-      out.push({ t: "waitCap", id: last2, s: 1.2 }, { t: "objective" });
+      out.push({ t: "await" }, { t: "objective" }, { t: "unlock" });
       return out;
     }
     startPost(boss) {
@@ -12627,8 +12787,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
             { t: "lock" },
             { t: "cam", x: k.x, y: k.y - 70, s: 0.4 },
             { t: "npc", id: "suimon", pose: "reach", facing: -1 },
-            { t: "say", who: "suimon", id: "a2s", s: 0, free: true },
-            // 手を伸ばす 0.4 秒に一言（ロックは延ばさない。吹き出しは自分の時間で消える: §15.4-3）
+            { t: "say", who: "suimon", id: "a2s", s: 0 },
+            // 手を伸ばす 0.4 秒に一言。送り待ち（ほどける絵は出ている間も進み、a2a のステップで送りを待つ: TEXT §2.1-5）
             { t: "wait", s: 0.4 },
             { t: "sfx", name: "string" },
             { t: "npc", id: "suimon", gone: true },
@@ -12644,12 +12804,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
             { t: "camBack", s: 0.4 },
             // 1.6 抜け殻が落ちた・カメラが戻る
             { t: "wait", s: 0.4 },
-            { t: "unlock" },
-            { t: "caption", kind: "narr", id: "a2a", s: 2.5 }
+            { t: "caption", kind: "narr", id: "a2a", s: 2.5 },
+            { t: "unlock" }
+            // 語りは解除の前に送り待ち（TEXT §12）
           ];
         }
         case "a3": {
-          if (!first) return [{ t: "lock" }, { t: "set", key: "tag", v: 0 }, { t: "tween", key: "tag", from: 0, to: 1, s: 0.7 }, { t: "sfx", name: "string" }, { t: "wait", s: 0.8 }, fl("a3"), { t: "unlock" }];
+          if (!first) return [{ t: "fn", f: (s) => s.logSeen(["a3a"], "say", void 0, "ohari") }, { t: "lock" }, { t: "set", key: "tag", v: 0 }, { t: "tween", key: "tag", from: 0, to: 1, s: 0.7 }, { t: "sfx", name: "string" }, { t: "wait", s: 0.8 }, fl("a3"), { t: "unlock" }];
           return [
             { t: "lock" },
             { t: "npc", id: "ohari", pose: "sew", facing: -1 },
@@ -12663,14 +12824,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
             { t: "npc", id: "ohari", pose: "lookUp", facing: -1 },
             // 1.0 お針が顔を上げる
             { t: "say", who: "ohari", id: "a3a", s: 0 },
-            // 11 字 → 1.5 秒（→ 2.5）
+            // 送り待ち
             fl("a3"),
             { t: "unlock" }
           ];
         }
         case "a5": {
           const y = 9 * TILE, c = g2.cam.x + VIEW_W / 2;
-          if (!first) return [{ t: "lock" }, { t: "cam", x: c + 120, y, s: 0.4 }, { t: "wait", s: 0.4 }, { t: "camBack", s: 0.4 }, { t: "wait", s: 0.4 }, fl("a5"), { t: "unlock" }];
+          if (!first) return [{ t: "fn", f: (s) => s.logSeen(["a5a"], "narr") }, { t: "lock" }, { t: "cam", x: c + 120, y, s: 0.4 }, { t: "wait", s: 0.4 }, { t: "camBack", s: 0.4 }, { t: "wait", s: 0.4 }, fl("a5"), { t: "unlock" }];
           return [
             { t: "lock" },
             { t: "caption", kind: "narr", id: "a5a", s: 3.2 },
@@ -12690,6 +12851,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         case "a6": {
           const tugOn = [{ t: "tween", key: "tsumugi.tug", from: 0, to: 1, s: 0.3 }, { t: "sfx", name: "string" }];
           if (!first) return [
+            { t: "fn", f: (s) => s.logSeen(["a6a"], "voice") },
             { t: "lock" },
             { t: "shake", s: 0.3 },
             { t: "sfx", name: "rumble" },
@@ -12726,20 +12888,21 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           ];
         }
         case "y7": {
-          if (!first) return [{ t: "lock" }, { t: "npc", id: "yori7", pose: "tie", facing: -1, u: [0, 1], s: 0.8 }, { t: "say", who: "yori7", id: "y7b", s: 0 }, { t: "wait", s: 0.3 }, fl("y7"), { t: "unlock" }];
+          if (!first) return [{ t: "fn", f: (s) => s.logSeen(["y7a", "y7c"], "say", void 0, "yori") }, { t: "lock" }, { t: "npc", id: "yori7", pose: "tie", facing: -1, u: [0, 1], s: 0.8 }, { t: "say", who: "yori7", id: "y7b", s: 0 }, { t: "wait", s: 0.3 }, fl("y7"), { t: "unlock" }];
           return [
             { t: "lock" },
             { t: "npc", id: "yori7", pose: "rise", facing: -1, u: [0, 1], s: 0.5 },
             { t: "wait", s: 0.6 },
             { t: "npc", id: "yori7", pose: "lookUp" },
             { t: "say", who: "yori7", id: "y7a", s: 0 },
-            // 12 字 → 1.5（→ 2.1）
+            // 送り待ち
             { t: "say", who: "yori7", id: "y7b", s: 0 },
-            // 13 字 → 1.7（→ 3.8）
+            { t: "await" },
             { t: "npc", id: "yori7", pose: "tie", u: [0, 1], s: 0.8 },
             { t: "sfx", name: "knot" },
-            { t: "say", who: "yori7", id: "y7c", s: 0, lead: 0.4 },
-            // 11 字 → 1.5（→ 5.3）。結び終えて、消える 0.4 秒前にうなずき
+            { t: "say", who: "yori7", id: "y7c", s: 0 },
+            { t: "await" },
+            // 結んで、y7c の ② の後にうなずき
             fl("y7"),
             { t: "set", key: "tsumugi.raise", v: 1 },
             { t: "tween", key: "tsumugi.nod", from: 0, to: 1, s: 0.4 },
@@ -12749,7 +12912,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         }
         case "b8pre": {
           const b = g2.boss, bx = b.cx, by = b.cy;
-          if (!first) return [{ t: "lock" }, { t: "shake", s: 0.3 }, { t: "sfx", name: "rumble" }, { t: "wait", s: 1 }, fl("b8pre"), { t: "unlock" }];
+          if (!first) return [{ t: "fn", f: (s) => s.logSeen(["b8a"], "voice") }, { t: "lock" }, { t: "shake", s: 0.3 }, { t: "sfx", name: "rumble" }, { t: "wait", s: 1 }, fl("b8pre"), { t: "unlock" }];
           return [
             { t: "lock" },
             { t: "cam", x: bx, y: by, s: 0.8 },
@@ -12757,11 +12920,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
             { t: "sfx", name: "rumble" },
             { t: "wait", s: 0.8 },
             { t: "caption", kind: "voice", vs: 4, id: "b8a", s: 2 },
-            // 17 字 → 2.2 秒の帯
-            { t: "wait", s: 1.6 },
+            // 送り待ち（送ったらカメラが戻る）
+            { t: "await" },
             { t: "camBack", s: 0.6 },
             { t: "wait", s: 0.6 },
-            // 3.0
             fl("b8pre"),
             { t: "unlock" }
           ];
@@ -12780,17 +12942,22 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         const to = item ? { x: item.x + 8, y: item.y + 8 } : { x: NEST.x, y: NEST.y + 40 };
         this.actors.set("nest", { id: "nest", who: "knot", pose: "run", x: NEST.x, y: NEST.y, facing: 1, layer: "fg", u: 0, size: 18, state: "unravel", to, uw: { a: 0, b: 1, t: 0, dur: 0.8 } });
       }
-      if (!item) this.postNow();
+      if (!item) {
+        this.postGo = this.pendingPost;
+        this.pendingPost = null;
+      }
     }
-    /** 取得の帯が消えた（OPENING S10: 帯の t > 3.2 で消えた次のフレーム） */
+    /** 取得の帯が消えた（OPENING S10・TEXT §3.4: 帯が薄れ終えた次のフレーム） */
     onBannerGone(itemId) {
       const pp = this.pendingPost;
-      if (pp && pp.reward && pp.reward === itemId) this.postNow();
+      if (pp && pp.reward && pp.reward === itemId) {
+        this.pendingPost = null;
+        this.postNow(pp);
+      }
     }
-    postNow() {
-      const pp = this.pendingPost;
+    postNow(pp = this.pendingPost) {
       if (!pp) return;
-      this.pendingPost = null;
+      if (pp === this.pendingPost) this.pendingPost = null;
       if (pp.boss === "B1") {
         const first = !this.seen("s10");
         this.start("s10", this.s10(first), first);
@@ -12817,16 +12984,127 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     talkLines(n) {
       return n.once && this.has(n.once) ? n.lines.slice(-1) : n.lines;
     }
+    /** 話しかけた吹き出しが開いているか（TEXT §5.1） */
+    talkOpen() {
+      return !!this.talkB;
+    }
+    /** ↑ で話しかける（TEXT §5.1）: 1 文ずつ出し、↑ で次の文、最後の文の ↑ で閉じる。時間では消えない。ロックはしない */
     talk(n) {
       const ids = this.talkLines(n);
-      if (this.qSay.length || this.caps.some((c) => c.kind === "say" && c.who === n.id && !c.done)) return;
-      ids.forEach((id) => this.say(n.id, id, 2.5, false));
+      if (this.talkB || !ids.length) return;
+      this.g.textQ.suspend((it) => it.kind === "auto" || it.kind === "voice");
+      this.talkB = { npc: n.id, ids, i: 0, cap: this.talkCap(n, ids[0]) };
       if (n.once) this.setFlag(n.once);
       this.g.tele.emit("npcTalk", { id: n.id, room: this.g.room.def.id, line: ids[0] });
     }
-    /** タッチの 1 タップ（ロック中だけ）: 飛ばすの札なら飛ばす、それ以外は送り。'pass' は通常のタッチへ */
-    touchTap(lx, ly, tag2) {
-      if (!this.locked) return "pass";
+    talkCap(n, id) {
+      const c = { id, kind: "say", lines: this.fill(LINES[id] ?? []), who: n.id, t: 0, delay: 0, full: false, fullT: 0, talk: true, gone: -1, locked: false };
+      this.caps = this.caps.filter((x) => !x.talk);
+      this.caps.push(c);
+      this.g.tele.emit("captionShown", { id });
+      this.logAdd({ id, kind: "say", who: this.speakerOf(n.id) });
+      return c;
+    }
+    /** 話しかけた吹き出しの送り（↑・吹き出しのタップ）。受付は §2.3 と同じ */
+    talkAdvance(input2) {
+      const b = this.talkB;
+      if (!b) return;
+      const c = b.cap;
+      if (!c.full) {
+        if (c.t >= ADV_FIRST) {
+          c.full = true;
+          c.fullT = c.t;
+        }
+        return;
+      }
+      if (c.t - c.fullT < ADV_GUARD) return;
+      this.g.tele.emit("captionAdvance", { id: c.id, input: input2, tFull: +c.fullT.toFixed(2), tPress: +c.t.toFixed(2), talk: true });
+      c.gone = 0;
+      b.i++;
+      const n = this.npcs.find((q) => q.id === b.npc);
+      if (b.i < b.ids.length && n) b.cap = this.talkCap(n, b.ids[b.i]);
+      else this.talkB = null;
+    }
+    /** 吹き出しを閉じる（離れた・部屋を出た・ロックが始まった）。残りの文は帳に入る */
+    closeTalk() {
+      const b = this.talkB;
+      if (!b) return;
+      this.talkB = null;
+      b.cap.gone = 0;
+      for (let i = b.i + 1; i < b.ids.length; i++) this.logAdd({ id: b.ids[i], kind: "say", who: this.speakerOf(b.npc) });
+    }
+    /** 住人の入室の一言（時間で消える文のキュー: TEXT §3。出なかった一言は「言った」に数えない） */
+    autoLine(n, id, onceKey) {
+      const g2 = this.g, room = g2.room.def.id;
+      const c = { id, kind: "say", lines: this.fill(LINES[id] ?? []), who: n.id, t: 0, delay: 0, full: false, fullT: 0, gone: -1, locked: false };
+      const it = {
+        kind: "auto",
+        key: "auto:" + n.id + ":" + id,
+        def: 2.5,
+        hold: 2.5,
+        t: 0,
+        carry: false,
+        count: () => charCount(c.lines.join("")),
+        type: (dt, resumed) => {
+          if (resumed) {
+            c.full = true;
+            return true;
+          }
+          c.t += dt;
+          if (!c.full && (c.t - c.delay) * CHAR_RATE >= c.lines.join("").length) {
+            c.full = true;
+            c.fullT = c.t;
+          }
+          return c.full;
+        },
+        onShow: (x) => {
+          c.lines = this.fill(LINES[id] ?? []);
+          c.t = 0;
+          c.gone = -1;
+          c.full = !!x.resumed;
+          c.fullT = 0;
+          c.timed = x;
+          this.caps = this.caps.filter((q) => q !== c);
+          this.caps.push(c);
+          if (!c.shown) {
+            c.shown = true;
+            g2.tele.emit("captionShown", { id });
+            g2.tele.emit("npcTalk", { id: n.id, room, auto: true });
+            this.logAdd({ id, kind: "say", who: this.speakerOf(n.id) });
+          }
+        },
+        onHide: (_x, why) => {
+          if (why === "end") this.caps = this.caps.filter((q) => q !== c);
+          else {
+            c.timed = void 0;
+            this.caps = this.caps.filter((q) => q !== c);
+          }
+        },
+        onDrop: () => {
+          this.runOnce.delete(onceKey);
+        }
+      };
+      g2.textQ.push(it);
+    }
+    speakerOf(npcId) {
+      const n = this.npcs.find((q) => q.id === npcId);
+      return n?.name ?? SPEAKER[n?.who ?? npcId] ?? void 0;
+    }
+    /** 台詞の中の操作名を今の表記で埋める（出した時の表記で数える: TEXT §1） */
+    fill(lines) {
+      return lines.map((l) => fillKeys(l, this.g.input));
+    }
+    /** タッチの 1 タップ。ロック中: 飛ばすの札なら飛ばす、それ以外は送り（スティック・ボタンの当たりは呼ぶ側が除く）。
+     *  ロックなし: 話しかけた吹き出しの上（±8 論理 px）なら送り（TEXT §5.1）。'pass' は通常のタッチへ */
+    touchTap(lx, ly, tag2, talkRect2) {
+      if (!this.locked) {
+        const r = talkRect2;
+        if (this.talkB && r && lx >= r.x - 8 && lx <= r.x + r.w + 8 && ly >= r.y - 8 - 7 && ly <= r.y + r.h + 8) {
+          this.talkAdvance("tap");
+          return "advance";
+        }
+        return "pass";
+      }
       if (tag2 && lx >= tag2.x - 6 && lx <= tag2.x + tag2.w + 6 && ly >= tag2.y - 6 && ly <= tag2.y + tag2.h + 6) {
         this.skip();
         return "skip";
@@ -12837,7 +13115,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     // ---------------------------------------------------------------- 実行
     start(id, steps, first, instant = false) {
       if (this.scene) this.finish(true);
-      const sc = { id, story: this, runner: null, t: 0, first, locked: false, skipped: false, room: this.g.room?.def.id ?? "", tweens: [], auto: this.auto || instant, lockT: 0 };
+      const sc = { id, story: this, runner: null, t: 0, first, locked: false, skipped: false, room: this.g.room?.def.id ?? "", tweens: [], auto: this.auto || instant, lockT: 0, waitT: 0 };
       sc.runner = new Runner(steps, sc);
       this.scene = sc;
       this.g.tele.emit("cutsceneStart", { id, first, room: sc.room, auto: sc.auto || void 0 });
@@ -12859,11 +13137,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
             lines: s.t === "caption" && s.lines || LINES[s.id] || [],
             who: s.t === "say" ? s.who : void 0,
             t: 1,
-            dur: 2,
+            delay: 0,
             full: true,
+            fullT: 0,
+            gone: -1,
             locked: false,
-            done: false,
-            ...s.t === "caption" ? { emblem: s.emblem, mem: s.mem, vs: s.vs ?? (s.kind === "voice" ? voiceStageOf(s.beat?.k ?? this.g.knotCount()) : void 0) } : {}
+            ...s.t === "caption" ? { emblem: s.emblem, mem: s.mem, pic: s.pic, picMem: s.picMem, vs: s.vs ?? (s.kind === "voice" ? voiceStageOf(s.beat?.k ?? this.g.knotCount()) : void 0) } : {}
           }));
         }
       };
@@ -12884,14 +13163,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       if (!sc) return;
       const leave = instant && why === "leave" && !sc.auto;
       if (instant) {
-        sc.skipped = why === "skip" && !sc.auto && sc.runner.pc < sc.runner.steps.length;
+        const pending = sc.runner.pc < sc.runner.steps.length || !!this.waitCap && this.waitCap.scene === sc.id;
+        sc.skipped = why === "skip" && !sc.auto && pending;
         sc.runner.update(0, true, leave);
         for (const tw of sc.tweens) tw.set(tw.to);
       }
       this.scene = null;
-      this.caps = this.caps.filter((c) => c.scene !== sc.id || (!instant || why === "leave") && (c.kind !== "say" || !!c.free && !instant));
-      if (instant) this.qSay = this.qSay.filter((c) => c.scene !== sc.id || !c.free);
-      this.qTop = this.qTop.filter((c) => c.scene !== sc.id || !instant || why === "leave");
+      if (this.waitCap && this.waitCap.scene === sc.id) this.waitCap = null;
+      this.caps = this.caps.filter((c) => c.scene !== sc.id || !instant && c.gone >= 0);
       const wasLocked = sc.locked;
       sc.locked = false;
       this.hideBoss(false);
@@ -12906,15 +13185,16 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         this.g.input.clearAll();
         this.postUnlockT = 0.2;
       }
-      this.g.tele.emit("cutsceneEnd", { id: sc.id, skipped: sc.skipped, dur: Math.round(sc.t * 100) / 100, lock: Math.round(sc.lockT * 100) / 100, auto: sc.auto || void 0, left: instant && why === "leave" || void 0 });
+      this.g.tele.emit("cutsceneEnd", { id: sc.id, skipped: sc.skipped, dur: Math.round(sc.t * 100) / 100, lock: Math.round(sc.lockT * 100) / 100, wait: Math.round(sc.waitT * 100) / 100, auto: sc.auto || void 0, left: instant && why === "leave" || void 0 });
       this.syncObjective();
     }
-    /** ステップ 1 つを実行。'say' を返したら送り待ち */
+    /** ステップ 1 つを実行 */
     exec(st, sc, instant, leave = false) {
       const g2 = this.g;
+      void leave;
       switch (st.t) {
         case "lock":
-          if (!instant) sc.locked = true;
+          if (!instant && !sc.locked) this.lockOn(sc);
           break;
         case "unlock":
           if (sc.locked) {
@@ -12942,18 +13222,46 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           if (!instant) sfx(st.name);
           break;
         case "say":
-          if (instant) break;
-          if (st.free) {
-            this.say(st.who, st.id, sayDur(LINES[st.id] ?? []), false, sc.id);
-            this.qSay[this.qSay.length - 1].free = true;
+          if (instant) {
+            if (!sc.auto) this.logAdd({ id: st.id, kind: "say", who: this.speakerOf(st.who), mark: "skip" });
             break;
           }
-          this.say(st.who, st.id, sc.locked ? sayDur(LINES[st.id] ?? []) : st.s, sc.locked, sc.id, st.lead);
-          return "say";
-        case "caption":
-          if (instant && !leave) break;
-          this.caption(st.kind, st.id, st.lines ?? LINES[st.id] ?? [], st.s, sc.id, st.beat, sc.locked, { emblem: st.emblem, mem: st.mem, vs: st.vs, pic: st.pic, onShow: st.onShow });
+          if (!sc.locked) this.lockOn(sc);
+          this.showWait({ id: st.id, scene: sc.id, kind: "say", lines: this.fill(LINES[st.id] ?? []), who: st.who, t: 0, delay: 0, full: false, fullT: 0, wait: true, gone: -1, locked: true });
           break;
+        case "caption": {
+          const kind = st.kind, mk = kind === "memory" ? st.mem : st.picMem;
+          if (instant) {
+            if (!sc.auto) this.logAdd({ id: st.id, kind, mark: "skip", pic: st.pic ?? (kind === "memory" ? st.mem : void 0) });
+            break;
+          }
+          if (!sc.locked) this.lockOn(sc);
+          const c = {
+            id: st.id,
+            scene: sc.id,
+            kind,
+            lines: this.fill(st.lines ?? LINES[st.id] ?? []),
+            t: 0,
+            delay: kind === "memory" || st.pic || mk ? 0.4 : 0,
+            full: false,
+            fullT: 0,
+            wait: true,
+            gone: -1,
+            locked: true,
+            beat: st.beat,
+            emblem: st.emblem,
+            mem: st.mem,
+            vs: st.vs,
+            pic: st.pic,
+            picMem: st.picMem,
+            onShow: st.onShow
+          };
+          if (kind === "voice" && !c.vs) c.vs = voiceStageOf(st.beat?.k ?? this.g.knotCount());
+          void mk;
+          this.showWait(c);
+          break;
+        }
+        case "await":
         case "waitCap":
           break;
         case "actor": {
@@ -13075,27 +13383,29 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       const r = this.g.room;
       return { x: Math.max(0, Math.min(r.pw - VIEW_W, x)), y: Math.max(0, Math.min(r.ph - VIEW_H, y)) };
     }
-    // ---------------------------------------------------------------- 詞書（W4）
-    say(who, id, dur, locked, scene, lead) {
-      const c = { id, scene, kind: "say", lines: LINES[id] ?? [], who, t: 0, dur, full: false, locked, done: false, lead };
-      this.lastCap = c;
-      if (locked) {
-        this.caps = this.caps.filter((x) => x.kind !== "say");
-        this.caps.push(c);
-        this.g.tele.emit("captionShown", { id });
-      } else this.qSay.push(c);
+    // ---------------------------------------------------------------- 詞書（W4・TEXT §2）
+    /** ロックを始める: 出ている時間で消える文は中断、話しかけた吹き出しは閉じる、押されていた送りの入力は離すまで数えない */
+    lockOn(sc) {
+      sc.locked = true;
+      const inp = this.g.input;
+      this.heldAtLock = new Set(["jump", "up", "ok"].filter((a) => inp.held(a)));
+      this.g.textQ.suspend();
+      this.closeTalk();
     }
-    caption(kind, id, lines, dur, scene, beat, front = false, ex = {}) {
-      const c = { id, scene, kind, lines, t: 0, dur, full: false, locked: false, done: false, beat, ...ex };
-      if (kind === "voice" && !c.vs) c.vs = voiceStageOf(beat?.k ?? this.g.knotCount());
-      if (front) this.qTop.unshift(c);
-      else this.qTop.push(c);
+    /** 送り待ちの文を出す（場面に 1 つ。前の文は送り済み） */
+    showWait(c) {
+      this.waitCap = c;
+      this.caps = this.caps.filter((x) => !(x.wait && x.gone < 0));
+      this.showCap(c);
     }
-    /** その場面の帯 id が出て s 秒たったか（もうキューにも画面にも無ければ true） */
+    /** その場面にまだ送られていない文があるか */
+    pending(sc) {
+      return !!this.waitCap && this.waitCap.scene === sc.id;
+    }
+    /** その場面の帯 id が出て s 秒たったか（もう画面に無ければ true） */
     capPassed(id, s, scene) {
-      const c = this.caps.find((x) => x.id === id && x.scene === scene);
-      if (c) return c.t >= s;
-      return !this.qTop.some((x) => x.id === id && x.scene === scene);
+      const c = this.caps.find((x) => x.id === id && x.scene === scene && x.gone < 0);
+      return c ? c.t >= s : true;
     }
     /** 物語の拍の計測（STORY SW6・§11.1） */
     beat(id, kind, k = this.shown().knots, extra) {
@@ -13110,38 +13420,48 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         if (c.onShow.sfx) sfx(c.onShow.sfx);
         if (c.onShow.shake) this.g.shake(c.onShow.shake);
       }
+      this.logAdd({ id: c.id, kind: c.kind, who: c.who ? this.speakerOf(c.who) : void 0, pic: c.pic ?? (c.kind === "memory" ? c.mem : c.picMem) });
     }
     dropCap(c) {
       this.caps = this.caps.filter((x) => x !== c);
     }
-    /** 取得帯・ボス名帯・刺繍文・地図が出ている間は新しい帯を出さない（キューで待つ） */
-    capBlocked() {
-      const g2 = this.g;
-      return !!g2.banner || g2.bossBannerT > 0 || g2.mode !== "play" || g2.freezeT > 0;
-    }
+    /** 送り待ち・話しかけの文の字送りと、送った文の薄れ（時間で消える文はキューが進める） */
     updateCaps(dt) {
       for (const c of this.caps) {
+        if (c.timed) continue;
+        if (c.gone >= 0) {
+          c.gone += dt;
+          continue;
+        }
         c.t += dt;
-        const n = c.lines.join("").length;
-        if (!c.full && c.t * 25 >= n) c.full = true;
-        if (!c.locked && c.t >= c.dur + (c.kind === "voice" ? 0.4 : 0.3)) c.done = true;
-        if (c.locked && c.t >= c.dur) c.done = true;
+        if (!c.full && (c.t - c.delay) * CHAR_RATE >= c.lines.join("").length) {
+          c.full = true;
+          c.fullT = c.t;
+        }
       }
-      this.caps = this.caps.filter((c) => !c.done || c.locked && c === this.lastCap && this.scene?.runner.cap === c);
-      if (this.capBlocked() && !this.locked) return;
-      if (this.qTop.length && !this.caps.some((c) => c.kind !== "say")) this.showCap(this.qTop.shift());
-      if (this.qSay.length && !this.caps.some((c) => c.kind === "say")) this.showCap(this.qSay.shift());
+      this.caps = this.caps.filter((c) => c.gone < 0 || c.gone < (c.kind === "voice" ? 0.4 : 0.3));
+      const b = this.talkB;
+      if (b) {
+        const n = this.npcs.find((q) => q.id === b.npc), p = this.g.player;
+        if (!n || Math.abs(p.cx - (n.ov?.x ?? n.x)) >= 48 || Math.abs(p.feet - n.feet) >= 48) this.closeTalk();
+      }
     }
-    /** ロック中の送り（新しく押した入力だけ。OPENING §4.1）: ① 字が出きっていなければ全部出す。② 出きっていて 1 字目から 0.6 秒たっていれば次へ
-     *  （最後の台詞は lead の分だけ短冊を残し、その間にうなずき → 解除） */
-    doAdvance() {
-      const c = this.scene?.runner.cap ?? null;
-      if (!c) return;
+    /** ロック中の送り（TEXT §2.2・§2.3。跳・↑・Enter（ok）・タップ。攻撃は送りにしない）:
+     *  ① 1 字目から 0.2 秒たった後の押下で全文を出す。② 全文が出てから 0.5 秒たった後の押下で次へ（① の押下は ② に数えない） */
+    doAdvance(input2) {
+      const c = this.waitCap;
+      if (!c || c.gone >= 0) return;
       if (!c.full) {
-        c.full = true;
+        if (c.t - c.delay >= ADV_FIRST) {
+          c.full = true;
+          c.fullT = c.t;
+        }
         return;
       }
-      if (c.t >= SAY_MIN) c.dur = Math.min(c.dur, c.t + (c.lead ?? 0));
+      if (c.t - c.fullT < ADV_GUARD) return;
+      this.g.tele.emit("captionAdvance", { id: c.id, input: input2, tFull: +c.fullT.toFixed(2), tPress: +c.t.toFixed(2) });
+      c.gone = 0;
+      this.waitCap = null;
     }
     // ---------------------------------------------------------------- 毎ステップ（Game.step から）
     /** ロック中の入力（中断を開かず飛ばすに使う）。true なら Game.step はこのステップの通常の入力処理をしない */
@@ -13153,7 +13473,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         }
         this.skipArm = 2;
       }
-      if (inp.pressed("jump") || inp.pressed("attack") || inp.pressed("up") || this.advance) this.doAdvance();
+      for (const a of [...this.heldAtLock]) if (!inp.held(a)) this.heldAtLock.delete(a);
+      const src = ["jump", "up", "ok"].find((a) => inp.pressed(a) && !this.heldAtLock.has(a));
+      if (src || this.advance) this.doAdvance(src ?? "tap");
       this.advance = false;
       inp.consume("pause");
       inp.consume("map");
@@ -13179,11 +13501,22 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           this.tugU = 0;
         }
       } else this.tugT = Math.min(this.tugT, 20);
+      if (!this.scene && this.postGo && g2.mode === "play" && g2.fadeT <= 0.1 && g2.freezeT <= 0) {
+        const pp = this.postGo;
+        this.postGo = null;
+        this.postNow(pp);
+      }
       if (!this.scene && g2.mode === "play" && !g2.bossActive && g2.fadeT <= 0.1 && g2.freezeT <= 0) this.triggers();
       const sc = this.scene;
       if (sc) {
         sc.t += dt;
         if (sc.locked) sc.lockT += dt;
+        const w = this.waitCap;
+        if (sc.runner.blocked) {
+          sc.runner.blockT += dt;
+          if (w && w.t >= w.delay) sc.waitT += dt;
+        }
+        if (this.autoAdv !== null && w && w.full && w.t - w.fullT >= ADV_GUARD + this.autoAdv) this.doAdvance("auto");
         for (const tw of sc.tweens) {
           tw.t += dt;
           const k2 = Math.min(1, tw.t / tw.dur);
@@ -13261,42 +13594,122 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       if (this.auto) return false;
       const first = !this.seen("end");
       const sheets = ENDING_SHEETS.map((e) => e.dur[first ? 0 : 1]);
-      this.endingPre = { t: 0, dur: sheets.reduce((a, b) => a + b, 0), sheet: 0, st: 0, sheets, first };
+      this.endingPre = { t: 0, dur: sheets.reduce((a, b) => a + b, 0), sheet: 0, st: 0, sheets, first, sub: 0, ct: -(first ? 0.45 : 0.2), full: false, fullT: 0, waitT: 0 };
       this.markSeen("end");
       this.g.tele.emit("cutsceneStart", { id: "end", first });
       this.beat(ENDING_SHEETS[0].id, "ending");
+      this.logAdd({ id: "end1", kind: "narr" });
+      if (!first) this.logSeen(["end1v"], "voice");
       return true;
     }
-    /** いまの枚の文（main の描画用） */
+    /** いまの枚の文（main の描画用。TEXT §2.6）: chars は本文の出した字数、voice は end1v（一枚目の 2 つ目の送りの後）、
+     *  wait は送り待ちの印（全文＋0.5 秒から。値は印が出てからの秒）、next は「次へ」の札（印から 2.5 秒） */
     endingLines() {
       const e = this.endingPre;
       if (!e) return null;
-      const id = ENDING_SHEETS[e.sheet].id;
-      return { id, lines: LINES[id] ?? [], voice: id === "end1" && e.first ? LINES.end1v : null };
+      const id = ENDING_SHEETS[e.sheet].id, n = Math.max(0, Math.floor(e.ct * CHAR_RATE));
+      const voice = id === "end1" && e.sub >= 1 ? LINES.end1v.map((l) => fillKeys(l, this.g.input)) : null;
+      const wait = e.full && e.ct - e.fullT >= ADV_GUARD ? e.ct - e.fullT - ADV_GUARD : -1;
+      return {
+        id,
+        lines: LINES[id] ?? [],
+        voice,
+        chars: e.sub >= 1 ? Infinity : e.full ? Infinity : n,
+        vchars: e.sub >= 1 ? e.full ? Infinity : n : 0,
+        wait,
+        next: wait >= NEXT_CARD ? hintText("nextCard", this.g.input) : null
+      };
     }
-    /** エンディングを進める。跳・攻・↑・クリック・タップで次の枚、中断（Esc・Start）で全部飛ばす。終わったら（飛ばしたら）true */
+    /** エンディングを進める（TEXT §2.6）。3 枚とも送り待ち: 跳・↑・Enter（ok）・タップで ①/②、中断（Esc・Start）で全部飛ばす。終わったら（飛ばしたら）true */
     stepEnding(dt, inp) {
       const e = this.endingPre;
       if (!e) return true;
       e.t += dt;
-      e.st += dt;
-      const all = inp.pressed("pause");
-      const next = inp.pressed("jump") || inp.pressed("attack") || inp.pressed("up");
-      if (all || e.st >= e.sheets[e.sheet] || next && e.st >= 0.25) {
-        if (!all && e.sheet < e.sheets.length - 1) {
-          e.sheet++;
-          e.st = 0;
-          inp.clearAll();
-          this.beat(ENDING_SHEETS[e.sheet].id, "ending");
-          return false;
-        }
-        const skipped = e.t < e.dur - 0.05 && (all || next);
-        this.g.tele.emit("cutsceneEnd", { id: "end", skipped, dur: Math.round(e.t * 100) / 100, sheet: e.sheet });
-        this.endingPre = null;
-        inp.clearAll();
-        return true;
+      e.st = Math.min(e.st + dt, Math.max(e.st, e.sheets[e.sheet]));
+      e.ct += dt;
+      const el = this.endingLines(), n = (e.sub >= 1 ? el.voice ?? [] : el.lines).join("").length;
+      if (!e.full && e.ct * CHAR_RATE >= n) {
+        e.full = true;
+        e.fullT = e.ct;
       }
-      return false;
+      if (e.full) e.waitT += dt;
+      if (inp.pressed("pause")) return this.endEnding(inp, true);
+      const press = ["jump", "up", "ok"].find((a) => inp.pressed(a)) ?? (this.advance ? "tap" : null);
+      this.advance = false;
+      let go = !!press;
+      if (!go && this.autoAdv !== null && e.full && e.ct - e.fullT >= ADV_GUARD + this.autoAdv) go = true;
+      if (!go) return false;
+      if (!e.full) {
+        if (e.ct >= ADV_FIRST) {
+          e.full = true;
+          e.fullT = e.ct;
+        }
+        return false;
+      }
+      if (e.ct - e.fullT < ADV_GUARD) return false;
+      this.g.tele.emit("captionAdvance", { id: e.sub >= 1 ? "end1v" : el.id, input: press ?? "auto", tFull: +e.fullT.toFixed(2), tPress: +e.ct.toFixed(2) });
+      inp.clearAll();
+      if (el.id === "end1" && e.sub === 0 && e.first) {
+        e.sub = 1;
+        e.ct = 0;
+        e.full = false;
+        e.fullT = 0;
+        this.logAdd({ id: "end1v", kind: "voice" });
+        return false;
+      }
+      if (e.sheet < e.sheets.length - 1) {
+        e.sheet++;
+        e.st = 0;
+        e.sub = 0;
+        e.ct = -(e.first ? 0.45 : 0.2);
+        e.full = false;
+        e.fullT = 0;
+        this.beat(ENDING_SHEETS[e.sheet].id, "ending");
+        this.logAdd({ id: ENDING_SHEETS[e.sheet].id, kind: "narr" });
+        return false;
+      }
+      return this.endEnding(inp, false);
+    }
+    endEnding(inp, skipped) {
+      const e = this.endingPre;
+      if (skipped) for (let i = e.sheet + 1; i < ENDING_SHEETS.length; i++) this.logAdd({ id: ENDING_SHEETS[i].id, kind: "narr", mark: "skip" });
+      this.g.tele.emit("cutsceneEnd", { id: "end", skipped, dur: Math.round(e.t * 100) / 100, wait: Math.round(e.waitT * 100) / 100, sheet: e.sheet });
+      this.endingPre = null;
+      inp.clearAll();
+      return true;
+    }
+    // ---------------------------------------------------------------- 詞書の帳（TEXT §7）
+    /** 帳に入れる（新しい順。同じ id が既にあれば先頭へ移す。80 件まで） */
+    logAdd(e) {
+      if (this.auto && this.scene?.auto) return;
+      const log = this.g.st.log;
+      const i = log.findIndex((x) => x.id === e.id);
+      if (i >= 0) log.splice(i, 1);
+      const ent = { id: e.id, kind: e.kind, k: this.g.knotCount() };
+      if (e.who) ent.who = e.who;
+      if (e.mark) ent.mark = e.mark;
+      if (e.pic !== void 0) ent.pic = e.pic;
+      log.unshift(ent);
+      if (log.length > LOG_MAX) log.length = LOG_MAX;
+    }
+    /** 2 回目以降の周回で省いた文（印「前に見た」） */
+    logSeen(ids, kind, pic, who) {
+      for (const id of ids) this.logAdd({ id, kind, mark: "seen", pic, who: who ? SPEAKER[who] : void 0 });
+    }
+    /** 帳の文（今の表記で埋める）: 取得は名＋説明、手ほどきは短冊の文、撃破は「結び目「X」を縫い留めた」 */
+    logText(e) {
+      const inp = this.g.input;
+      if (e.id.startsWith("item:")) {
+        const id = e.id.slice(5), it = ITEM_BY_ID[id];
+        return [it?.name ?? id, itemDesc(id, inp)];
+      }
+      if (e.id.startsWith("lesson:")) return [this.g.lessonText(e.id.slice(7))];
+      if (e.id.startsWith("kill:")) {
+        const b = BOSSES[e.id.slice(5)]?.name ?? e.id.slice(5);
+        return [`\u7D50\u3073\u76EE\u300C${b}\u300D\u3092\u7E2B\u3044\u7559\u3081\u305F`];
+      }
+      const l = e.id === "voiceB1" ? [VOICE.B1] : e.id.startsWith("voice") && VOICE_K[+e.id.slice(5)] ? VOICE_K[+e.id.slice(5)] : LINES[e.id];
+      return (l ?? [e.id]).map((x) => fillKeys(x, inp));
     }
     // ---------------------------------------------------------------- 描画に渡す（OpView）
     guideVisible() {
@@ -13340,9 +13753,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         v.omen = sv.omen;
         if (id === "A1_01") v.omenRoom = { x0: 9 * TILE, x1: 18 * TILE, yCeil: 8 * TILE, yFloor: 15 * TILE };
       }
-      const npcs = [], near = this.locked ? null : this.nearestNpc(), mark = this.talkMark();
+      const tg = this.locked || this.talkB ? null : g2.upTarget(), mark = this.talkMark();
+      const npcs = [], near = tg?.npc ? { n: tg.npc } : null;
       for (const n of this.visibleNpcs()) {
-        const x = n.ov?.x ?? n.x, moving = !!n.ov?.mv, talking = this.caps.some((c) => c.kind === "say" && c.who === n.id && !c.full);
+        const x = n.ov?.x ?? n.x, moving = !!n.ov?.mv, talking = this.caps.some((c) => c.kind === "say" && c.who === n.id && !c.full && c.gone < 0);
         let pose = n.flinchT > 0 ? "flinch" : moving ? n.who === "yori" ? "hurry" : "idle" : n.ov?.pose ?? (talking ? "talk" : this.actOf(n, ph));
         if (n.who === "crowd" && sv.crowd) pose = sv.crowd;
         const nv = { who: n.who, x: n.who === "crowd" ? x - 8 : x, yFeet: n.feet, pose, u: n.flinchT > 0 ? 1 - n.flinchT / 0.25 : n.ov?.u ?? 0, facing: n.facing, n: n.n, seed: n.x, mark: near?.n === n && g2.mode === "play" ? mark : void 0 };
@@ -13431,24 +13845,37 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     capView(c) {
       const g2 = this.g, inp = g2.input;
-      const lines = c.lines.map((l) => fillKeys(l, inp));
-      const out = c.locked ? 0 : Math.max(0, (c.t - c.dur) / (c.kind === "voice" ? 0.4 : 0.3));
-      const cv = { kind: c.kind, lines, chars: c.full ? Infinity : Math.floor(c.t * 25), inT: c.t, outK: Math.min(1, out) };
+      const lines = c.lines;
+      const it = c.timed;
+      const out = c.gone >= 0 ? c.gone / (c.kind === "voice" ? 0.4 : 0.3) : it && it.full && it.t > it.hold ? (it.t - it.hold) / (c.kind === "voice" ? 0.4 : 0.3) : 0;
+      const cv = { kind: c.kind, lines, chars: c.full ? Infinity : Math.max(0, Math.floor((c.t - c.delay) * CHAR_RATE)), inT: c.t, outK: Math.min(1, out) };
       if (c.emblem) cv.emblem = c.emblem;
       if (c.mem) cv.memory = c.mem;
       if (c.pic) cv.scene = c.pic;
       if (c.vs && c.vs > 1) cv.voiceStage = c.vs;
+      if (c.picMem) cv.picMem = c.picMem;
       if (c.kind === "say") {
         const n = this.npcs.find((q) => q.id === c.who);
         cv.speaker = SPEAKER[n?.who ?? c.who ?? ""] ?? void 0;
         if (n?.name) cv.speaker = n.name;
         if (n) cv.anchor = { x: (n.ov?.x ?? n.x) - g2.cam.x, y: n.feet - headTop(n.who) - g2.cam.y };
-        cv.wait = c.locked;
+      }
+      if ((c.wait || c.talk) && c.gone < 0 && c.full && c.t - c.fullT >= ADV_GUARD) {
+        cv.wait = true;
+        cv.waitT = c.t - c.fullT - ADV_GUARD;
+        if (cv.waitT >= NEXT_CARD && c.wait) cv.next = hintText("nextCard", inp);
+        if (c.talk) cv.next = void 0;
       }
       return cv;
     }
+    /** 話しかけた吹き出しの画面の矩形（タッチの送り用。描画側の captionRect で作る: main から渡す） */
+    talkCapView() {
+      const b = this.talkB;
+      return b ? this.capView(b.cap) : null;
+    }
     /** テスト・プレイテスター用の状態（__mv.op.state） */
     state() {
+      const q = this.g.textQ;
       return {
         scene: this.scene?.id ?? null,
         locked: this.locked,
@@ -13457,14 +13884,17 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         flags: [...this.flags],
         seen: [...this.seenSet],
         objective: this.shownObj?.text ?? null,
-        captions: this.caps.map((c) => ({ id: c.id, kind: c.kind, lines: c.lines })),
+        captions: this.caps.filter((c) => c.gone < 0).map((c) => ({ id: c.id, kind: c.kind, lines: c.lines })),
         npcs: this.visibleNpcs().map((n) => ({ id: n.id, who: n.who, x: Math.round(n.ov?.x ?? n.x) })),
         rift: this.riftStage(),
         endingPre: this.endingPre && { t: this.endingPre.t, dur: this.endingPre.dur, sheet: this.endingPre.sheet, sheetT: this.endingPre.st, sheets: [...this.endingPre.sheets] },
         skipArmed: this.skipArm > 0,
         k: this.shown().knots,
         stage: this.stage(),
-        queued: this.qTop.map((c) => c.id)
+        queued: q.q.map((x) => x.key),
+        waiting: !!this.scene?.runner.blocked || !!this.endingPre,
+        waitT: Math.round((this.scene?.runner.blocked ? this.scene.runner.blockT : 0) * 100) / 100,
+        talk: this.talkB ? this.talkB.cap.id : null
       };
     }
   };
@@ -13501,7 +13931,6 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.exits = [];
       this.boss = null;
       this.bossActive = false;
-      this.bossBannerT = 0;
       this.cam = { x: 0, y: 0 };
       this.shakeT = 0;
       this.mode = "title";
@@ -13512,8 +13941,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.freezeT = 0;
       /** 下突きの跳ね返りのヒットストップ（残りフレーム数。CB-1 §3.5.2） */
       this.hitStopF = 0;
+      /** 反応のトースト（TEXT §3: 時間で消える文のキューから 1 本だけ）。t は出てからの秒、hold は H */
       this.toast = null;
+      /** 取得帯（名＋説明の 2 行。tutorial は帯が消えた直後に手ほどきの短冊へ: TEXT §3.4）。t は停止の後からの秒、hold は H */
       this.banner = null;
+      /** ボス名の帯の出てからの秒（0 は出ていない）と H */
+      this.bossBannerHold = 0;
+      /** 手ほどきの短冊（TEXT §4）: できるまで残す。t は操作時間、done は「できた」の光り（0.4 秒） */
+      this.lesson = null;
+      this.lessonQ = [];
       this.loreText = null;
       this.speed = 1;
       this.passedSession = /* @__PURE__ */ new Set();
@@ -13532,6 +13968,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.input = input2;
       this.tele = new Telemetry(() => this.st.playTimeSec);
       this.story = new Story(this);
+      this.textQ = new TextQueue((it) => this.mode === "play" && !this.story.locked && (!this.story.talkOpen() || T_PRIO[it.kind] <= 3));
+      this.textQ.onSuspend = (it) => this.tele.emit("captionSuspend", { id: it.key });
+    }
+    /** ボス名の帯の出てからの秒（0 = 出ていない。キューが出している間だけ > 0）と H（bossBannerHold） */
+    get bossBannerT() {
+      const c = this.textQ?.cur;
+      return c && c.kind === "boss" ? c.t + 1e-4 : 0;
     }
     // ---------------------------------------------------------------- 開始・ロード
     /** 周回ごとの一時状態を初期化（レビュー 重-2 / 軽-4） */
@@ -13541,6 +13984,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.freezeT = 0;
       this.fadeT = 0;
       this.hitStopF = 0;
+      this.textQ.clear();
+      this.lesson = null;
+      this.lessonQ = [];
       this.banner = null;
       this.loreText = null;
       this.toast = null;
@@ -13597,11 +14043,18 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.buildGates(def);
       this.player.place(px, py);
       this.player.holdBlock = 0;
-      if (this.banner) this.banner.t = Math.max(this.banner.t, 3.2);
+      this.textQ.leaveRoom();
+      if (this.lesson && (this.lesson.key === "dyeField" || this.lesson.key === "windField")) this.finishLesson(false);
+      this.lessonQ = this.lessonQ.filter((k) => k !== "dyeField" && k !== "windField");
       this.st.visited.add(id);
       this.tele.emit("roomEnter", { room: id, area: def.area, first, how });
       if (first) writeSave(this.st);
       this.story.onEnterRoom(def, first);
+      const bp = def.entities.find((e) => e.kind === "boss")?.props;
+      if (bp && !this.st.bosses.has(bp.id)) {
+        if (bp.dyeField && !this.st.has("A07")) this.addLesson("dyeField");
+        if (bp.windField && !this.st.has("A08")) this.addLesson("windField");
+      }
       this.snapCamera();
       this.fadeT = how === "spawn" ? 0.4 : 0.2;
     }
@@ -13737,10 +14190,6 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     step(dt) {
       const inp = this.input;
       this.tele.rt += dt;
-      if (this.toast) {
-        this.toast.t -= dt;
-        if (this.toast.t <= 0) this.toast = null;
-      }
       if (this.mode === "lore") {
         if (inp.pressed("up") || inp.pressed("jump") || inp.pressed("attack") || inp.pressed("pause")) {
           this.loreText = null;
@@ -13761,7 +14210,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           return;
         }
         this.endingT += dt;
-        if (this.endingT > 7 && (inp.pressed("jump") || inp.pressed("attack") || inp.pressed("pause"))) {
+        if (this.endingT > 7 && (inp.pressed("jump") || inp.pressed("attack") || inp.pressed("ok") || inp.pressed("pause"))) {
           this.mode = "title";
           inp.clearAll();
         }
@@ -13799,15 +14248,12 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         this.fadeT -= dt;
         if (this.fadeT > 0.1) return;
       }
-      if (this.banner) {
-        this.banner.t += dt;
-        if (this.banner.t > 3.2 && (!this.banner.tutorial || this.banner.t > 4)) {
-          const id = this.banner.id;
-          this.banner = null;
-          this.story.onBannerGone(id);
-        }
+      if (this.story.locked) this.textQ.suspend();
+      else {
+        this.textQ.tick(dt);
+        this.textQ.pump();
+        this.tickLesson(dt);
       }
-      if (this.bossBannerT > 0) this.bossBannerT -= dt;
       this.shakeT -= dt;
       const p = this.player;
       this.story.update(dt);
@@ -13949,7 +14395,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           b.vy = 0;
         }
         b.vx = 0;
-        if (!this.toast) this.showToast("\u3053\u306E\u5148\u306E\u5E03\u5730\u306F\u307E\u3060\u7E54\u3089\u308C\u3066\u3044\u306A\u3044\uFF08\u672A\u5B9F\u88C5\u30A8\u30EA\u30A2\uFF09", 2);
+        this.showToast("\u3053\u306E\u5148\u306E\u5E03\u5730\u306F\u307E\u3060\u7E54\u3089\u308C\u3066\u3044\u306A\u3044\uFF08\u672A\u5B9F\u88C5\u30A8\u30EA\u30A2\uFF09", 2);
         if (this.blockedToastRoom !== r.def.id && ex) {
           this.blockedToastRoom = r.def.id;
           this.tele.emit("blockedExit", { room: r.def.id, to: ex.to });
@@ -14003,15 +14449,15 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
             if (st.has(pr.key)) {
               this.openDoor(e);
               this.passGate(this.gates.find((g2) => g2.id === `${this.room.def.id}:door:${e.id}`));
-            } else if (!this.toast) this.showToast(`\u9320\u304C\u304B\u304B\u3063\u3066\u3044\u308B\uFF08${ITEM_BY_ID[pr.key]?.name ?? pr.key}\u304C\u5FC5\u8981\uFF09`, 1.5);
+            } else this.showToast(`\u9320\u304C\u304B\u304B\u3063\u3066\u3044\u308B\uFF08${ITEM_BY_ID[pr.key]?.name ?? pr.key}\u304C\u5FC5\u8981\uFF09`, 1.5);
           } else if (pr.knots) {
             const n = this.knotCount();
             if (n >= pr.knots) this.openDoor(e);
-            else if (!this.toast) this.showToast(`\u82AF\u306E\u9580\u306F\u56FA\u304F\u7D50\u3070\u308C\u3066\u3044\u308B\uFF08\u7D50\u3073\u76EE ${n}/${pr.knots}\uFF09`, 1.8);
+            else this.showToast(`\u82AF\u306E\u9580\u306F\u56FA\u304F\u7D50\u3070\u308C\u3066\u3044\u308B\uFF08\u7D50\u3073\u76EE ${n}/${pr.knots}\uFF09`, 1.8);
           } else if (pr.oneWay) {
             const fromRight = p.cx > e.x + e.w / 2;
             if (pr.oneWay === "R" === fromRight) this.openDoor(e);
-            else if (!this.toast) this.showToast("\u3053\u3061\u3089\u5074\u304B\u3089\u306F\u958B\u304B\u306A\u3044", 1.2);
+            else this.showToast("\u3053\u3061\u3089\u5074\u304B\u3089\u306F\u958B\u304B\u306A\u3044", 1.2);
           }
         } else if (e.kind === "shortcut" && !e.open) {
           if (overlap(e.x, e.y, e.w, e.h, p.b.x, p.b.y, p.b.w, p.b.h)) {
@@ -14039,11 +14485,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         g2.inside = ov;
         if (ov && g2.fromBelow && p.b.vy < 0) this.passGate(g2);
       }
-      if (inp.pressed("up") && p.b.onGround) {
-        const { best, bd } = this.examineEnt();
-        const npc = this.story.nearestNpc();
-        if (npc && (!best || npc.dx < bd)) this.story.talk(npc.n);
-        else if (best) this.interact(best);
+      if (inp.pressed("up")) {
+        if (this.story.talkOpen()) this.story.talkAdvance("up");
+        else if (p.b.onGround) {
+          const t = this.upTarget();
+          if (t?.npc) this.story.talk(t.npc);
+          else if (t?.ent) this.interact(t.ent);
+        }
       }
       for (const gr of this.grains) {
         const mag = st.has("P02") ? PHYS.magnetRadius : 0;
@@ -14080,18 +14528,86 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       }
       return { best, bd };
     }
+    /** ↑ が働く相手（TEXT §5.2）: 住人と物の両方が候補なら住人。ただしツムギの中心が物の中心から 8px 以内なら物。頭上の印もこの相手だけ */
+    upTarget() {
+      const { best } = this.examineEnt(), npc = this.story.nearestNpc();
+      if (npc && best) return Math.abs(this.player.cx - (best.x + 8)) <= 8 ? { ent: best } : { npc: npc.n };
+      if (npc) return { npc: npc.n };
+      if (best) return { ent: best };
+      return null;
+    }
     /** いま ↑ を押せば調べ（話し）になるか。上切りより「調べる」を優先するのに使う（CB-1 §3.5） */
     canExamine() {
+      if (this.story.talkOpen()) return true;
       if (!this.player.b.onGround) return false;
-      return !!this.examineEnt().best || !!this.story.nearestNpc();
+      return !!this.upTarget();
     }
-    /** 雑魚を倒した（Enemy.die）。初めての撃破で一度だけ上切り・下突きの手ほどき（CB-1 §3.5.2。導入演出のロック中は出さない） */
+    /** 雑魚を倒した（Enemy.die）。初めての撃破で一度だけ上切り（→ 下突き）の手ほどきの短冊（CB-1 §3.5.2・TEXT §4。導入演出のロック中は出さない） */
     onEnemyKilled() {
       const st = this.st;
       if (st.flags.has("strikeTaught") || this.story.locked || this.mode !== "play") return;
       st.flags.add("strikeTaught");
-      this.showHint("strike", 5);
+      this.addLesson("strikeUp");
       writeSave(st);
+    }
+    // ---------------------------------------------------------------- 手ほどきの短冊（TEXT §4）
+    /** 短冊の文（今の表記で。雛形は key） */
+    lessonText(key) {
+      if (key.startsWith("tut:")) return tutorialText(key.slice(4), this.input) ?? "";
+      return hintText(key, this.input);
+    }
+    addLesson(key) {
+      if (this.lesson?.key === key || this.lessonQ.includes(key)) return;
+      if (this.lesson) {
+        this.lessonQ.push(key);
+        return;
+      }
+      this.startLesson(key);
+    }
+    startLesson(key) {
+      const g2 = this;
+      this.lesson = { key, get text() {
+        return g2.lessonText(key);
+      }, t: 0, done: 0 };
+      this.story.logAdd({ id: "lesson:" + key, kind: "lesson" });
+      this.tele.emit("lessonShown", { key });
+    }
+    /** できた（done: 金の縁で 0.4 秒光って消える）か、上限・場面の終わりで消える */
+    finishLesson(done) {
+      const l = this.lesson;
+      if (!l || l.done > 0) return;
+      this.tele.emit("lessonDone", { key: l.key, done, t: Math.round(l.t * 10) / 10 });
+      if (done) {
+        l.done = 1e-4;
+        return;
+      }
+      this.lesson = null;
+      this.nextLesson(l.key);
+    }
+    nextLesson(prev2) {
+      if (prev2 === "strikeUp") this.lessonQ.unshift("strikeDown");
+      const k = this.lessonQ.shift();
+      if (k) this.startLesson(k);
+    }
+    tickLesson(dt) {
+      const l = this.lesson;
+      if (!l) return;
+      if (l.done > 0) {
+        l.done += dt;
+        if (l.done >= 0.4) {
+          this.lesson = null;
+          this.nextLesson(l.key);
+        }
+        return;
+      }
+      l.t += dt;
+      if (l.t >= 90) this.finishLesson(false);
+    }
+    /** その操作をした（能力 id・strikeUp・strikeDown）: 該当する短冊を「できた」に。待っている短冊からも外す */
+    lessonUse(what) {
+      const match = (k) => k === what || k === "tut:" + what || what === "A07" && k === "dyeField" || what === "A08" && k === "windField";
+      this.lessonQ = this.lessonQ.filter((k) => !match(k) || k === "strikeDown" && what !== "strikeDown");
+      if (this.lesson && match(this.lesson.key)) this.finishLesson(true);
     }
     /** 縫い留めた結び目の数（B1〜B7。B8 は数えない） */
     knotCount() {
@@ -14150,9 +14666,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         }
         this.openMap(true);
       } else if (e.kind === "lore") {
-        this.loreText = e.def.props?.text ?? "";
+        this.loreText = fillKeys(e.def.props?.text ?? "", this.input);
         this.mode = "lore";
-        this.banner = null;
+        this.textQ.suspend();
         this.tele.emit("loreRead", { room: this.room.def.id, id: e.id });
       }
     }
@@ -14187,11 +14703,35 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.freezeT = 0.8;
       const low = this.player.cy - this.cam.y < VIEW_H / 2;
       const inp = this.input, hasTut = !!tutorialText(it.id, inp);
-      this.banner = { title: it.name, id: it.id, get desc() {
+      const data = { title: it.name, id: it.id, get desc() {
         return itemDesc(it.id, inp);
-      }, t: 0, get tutorial() {
+      }, t: 0, hold: 3.2, get tutorial() {
         return hasTut ? tutorialText(it.id, inp) : void 0;
       }, tutT: 0, low };
+      const g2 = this;
+      const item = {
+        kind: "banner",
+        key: "banner:" + it.id,
+        def: 3.2,
+        hold: 3.2,
+        t: 0,
+        carry: true,
+        count: () => charCount(data.title + data.desc),
+        onShow: (x) => {
+          data.hold = x.hold;
+          data.t = 0;
+          g2.banner = data;
+          Object.defineProperty(data, "t", { get: () => x.t, configurable: true });
+        },
+        onHide: (_x, why) => {
+          if (g2.banner === data) g2.banner = null;
+          if (why === "suspend") return;
+          g2.story.logAdd({ id: "item:" + it.id, kind: "item" });
+          if (hasTut) g2.addLesson("tut:" + it.id);
+          if (why === "end") g2.story.onBannerGone(it.id);
+        }
+      };
+      this.textQ.push(item);
       this.burst(this.player.cx, this.player.cy, "#ffe080", 16);
     }
     updateBoss() {
@@ -14202,12 +14742,24 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         if (p.cx > 4 * TILE && p.cx < r.pw - 4 * TILE && p.b.onGround) {
           this.bossActive = true;
           b.introT = 0.8;
-          this.bossBannerT = 1.6;
+          const name = `\u7D50\u3073\u76EE \u2015 ${b.name}`, g2 = this;
+          this.textQ.push({
+            kind: "boss",
+            key: "boss:" + b.bossId,
+            def: 1.6,
+            hold: 1.6,
+            t: 0,
+            carry: true,
+            count: () => charCount(name),
+            onShow: (x) => {
+              g2.bossBannerHold = x.hold;
+            },
+            onHide: () => {
+            }
+          });
           for (const k of this.arenaSeal()) r.override.add(k);
           this.tele.emit("bossStart", { boss: b.bossId, room: r.def.id });
           sfx("boss");
-          if (this.dyeFieldActive() && !this.st.has("A07")) this.showHint("dyeField", 4);
-          if (this.windFieldActive() && !this.st.has("A08")) this.showHint("windField", 4);
         }
       }
     }
@@ -14270,12 +14822,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         this.ents.push({ def: { kind: "item", x: tx, y: ty, props: { id: reward } }, kind: "item", x: tx * TILE, y: ty * TILE, w: TILE, h: TILE, id: reward });
       }
       for (const e of this.enemies) if (!e.isBoss) e.dead = true;
+      if (this.lesson && (this.lesson.key === "dyeField" || this.lesson.key === "windField")) this.finishLesson(false);
       if (b.bossId === "B8") {
         this.beginEnding();
         return;
       }
+      this.story.logAdd({ id: "kill:" + b.bossId, kind: "kill" });
       writeSave(st);
-      this.showToast(`\u7D50\u3073\u76EE\u300C${b.name}\u300D\u3092\u7E2B\u3044\u7559\u3081\u305F`, 3);
       this.story.onBossKilled(b.bossId);
     }
     /** B8 撃破 → エンディング。クリアの印（初回の記録）をセーブに残す。位置は最後の糸車のまま（つづきからは収集の続き） */
@@ -14613,6 +15166,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       p.combo.clear();
       p.airborne = false;
       this.st.deaths++;
+      this.textQ.clear();
       this.tele.emit("death", { room: this.room.def.id, src, x: Math.round(p.cx), y: Math.round(p.feet) });
       sfx("death");
       writeSave(this.st);
@@ -14626,15 +15180,36 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       this.tele.emit("respawn", { room: this.room.def.id });
     }
     // ---------------------------------------------------------------- 演出
+    /** 反応のトースト（TEXT §3: キューの順 3・割り込む・同じ文は積まない。t は既定の秒） */
     showToast(text2, t) {
-      this.toast = { text: text2, t };
+      this.pushToast("toast:" + text2, () => text2, t);
     }
     /** 操作の案内を含むトースト。文は読むたびに今の入力源・表記で作る（§3.1.4） */
     showHint(key, t) {
       const inp = this.input;
-      this.toast = { get text() {
-        return hintText(key, inp);
-      }, t };
+      this.pushToast("hint:" + key, () => hintText(key, inp), t);
+    }
+    pushToast(key, text2, def) {
+      const g2 = this, data = { get text() {
+        return text2();
+      }, t: 0, hold: def };
+      this.textQ.push({
+        kind: "toast",
+        key,
+        def,
+        hold: def,
+        t: 0,
+        carry: true,
+        count: () => charCount(text2()),
+        onShow: (x) => {
+          data.hold = x.hold;
+          Object.defineProperty(data, "t", { get: () => x.t, configurable: true });
+          g2.toast = data;
+        },
+        onHide: () => {
+          if (g2.toast === data) g2.toast = null;
+        }
+      });
     }
     shake(t) {
       this.shakeT = Math.max(this.shakeT, t);
@@ -26911,7 +27486,538 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ctx3.restore();
   }
 
+  // src/art/caption.ts
+  var KURO3 = "#0c070c";
+  var SIZE = { narr: 11, say: 10.5, voice: 11, guard: 11, memory: 11 };
+  var probe = null;
+  var P0 = () => probe ?? (probe = bake(1, 1, 1).x);
+  var metricCache = /* @__PURE__ */ new Map();
+  function metrics(kind, lines) {
+    const k = kind + "|" + lines.join("\n");
+    let m = metricCache.get(k);
+    if (!m) {
+      const x = P0();
+      x.font = fontM(SIZE[kind]);
+      m = lines.map((ln) => {
+        const o = [];
+        let s = "";
+        for (const ch of ln) {
+          s += ch;
+          o.push(x.measureText(s).width);
+        }
+        return o;
+      });
+      metricCache.set(k, m);
+      if (metricCache.size > 60) metricCache.delete(metricCache.keys().next().value);
+    }
+    return m;
+  }
+  function textW(kind, lines) {
+    return Math.max(0, ...metrics(kind, lines).map((r) => r[r.length - 1] ?? 0));
+  }
+  var hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  function captionRect(v, avoid) {
+    const n = Math.max(1, Math.min(2, v.lines.length)), tw = textW(v.kind, v.lines.slice(0, 2));
+    if (v.kind === "say") {
+      const w = Math.min(200, Math.ceil(tw + 20)), h = n === 2 ? 32 : 20;
+      const ax = v.anchor?.x ?? VIEW_W / 2, ay = v.anchor?.y ?? VIEW_H / 2;
+      let x = Math.round(ax - w / 2), y = Math.round(ay - 6 - h);
+      x = Math.max(8, Math.min(VIEW_W - 8 - w, x));
+      y = Math.max(8 + 7, Math.min(VIEW_H - 8 - h, y));
+      let r = { x, y, w, h };
+      for (let i = 0; i < 6; i++) {
+        const o = avoid.find((a) => hit({ x: r.x, y: r.y - 7, w: r.w, h: r.h + 7 }, a));
+        if (!o) break;
+        r = o.btn ? { ...r, x: Math.max(8, o.x + o.w / 2 > VIEW_W / 2 ? Math.floor(o.x - 4 - r.w) : Math.ceil(o.x + o.w + 4)) } : { ...r, y: o.y + o.h + 3 + 7 };
+      }
+      return r;
+    }
+    if (v.scene) {
+      const bw = Math.max(110, Math.min(200, Math.ceil(textW("narr", v.lines.slice(0, 2)) + 26))), bh = n === 2 ? 34 : 22;
+      if (!v.lines.length) return topRow(MEM_W, MEM_H, avoid);
+      const hr = fitRow(MEM_W + 6 + bw, MEM_H, avoid, true);
+      if (hr) return { ...hr, lay: "h" };
+      const vr = fitRow(Math.max(MEM_W, bw), MEM_H + 4 + bh, avoid, false);
+      if (vr) return { ...vr, lay: "v" };
+      return { ...topRow(MEM_W + 6 + bw, MEM_H, avoid), lay: "h" };
+    }
+    if (v.picMem) {
+      const sub = bandSize(v, tw), w = MEM_W + 6 + sub.w;
+      return { ...fitRow(w, MEM_H, avoid) ?? topRow(w, MEM_H, avoid), lay: "h" };
+    }
+    if (v.kind === "guard") return topRow(Math.min(230, Math.ceil(14 + tw + 28)), 22, avoid);
+    if (v.kind === "memory") {
+      const lines = v.lines.length > 0, bw = Math.max(120, Math.min(200, Math.ceil(tw + 26))), bh = n === 2 ? 34 : 22;
+      if (!lines) return topRow(MEM_W, MEM_H, avoid);
+      const vr = fitRow(bw, MEM_H + 4 + bh, avoid, true);
+      if (vr) return { ...vr, lay: "v" };
+      const hr = fitRow(MEM_W + 6 + Math.max(150, bw), MEM_H, avoid, false);
+      if (hr) return { ...hr, lay: "h" };
+      return { ...topRow(bw, MEM_H + 4 + bh, avoid), lay: "v" };
+    }
+    return topRow(Math.min(230, Math.ceil(tw + 26)), n === 2 ? 34 : 22, avoid);
+  }
+  function bandSize(v, tw) {
+    const n = Math.max(1, Math.min(2, v.lines.length));
+    if (v.kind === "guard") return { w: Math.min(230, Math.ceil(14 + tw + 28)), h: 22 };
+    return { w: Math.min(230, Math.ceil(tw + 26)), h: n === 2 ? 34 : 22 };
+  }
+  function picMemBand(v, r) {
+    const b = bandSize(v, textW(v.kind, v.lines.slice(0, 2)));
+    return { x: r.x + MEM_W + 6, y: r.y + Math.round((MEM_H - b.h) / 2), w: b.w, h: b.h };
+  }
+  function fitRow(w, h, avoid, first = false) {
+    const ys = [6, 30, ...avoid.filter((a) => a.y + a.h < VIEW_H / 2).map((a) => Math.ceil(a.y + a.h + 3))].filter((y, i, A) => A.indexOf(y) === i && (i < 2 || y > 30)).sort((p, q) => p - q);
+    for (const y of first ? ys.slice(0, 2) : ys) {
+      const row = avoid.filter((a) => a.y < y + h && y < a.y + a.h);
+      let L = 4, Rr = VIEW_W - 4;
+      for (const a of row) {
+        if (a.x + a.w / 2 < VIEW_W / 2) L = Math.max(L, a.x + a.w + 4);
+        else Rr = Math.min(Rr, a.x - 4);
+      }
+      if (Rr - L >= w) return { x: Math.round(L + (Rr - L - w) / 2), y, w, h };
+    }
+    return null;
+  }
+  function topRow(w, h, avoid) {
+    const r = fitRow(w, h, avoid);
+    if (r) return r;
+    const y = Math.max(30, ...avoid.filter((a) => a.y + a.h < VIEW_H / 2).map((a) => a.y + a.h)) + 3;
+    return { x: Math.round(VIEW_W / 2 - w / 2), y, w, h };
+  }
+  var bakeCache = /* @__PURE__ */ new Map();
+  function baked(v, r, s) {
+    const vs = v.kind === "voice" ? v.voiceStage ?? 1 : 1;
+    const key = v.kind + "|" + v.lines.join("\n") + "|" + (v.speaker ?? "") + "|" + r.w + "x" + r.h + "@" + s + (vs > 1 ? "|vs" + vs : "") + (v.kind === "guard" ? "|" + (v.emblem ?? "") : "");
+    let b = bakeCache.get(key);
+    if (b) return b;
+    opBake.hit = true;
+    const seed = hashStr(key), size = SIZE[v.kind], n = Math.min(2, v.lines.length);
+    const band2 = bake(r.w, r.h + (v.kind === "guard" ? 7 : 0), s), text2 = bake(r.w, r.h, s);
+    const lineY = (i) => n === 2 ? (v.kind === "say" ? 13.5 : 14.5) + i * (size + 3.5) : r.h / 2 + size * 0.36;
+    if (v.kind === "narr") kotobaBand(band2.x, r.w, r.h, seed, 0.93, true);
+    else if (v.kind === "say") paperBand(band2.x, r.w, r.h, 0.92, seed, true);
+    else if (v.kind === "guard") guardBand(band2.x, r.w, r.h, seed, v.emblem);
+    else {
+      const R = rng(seed), x = band2.x, path = new Path2D();
+      const dk = vs >= 4 ? Math.max(1.6, r.h / 3 / 6) : vs >= 2 ? 1.4 : 1, side = vs >= 4 ? Math.max(1.4, r.h / 3 / 5.5) : dk;
+      path.moveTo(4, 1 + R() * 2);
+      for (let xx = 4; xx <= r.w - 4; xx += 5 + R() * 6) path.lineTo(xx, 0.8 + (R() < 0.3 ? (2 + R() * 3) * dk : R() * 1.2));
+      for (let yy = 1; yy <= r.h - 1; yy += 2 + R() * 2.5) path.lineTo(r.w - 0.8 - R() * 5.5 * side, yy);
+      for (let xx = r.w - 4; xx >= 4; xx -= 5 + R() * 6) path.lineTo(xx, r.h - 0.8 - (R() < 0.3 ? (2 + R() * 3) * dk : R() * 1.2));
+      for (let yy = r.h - 1; yy >= 1; yy -= 2 + R() * 2.5) path.lineTo(0.8 + R() * 5.5 * side, yy);
+      path.closePath();
+      x.globalAlpha = 0.9;
+      x.fillStyle = KURO3;
+      x.fill(path);
+      x.globalAlpha = 1;
+      if (vs >= 2) {
+        x.save();
+        x.clip(path);
+        x.strokeStyle = rgba(P.murasaki, 0.4);
+        x.lineWidth = 0.5;
+        x.beginPath();
+        const e = 3 + (dk - 1) * 4;
+        for (let xx = 2; xx < r.w - 2; xx += 2) {
+          x.moveTo(xx, 0);
+          x.lineTo(xx, e + 1);
+          x.moveTo(xx, r.h - e - 1);
+          x.lineTo(xx, r.h);
+        }
+        for (let yy = 1; yy < r.h; yy += 2) {
+          x.moveTo(0, yy);
+          x.lineTo(e * side + 3, yy);
+          x.moveTo(r.w - e * side - 3, yy);
+          x.lineTo(r.w, yy);
+        }
+        x.stroke();
+        x.restore();
+      }
+      x.strokeStyle = P.beni;
+      x.lineWidth = 0.7;
+      x.stroke(path);
+    }
+    const ink2 = v.kind === "voice" ? P.beni : P.sumi, w0 = textW(v.kind, v.lines.slice(0, 2));
+    const x0 = textX0(v.kind, r, w0);
+    if (v.kind === "guard") {
+      const t = text2.x;
+      t.font = fontM(size);
+      t.textAlign = "left";
+      t.textBaseline = "alphabetic";
+      t.lineJoin = "round";
+      t.strokeStyle = P.sumi;
+      t.lineWidth = 1.4;
+      t.strokeText(v.lines[0], x0, lineY(0));
+      t.fillStyle = P.kindei;
+      t.fillText(v.lines[0], x0, lineY(0));
+    } else for (let i = 0; i < n; i++) textM(text2.x, v.lines[i], x0, lineY(i), ink2, "left", size);
+    b = { band: band2, text: text2 };
+    if (v.kind === "say" && v.speaker) {
+      const x = P0();
+      x.font = fontM(8);
+      const nw = Math.ceil(x.measureText(v.speaker).width + 8);
+      const tag2 = bake(nw, 11, s);
+      tag2.x.globalAlpha = 0.96;
+      tag2.x.fillStyle = P.kinu;
+      tag2.x.fillRect(0.5, 0.5, nw - 1, 10);
+      tag2.x.globalAlpha = 1;
+      tag2.x.strokeStyle = P.sumi;
+      tag2.x.lineWidth = 0.6;
+      tag2.x.strokeRect(0.5, 0.5, nw - 1, 10);
+      textM(tag2.x, v.speaker, nw / 2, 8.3, P.sumi, "center", 8);
+      b.halo = tag2;
+    }
+    if (v.kind === "guard") {
+      const whole = bake(r.w, r.h + 7, s);
+      put(whole.x, band2, 0, 0);
+      put(whole.x, text2, 0, 0);
+      b.whole = whole;
+    }
+    if (v.kind === "voice") {
+      const halo = bake(r.w, r.h, s);
+      for (const [ox, oy] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
+        halo.x.globalAlpha = 0.3;
+        halo.x.drawImage(text2.c, 0, 0, text2.c.width, text2.c.height, ox, oy, r.w, r.h);
+      }
+      halo.x.globalAlpha = 1;
+      const whole = bake(r.w, r.h, s);
+      put(whole.x, band2, 0, 0);
+      put(whole.x, halo, 0, 0);
+      put(whole.x, text2, 0, 0);
+      b.halo = halo;
+      b.whole = whole;
+    }
+    bakeCache.set(key, b);
+    if (bakeCache.size > 40) bakeCache.delete(bakeCache.keys().next().value);
+    return b;
+  }
+  function prebakeCaption(v, s) {
+    if (v.scene) {
+      bakeSato4(s);
+      if (v.lines.length) {
+        const n = Math.min(2, v.lines.length), bh = n === 2 ? 34 : 22, pv = { kind: "narr", lines: v.lines.slice(0, 2), chars: Infinity, inT: 1, outK: 0 };
+        const bw = Math.max(110, Math.min(200, Math.ceil(textW("narr", pv.lines) + 26)));
+        for (const w of /* @__PURE__ */ new Set([bw, Math.max(MEM_W, bw)])) baked(pv, { x: 0, y: 0, w, h: bh }, s);
+      }
+      return;
+    }
+    if (v.kind === "memory") {
+      bakeMemory(v.memory ?? 1, s);
+      if (v.lines.length) {
+        const n = Math.min(2, v.lines.length), pv = { kind: "narr", lines: v.lines.slice(0, 2), chars: Infinity, inT: 1, outK: 0 }, r = captionRect(v, []);
+        baked(pv, { x: 0, y: 0, w: r.w, h: n === 2 ? 34 : 22 }, s);
+      }
+      return;
+    }
+    if (v.lines.length) baked(v, captionRect(v, []), s);
+  }
+  function drawCaption(ctx3, v, time2, avoid) {
+    if (v.kind === "memory" || v.scene) {
+      drawMemoryCaption(ctx3, v, time2, avoid);
+      return;
+    }
+    if (!v.lines.length) return;
+    let r = captionRect(v, avoid);
+    if (v.picMem) {
+      const open2 = Math.min(1, v.inT / 0.4);
+      ctx3.save();
+      ctx3.globalAlpha = 1 - Math.min(1, v.outK);
+      drawMemory(ctx3, v.picMem, r.x, r.y, open2);
+      ctx3.restore();
+      if (open2 < 1) return;
+      r = picMemBand(v, r);
+      v = { ...v, inT: v.inT - 0.4 };
+    }
+    const s = scaleOf(ctx3), b = baked(v, r, s);
+    if (v.kind === "guard") {
+      drawGuard(ctx3, v, r, b, m0(v), time2);
+      return;
+    }
+    const m = metrics(v.kind, v.lines.slice(0, 2)), size = SIZE[v.kind];
+    ctx3.save();
+    ctx3.lineJoin = "round";
+    ctx3.lineCap = "round";
+    let a = 1, dy = 0;
+    if (v.kind === "narr") {
+      const k = Math.min(1, v.inT / 0.25);
+      a = k * (1 - Math.min(1, v.outK));
+      dy = -2 * (1 - k);
+    } else if (v.kind === "say") {
+      const k = Math.min(1, v.inT / 0.2);
+      a = k * (1 - Math.min(1, v.outK));
+      dy = -4 * (1 - k);
+    }
+    const X = r.x, Y = r.y + dy;
+    const vs = v.kind === "voice" ? v.voiceStage ?? 1 : 1;
+    if (vs >= 3) {
+      const qy = vs >= 4 ? Math.sin(time2 * Math.PI * 2 * 8) * 0.5 : 0;
+      ctx3.translate(X + r.w / 2, Y + r.h / 2 + qy);
+      ctx3.rotate(1.5 * Math.PI / 180);
+      ctx3.translate(-(X + r.w / 2), -(Y + r.h / 2));
+    }
+    if (v.kind === "voice" && v.outK > 0) {
+      const k = Math.min(1, v.outK), R = rng(hashStr(v.lines.join("")));
+      ctx3.globalAlpha = 1 - k;
+      for (let yy = 0; yy < r.h; yy++) {
+        const off = (R() - 0.5) * 2 * 24 * k * (0.4 + R() * 0.6);
+        putPart(ctx3, b.whole, 0, yy, r.w, 1, X + off, Y + yy);
+      }
+      ctx3.restore();
+      return;
+    }
+    if (v.kind === "voice") {
+      const k = Math.min(1, v.inT / 0.3);
+      ctx3.globalAlpha = k;
+      put(ctx3, b.band, X, Y);
+      ctx3.globalAlpha = Math.min(1, k * 2);
+      revealed(ctx3, b.halo, m, v.chars, X, Y, r, v.kind);
+      ctx3.globalAlpha = Math.max(0, k * 2 - 1);
+      revealed(ctx3, b.text, m, v.chars, X, Y, r, v.kind);
+      ctx3.globalAlpha = k;
+      markOf(ctx3, v, X + r.w, Y + r.h, time2, P.beni);
+      if (vs >= 3) {
+        ctx3.globalAlpha = k;
+        ctx3.strokeStyle = P.beni;
+        ctx3.lineWidth = 0.6;
+        ctx3.lineCap = "butt";
+        const st = Math.sin(time2 * Math.PI * 2 / 1.5) * 0.5 + 0.5, R = rng(hashStr(v.lines.join("") + "pull"));
+        ctx3.beginPath();
+        for (let i = 0; i < (vs >= 4 ? 3 : 2); i++) {
+          const y0 = Y + r.h * (0.3 + i * 0.22) + (R() - 0.5) * 2, L = 8 + R() * 6 + st, a2 = (R() - 0.5) * 0.25;
+          ctx3.moveTo(X + r.w - 2, y0);
+          ctx3.lineTo(X + r.w - 2 + Math.cos(a2) * L, y0 + Math.sin(a2) * L);
+        }
+        ctx3.stroke();
+      }
+      ctx3.restore();
+      return;
+    }
+    ctx3.globalAlpha = a;
+    if (v.kind === "say") {
+      const ax = v.anchor?.x ?? X + r.w / 2, ay = v.anchor?.y ?? Y + r.h + 6;
+      const sx = Math.max(X + 6, Math.min(X + r.w - 6, ax)), sy = Y + r.h;
+      const off = ax < 0 || ax > VIEW_W || ay < 0 || ay > VIEW_H;
+      const ex = off ? sx + Math.sign(ax - sx) * Math.min(14, Math.abs(ax - sx)) : ax, ey = off ? Math.min(VIEW_H - 4, sy + 10) : Math.max(sy + 2, ay - 1);
+      ctx3.strokeStyle = P.sumi;
+      ctx3.lineWidth = 0.6;
+      ctx3.beginPath();
+      ctx3.moveTo(sx, sy);
+      ctx3.quadraticCurveTo((sx + ex) / 2 + 1, (sy + ey) / 2, ex, ey);
+      ctx3.stroke();
+      ctx3.fillStyle = P.sumi;
+      ctx3.beginPath();
+      ctx3.arc(ex, ey, 1, 0, Math.PI * 2);
+      ctx3.fill();
+    }
+    put(ctx3, b.band, X, Y);
+    if (v.kind === "say" && b.halo) put(ctx3, b.halo, X - 3, Y - 7);
+    revealed(ctx3, b.text, m, v.chars, X, Y, r, v.kind);
+    markOf(ctx3, v, X + r.w, Y + r.h, time2);
+    ctx3.restore();
+    void size;
+  }
+  function textX0(kind, r, w0) {
+    return kind === "guard" ? 26 : Math.round((r.w - w0) / 2);
+  }
+  var m0 = (v) => metrics(v.kind, v.lines.slice(0, 2));
+  function guardBand(x, w, h, seed, who) {
+    const R = rng(seed), path = new Path2D();
+    path.moveTo(4, 0.8);
+    for (let xx = 4; xx <= w - 4; xx += 6) path.lineTo(xx, 0.6 + R() * 0.5);
+    for (let yy = 0.8; yy <= h - 0.8; yy += 1.8) path.lineTo(w - 0.6 - R() * 3, yy);
+    for (let xx = w - 4; xx >= 4; xx -= 6) path.lineTo(xx, h - 0.6 - R() * 0.5);
+    for (let yy = h - 0.8; yy >= 0.8; yy -= 1.8) path.lineTo(0.6 + R() * 3, yy);
+    path.closePath();
+    x.save();
+    x.clip(path);
+    x.globalAlpha = 0.93;
+    x.fillStyle = P.torinoko;
+    x.fillRect(0, 0, w, h);
+    x.globalAlpha = 1;
+    for (let i = 0; i < 3; i++) {
+      x.fillStyle = rgba("#ffffff", 0.08 + R() * 0.06);
+      x.fillRect(0, R() * h, w, 1 + R() * 3);
+    }
+    x.restore();
+    x.strokeStyle = rgba(P.sumi, 0.5);
+    x.lineWidth = 0.4;
+    x.stroke(path);
+    x.strokeStyle = P.kindei;
+    x.lineWidth = 0.5;
+    x.beginPath();
+    for (const side of [0, 1]) {
+      const n = 3 + Math.floor(R() * 2);
+      for (let i = 0; i < n; i++) {
+        const px = side ? w - 3 - i * 1.6 - R() * 0.6 : 3 + i * 1.6 + R() * 0.6, L = 4 + R() * 2;
+        x.moveTo(px, h - 3);
+        x.quadraticCurveTo(px + (R() - 0.5) * 1.5, h + L * 0.5, px + (R() - 0.5) * 2, h - 1 + L);
+      }
+    }
+    x.stroke();
+    if (who) drawGuardEmblem(x, who, 8, (h - 12) / 2);
+  }
+  function drawGuard(ctx3, v, r, b, m, time2) {
+    ctx3.save();
+    if (v.outK > 0) {
+      const k2 = Math.min(1, v.outK), R = rng(hashStr(v.lines.join("") + "rise"));
+      ctx3.globalAlpha = 1 - k2;
+      for (let xx = 0; xx < r.w; xx++) {
+        const up = (6 + R() * 4) * k2;
+        putPart(ctx3, b.whole, xx, 0, 1, r.h + 7, r.x + xx, r.y - up);
+      }
+      ctx3.restore();
+      return;
+    }
+    const k = Math.min(1, v.inT / 0.25);
+    ctx3.globalAlpha = k;
+    const Y = r.y - 2 * (1 - k);
+    put(ctx3, b.band, r.x, Y);
+    revealed(ctx3, b.text, m, v.chars, r.x, Y, r, "guard");
+    markOf(ctx3, v, r.x + r.w, Y + r.h, time2);
+    ctx3.restore();
+  }
+  function drawMemoryCaption(ctx3, v, time2, avoid) {
+    const r = captionRect(v, avoid), k = v.memory ?? 1, open2 = Math.min(1, v.inT / 0.4), s = scaleOf(ctx3);
+    ctx3.save();
+    ctx3.globalAlpha = 1 - Math.min(1, v.outK);
+    const hz = r.lay === "h", wx = hz ? r.x : Math.round(r.x + (r.w - MEM_W) / 2);
+    if (v.scene) drawScene(ctx3, v.scene, wx, r.y, open2);
+    else drawMemory(ctx3, k, wx, r.y, open2);
+    if (!v.lines.length && open2 >= 1) markOf(ctx3, v, wx + MEM_W, r.y + MEM_H, time2);
+    if (v.lines.length && open2 >= 1) {
+      const n = Math.min(2, v.lines.length), bh = n === 2 ? 34 : 22, bw = hz ? r.w - MEM_W - 6 : r.w;
+      const pv = { kind: "narr", lines: v.lines.slice(0, 2), chars: v.chars, inT: 1, outK: 0 }, pr = { x: hz ? r.x + MEM_W + 6 : r.x, y: hz ? r.y + Math.round((MEM_H - bh) / 2) : r.y + MEM_H + 4, w: bw, h: bh };
+      const b = baked(pv, pr, s);
+      put(ctx3, b.band, pr.x, pr.y);
+      revealed(ctx3, b.text, m0(pv), v.chars, pr.x, pr.y, pr, "narr");
+      markOf(ctx3, v, pr.x + pr.w, pr.y + pr.h, time2);
+    }
+    ctx3.restore();
+  }
+  function revealed(ctx3, t, m, chars, X, Y, r, kind) {
+    const n = m.length, w0 = Math.max(0, ...m.map((l) => l[l.length - 1] ?? 0)), x0 = textX0(kind, r, w0), size = SIZE[kind];
+    let left = chars;
+    for (let i = 0; i < n; i++) {
+      if (left <= 0) break;
+      const row = m[i], c = Math.min(row.length, Math.floor(left));
+      left -= row.length;
+      const wv = c >= row.length ? r.w : x0 + (c > 0 ? row[c - 1] : 0) + 0.5;
+      const yTop = n === 2 ? i === 0 ? 0 : Math.round(r.h / 2) - 1 : 0, hh = n === 2 ? i === 0 ? Math.round(r.h / 2) - 1 : r.h - yTop : r.h;
+      putPart(ctx3, t, 0, yTop, wv, hh, X, Y + yTop);
+    }
+    void size;
+  }
+  function markOf(ctx3, v, rx, by, time2, ink2 = P.sumi) {
+    if (!v.wait) return;
+    drawWaitMark(ctx3, rx - 10, by - 2, v.waitT ?? time2, ink2, v.next);
+  }
+  function drawWaitMark(ctx3, x, y, t, ink2 = P.sumi, label) {
+    const yy = y - 1 - Math.sin(t * Math.PI * 2);
+    ctx3.save();
+    ctx3.fillStyle = ink2;
+    ctx3.beginPath();
+    ctx3.moveTo(x, yy - 7);
+    ctx3.lineTo(x + 7, yy - 7);
+    ctx3.lineTo(x + 3.5, yy);
+    ctx3.closePath();
+    ctx3.fill();
+    if (label) {
+      ctx3.globalAlpha *= 0.7;
+      const bg = ink2 === P.beni ? KURO3 : P.torinoko;
+      for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) textM(ctx3, label, x - 3 + ox, y + oy, bg, "right", 8);
+      textM(ctx3, label, x - 3, y, ink2, "right", 8);
+    }
+    ctx3.restore();
+  }
+  function drawTalkMark(ctx3, x, y, label, time2) {
+    const yy = y - 4 + Math.sin(time2 * Math.PI * 2 / 1.2) * 0.5;
+    ctx3.save();
+    ctx3.font = fontM(8);
+    const n = [...label].length, w = n >= 2 ? Math.ceil(ctx3.measureText(label).width + 6) : 10, h = 10;
+    ctx3.beginPath();
+    if (n >= 2) {
+      const x0 = x - w / 2, y0 = yy - h, rr = 4;
+      ctx3.moveTo(x0 + rr, y0);
+      ctx3.arcTo(x0 + w, y0, x0 + w, y0 + h, rr);
+      ctx3.arcTo(x0 + w, y0 + h, x0, y0 + h, rr);
+      ctx3.arcTo(x0, y0 + h, x0, y0, rr);
+      ctx3.arcTo(x0, y0, x0 + w, y0, rr);
+      ctx3.closePath();
+    } else ctx3.arc(x, yy - 5, 5, 0, Math.PI * 2);
+    ctx3.fillStyle = P.torinoko;
+    ctx3.fill();
+    ctx3.strokeStyle = P.sumi;
+    ctx3.lineWidth = 0.6;
+    ctx3.stroke();
+    textM(ctx3, label, x, yy - 2.2, P.sumi, "center", 8);
+    ctx3.restore();
+  }
+  function skipTagRect(x, y) {
+    const p = P0();
+    p.font = fontM(9);
+    return { x, y, w: Math.ceil(p.measureText("\u98DB\u3070\u3059").width + 26), h: 16 };
+  }
+  function drawSkipTag(ctx3, x, y) {
+    const r = skipTagRect(x, y), s = scaleOf(ctx3);
+    const key = "skip:" + r.w + "@" + s;
+    let b = bakeCache.get(key);
+    if (!b) {
+      const band2 = bake(r.w, r.h, s);
+      paperBand(band2.x, r.w, r.h, 0.85, 77, true);
+      textM(band2.x, "\u98DB\u3070\u3059", 6, 11.5, P.sumi, "left", 9);
+      const tx = r.w - 14;
+      band2.x.fillStyle = P.sumi;
+      for (const o of [0, 4.5]) {
+        band2.x.beginPath();
+        band2.x.moveTo(tx + o, 5);
+        band2.x.lineTo(tx + o + 3.6, 8);
+        band2.x.lineTo(tx + o, 11);
+        band2.x.closePath();
+        band2.x.fill();
+      }
+      b = { band: band2, text: band2 };
+      bakeCache.set(key, b);
+    }
+    put(ctx3, b.band, r.x, r.y);
+  }
+  function drawSkipHint(ctx3, k, label = "\u3082\u3046\u4E00\u5EA6\u3067\u98DB\u3070\u3059") {
+    if (k >= 1) return;
+    ctx3.save();
+    ctx3.globalAlpha = 1 - Math.max(0, k);
+    const t = label, x = VIEW_W - 10, y = VIEW_H - 10;
+    for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) textM(ctx3, t, x + ox, y + oy, P.torinoko, "right", 8);
+    textM(ctx3, t, x, y, P.sumi, "right", 8);
+    ctx3.restore();
+  }
+  var CAPTION_INK = { voiceBg: KURO3, voiceInk: P.beni, alpha: rgba(KURO3, 0.9) };
+  function skipTagAt(roomShift) {
+    const r = skipTagRect(0, 0);
+    return { x: VIEW_W - r.w - 6 - roomShift, y: 5 + 17 + 4, w: r.w, h: r.h };
+  }
+
   // src/art/ui.ts
+  function endLines(ctx3, lines, chars, cx, y0, lh, color, size) {
+    let left = chars;
+    lines.forEach((ln, j) => {
+      if (left <= 0) return;
+      const n = Math.min(ln.length, Math.floor(left));
+      left -= ln.length;
+      if (n >= ln.length) {
+        textM(ctx3, ln, cx, y0 + j * lh, color, "center", size);
+        return;
+      }
+      ctx3.save();
+      ctx3.font = fontM(size);
+      const fw = ctx3.measureText(ln).width, pw = ctx3.measureText(ln.slice(0, n)).width;
+      ctx3.restore();
+      ctx3.save();
+      ctx3.beginPath();
+      ctx3.rect(cx - fw / 2 - 2, y0 + j * lh - size - 2, pw + 2, size + 6);
+      ctx3.clip();
+      textM(ctx3, ln, cx, y0 + j * lh, color, "center", size);
+      ctx3.restore();
+    });
+  }
   var cache = /* @__PURE__ */ new Map();
   function cachedUI(key, w, h, s, draw2) {
     const k = key + ":" + w + "x" + h + "@" + s;
@@ -27656,7 +28762,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   function setVillageScene(fn) {
     villageScene = fn;
   }
-  function drawEndingVillage(ctx3, t, dur, time2) {
+  function drawEndingVillage(ctx3, t, dur, time2, tx, lines) {
     const W = VIEW_W, H = VIEW_H, s = scaleOf(ctx3);
     put(ctx3, cachedUI("endVillage", W, H, s, (x) => {
       if (villageScene) villageScene(x, s);
@@ -27674,24 +28780,25 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     drawFolk(ctx3, kx - 14, fl, "itoguruma", "wave", 1, time2 + 0.7, 8);
     drawFolk(ctx3, kx + 18, fl, "monban", "idle", 1, time2 + 1.1, 11);
     ctx3.restore();
-    if (t > 0.4) {
-      const msg = "\u5E03\u306F\u9589\u3058\u3001\u91CC\u306B\u671D\u304C\u6765\u305F\u3002", bw = 176, bh = 22;
-      const b = cachedUI("endVillageNarr", bw, bh, s, (x) => {
+    const msg = (lines ?? ["\u5E03\u306F\u9589\u3058\u3001\u91CC\u306B\u671D\u304C\u6765\u305F\u3002"]).join(""), bw = 176, bh = 22;
+    if (tx ? tx.chars > 0 : t > 0.4) {
+      const b = cachedUI("endVillageBand", bw, bh, s, (x) => {
         kotobaBand(x, bw, bh, hashStr(msg), 0.93, true);
-        textM(x, msg, bw / 2, 15, P.sumi, "center", 11);
       });
       ctx3.save();
-      ctx3.globalAlpha = Math.min(1, (t - 0.4) / 0.25);
+      ctx3.globalAlpha = tx ? 1 : Math.min(1, (t - 0.4) / 0.25);
       put(ctx3, b, Math.round(W / 2 - bw / 2), 6);
+      endLines(ctx3, [msg], tx ? tx.chars : Infinity, W / 2, 21, 15, P.sumi, 11);
+      if (tx && tx.wait >= 0) drawWaitMark(ctx3, Math.round(W / 2 + bw / 2) - 10, 6 + bh - 2, tx.wait, P.sumi, tx.next ?? void 0);
       ctx3.restore();
     }
-    const a = t < 0.4 ? 1 - t / 0.4 : t > dur - 0.4 ? Math.min(1, (t - (dur - 0.4)) / 0.4) : 0;
+    const a = t < 0.4 ? 1 - t / 0.4 : !tx && t > dur - 0.4 ? Math.min(1, (t - (dur - 0.4)) / 0.4) : 0;
     if (a > 0) {
       ctx3.fillStyle = rgba(P.gofun, a);
       ctx3.fillRect(0, 0, W, H);
     }
   }
-  function drawEndingSheet(ctx3, i, t, dur, lines, voice, time2) {
+  function drawEndingSheet(ctx3, i, t, dur, lines, voice, time2, tx) {
     const W = VIEW_W, H = VIEW_H, s = scaleOf(ctx3), cx = W / 2, cy = H / 2 + 24;
     ctx3.fillStyle = P.sumi;
     ctx3.fillRect(0, 0, W, H);
@@ -27712,21 +28819,28 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     const kk = i === 0 ? Math.min(1, t / Math.max(0.3, dur * 0.6)) : 1;
     drawKanameKnot(ctx3, cx, cy, 24, kk < 1 ? "unravel" : "whole", kk < 1 ? 0.7 * (1 - kk) : 0, time2);
-    if (t > 0.2 && lines.length) {
-      const bw = 220, bh = 12 + lines.length * 15, msg = lines.join("/");
-      const b = cachedUI("endSheet:" + msg, bw, bh, s, (x) => {
+    const bw = 220, bh = 12 + lines.length * 15;
+    if ((tx ? tx.chars > 0 : t > 0.2) && lines.length) {
+      const msg = lines.join("/");
+      const b = cachedUI("endSheetBand:" + msg, bw, bh, s, (x) => {
         kotobaBand(x, bw, bh, hashStr(msg), 0.93, true);
-        lines.forEach((ln, j) => textM(x, ln, bw / 2, 16 + j * 15, P.sumi, "center", 11));
       });
       ctx3.save();
-      ctx3.globalAlpha = Math.min(1, (t - 0.2) / 0.25);
+      ctx3.globalAlpha = tx ? 1 : Math.min(1, (t - 0.2) / 0.25);
       put(ctx3, b, Math.round(W / 2 - bw / 2), 6);
+      endLines(ctx3, lines, tx ? tx.chars : Infinity, W / 2, 22, 15, P.sumi, 11);
+      if (tx && tx.wait >= 0 && !voice) drawWaitMark(ctx3, Math.round(W / 2 + bw / 2) - 10, 6 + bh - 2, tx.wait, P.sumi, tx.next ?? void 0);
       ctx3.restore();
     }
-    if (voice && t > dur * 0.5) {
+    if (voice && (tx ? tx.vchars > 0 : t > dur * 0.5)) {
       ctx3.save();
-      ctx3.globalAlpha = Math.min(1, (t - dur * 0.5) / 0.3);
-      voice.forEach((ln, j) => textM(ctx3, ln, cx, cy + 46 + j * 14, P.kindei, "center", 10));
+      ctx3.globalAlpha = tx ? 1 : Math.min(1, (t - dur * 0.5) / 0.3);
+      endLines(ctx3, voice, tx ? tx.vchars : Infinity, cx, cy + 46, 14, P.kindei, 10);
+      if (tx && tx.wait >= 0) {
+        ctx3.font = fontM(10);
+        const vw = Math.max(...voice.map((l) => ctx3.measureText(l).width));
+        drawWaitMark(ctx3, cx + vw / 2 + 4, cy + 46 + (voice.length - 1) * 14 + 2, tx.wait, P.kindei, tx.next ?? void 0);
+      }
       ctx3.restore();
     }
     const a = t < 0.25 ? 1 - t / 0.25 : 0;
@@ -27822,14 +28936,14 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     portrait: false,
     dpr: 1
   };
-  var probe = null;
+  var probe2 = null;
   function readSafe() {
-    if (!probe) {
-      probe = document.createElement("div");
-      probe.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-left:var(--sim-safe-l,env(safe-area-inset-left,0px));padding-right:var(--sim-safe-r,env(safe-area-inset-right,0px));padding-top:var(--sim-safe-t,env(safe-area-inset-top,0px));padding-bottom:var(--sim-safe-b,env(safe-area-inset-bottom,0px));";
-      document.body.appendChild(probe);
+    if (!probe2) {
+      probe2 = document.createElement("div");
+      probe2.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-left:var(--sim-safe-l,env(safe-area-inset-left,0px));padding-right:var(--sim-safe-r,env(safe-area-inset-right,0px));padding-top:var(--sim-safe-t,env(safe-area-inset-top,0px));padding-bottom:var(--sim-safe-b,env(safe-area-inset-bottom,0px));";
+      document.body.appendChild(probe2);
     }
-    const cs = getComputedStyle(probe);
+    const cs = getComputedStyle(probe2);
     view.safeL = parseFloat(cs.paddingLeft) || 0;
     view.safeR = parseFloat(cs.paddingRight) || 0;
     view.safeT = parseFloat(cs.paddingTop) || 0;
@@ -27962,7 +29076,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         if (this.menu && this.menu.down(f)) f.kind = "menu";
         return;
       }
-      if (this.opTap && this.opTap(x, y) !== "pass") {
+      if (this.opTap && this.opTap(x, y, this.inStickZone(x, y) && !this.stick.active, !!this.btnAt(x, y)) !== "pass") {
         this.toTouch();
         return;
       }
@@ -28258,480 +29372,6 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
   };
 
-  // src/art/caption.ts
-  var KURO3 = "#0c070c";
-  var SIZE = { narr: 11, say: 10.5, voice: 11, guard: 11, memory: 11 };
-  var probe2 = null;
-  var P0 = () => probe2 ?? (probe2 = bake(1, 1, 1).x);
-  var metricCache = /* @__PURE__ */ new Map();
-  function metrics(kind, lines) {
-    const k = kind + "|" + lines.join("\n");
-    let m = metricCache.get(k);
-    if (!m) {
-      const x = P0();
-      x.font = fontM(SIZE[kind]);
-      m = lines.map((ln) => {
-        const o = [];
-        let s = "";
-        for (const ch of ln) {
-          s += ch;
-          o.push(x.measureText(s).width);
-        }
-        return o;
-      });
-      metricCache.set(k, m);
-      if (metricCache.size > 60) metricCache.delete(metricCache.keys().next().value);
-    }
-    return m;
-  }
-  function textW(kind, lines) {
-    return Math.max(0, ...metrics(kind, lines).map((r) => r[r.length - 1] ?? 0));
-  }
-  var hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  function captionRect(v, avoid) {
-    const n = Math.max(1, Math.min(2, v.lines.length)), tw = textW(v.kind, v.lines.slice(0, 2));
-    if (v.kind === "say") {
-      const w = Math.min(200, Math.ceil(tw + 20)), h = n === 2 ? 32 : 20;
-      const ax = v.anchor?.x ?? VIEW_W / 2, ay = v.anchor?.y ?? VIEW_H / 2;
-      let x = Math.round(ax - w / 2), y = Math.round(ay - 6 - h);
-      x = Math.max(8, Math.min(VIEW_W - 8 - w, x));
-      y = Math.max(8 + 7, Math.min(VIEW_H - 8 - h, y));
-      let r = { x, y, w, h };
-      for (let i = 0; i < 6; i++) {
-        const o = avoid.find((a) => hit({ x: r.x, y: r.y - 7, w: r.w, h: r.h + 7 }, a));
-        if (!o) break;
-        r = o.btn ? { ...r, x: Math.max(8, o.x + o.w / 2 > VIEW_W / 2 ? Math.floor(o.x - 4 - r.w) : Math.ceil(o.x + o.w + 4)) } : { ...r, y: o.y + o.h + 3 + 7 };
-      }
-      return r;
-    }
-    if (v.scene) {
-      const bw = Math.max(110, Math.min(200, Math.ceil(textW("narr", v.lines.slice(0, 2)) + 26))), bh = n === 2 ? 34 : 22;
-      if (!v.lines.length) return topRow(MEM_W, MEM_H, avoid);
-      const hr = fitRow(MEM_W + 6 + bw, MEM_H, avoid, true);
-      if (hr) return { ...hr, lay: "h" };
-      const vr = fitRow(Math.max(MEM_W, bw), MEM_H + 4 + bh, avoid, false);
-      if (vr) return { ...vr, lay: "v" };
-      return { ...topRow(MEM_W + 6 + bw, MEM_H, avoid), lay: "h" };
-    }
-    if (v.kind === "guard") return topRow(Math.min(230, Math.ceil(14 + tw + 28)), 22, avoid);
-    if (v.kind === "memory") {
-      const lines = v.lines.length > 0, bw = Math.max(120, Math.min(200, Math.ceil(tw + 26))), bh = n === 2 ? 34 : 22;
-      if (!lines) return topRow(MEM_W, MEM_H, avoid);
-      const vr = fitRow(bw, MEM_H + 4 + bh, avoid, true);
-      if (vr) return { ...vr, lay: "v" };
-      const hr = fitRow(MEM_W + 6 + Math.max(150, bw), MEM_H, avoid, false);
-      if (hr) return { ...hr, lay: "h" };
-      return { ...topRow(bw, MEM_H + 4 + bh, avoid), lay: "v" };
-    }
-    return topRow(Math.min(230, Math.ceil(tw + 26)), n === 2 ? 34 : 22, avoid);
-  }
-  function fitRow(w, h, avoid, first = false) {
-    const ys = [6, 30, ...avoid.filter((a) => a.y + a.h < VIEW_H / 2).map((a) => Math.ceil(a.y + a.h + 3))].filter((y, i, A) => A.indexOf(y) === i && (i < 2 || y > 30)).sort((p, q) => p - q);
-    for (const y of first ? ys.slice(0, 2) : ys) {
-      const row = avoid.filter((a) => a.y < y + h && y < a.y + a.h);
-      let L = 4, Rr = VIEW_W - 4;
-      for (const a of row) {
-        if (a.x + a.w / 2 < VIEW_W / 2) L = Math.max(L, a.x + a.w + 4);
-        else Rr = Math.min(Rr, a.x - 4);
-      }
-      if (Rr - L >= w) return { x: Math.round(L + (Rr - L - w) / 2), y, w, h };
-    }
-    return null;
-  }
-  function topRow(w, h, avoid) {
-    const r = fitRow(w, h, avoid);
-    if (r) return r;
-    const y = Math.max(30, ...avoid.filter((a) => a.y + a.h < VIEW_H / 2).map((a) => a.y + a.h)) + 3;
-    return { x: Math.round(VIEW_W / 2 - w / 2), y, w, h };
-  }
-  var bakeCache = /* @__PURE__ */ new Map();
-  function baked(v, r, s) {
-    const vs = v.kind === "voice" ? v.voiceStage ?? 1 : 1;
-    const key = v.kind + "|" + v.lines.join("\n") + "|" + (v.speaker ?? "") + "|" + r.w + "x" + r.h + "@" + s + (vs > 1 ? "|vs" + vs : "") + (v.kind === "guard" ? "|" + (v.emblem ?? "") : "");
-    let b = bakeCache.get(key);
-    if (b) return b;
-    opBake.hit = true;
-    const seed = hashStr(key), size = SIZE[v.kind], n = Math.min(2, v.lines.length);
-    const band2 = bake(r.w, r.h + (v.kind === "guard" ? 7 : 0), s), text2 = bake(r.w, r.h, s);
-    const lineY = (i) => n === 2 ? (v.kind === "say" ? 13.5 : 14.5) + i * (size + 3.5) : r.h / 2 + size * 0.36;
-    if (v.kind === "narr") kotobaBand(band2.x, r.w, r.h, seed, 0.93, true);
-    else if (v.kind === "say") paperBand(band2.x, r.w, r.h, 0.92, seed, true);
-    else if (v.kind === "guard") guardBand(band2.x, r.w, r.h, seed, v.emblem);
-    else {
-      const R = rng(seed), x = band2.x, path = new Path2D();
-      const dk = vs >= 4 ? Math.max(1.6, r.h / 3 / 6) : vs >= 2 ? 1.4 : 1, side = vs >= 4 ? Math.max(1.4, r.h / 3 / 5.5) : dk;
-      path.moveTo(4, 1 + R() * 2);
-      for (let xx = 4; xx <= r.w - 4; xx += 5 + R() * 6) path.lineTo(xx, 0.8 + (R() < 0.3 ? (2 + R() * 3) * dk : R() * 1.2));
-      for (let yy = 1; yy <= r.h - 1; yy += 2 + R() * 2.5) path.lineTo(r.w - 0.8 - R() * 5.5 * side, yy);
-      for (let xx = r.w - 4; xx >= 4; xx -= 5 + R() * 6) path.lineTo(xx, r.h - 0.8 - (R() < 0.3 ? (2 + R() * 3) * dk : R() * 1.2));
-      for (let yy = r.h - 1; yy >= 1; yy -= 2 + R() * 2.5) path.lineTo(0.8 + R() * 5.5 * side, yy);
-      path.closePath();
-      x.globalAlpha = 0.9;
-      x.fillStyle = KURO3;
-      x.fill(path);
-      x.globalAlpha = 1;
-      if (vs >= 2) {
-        x.save();
-        x.clip(path);
-        x.strokeStyle = rgba(P.murasaki, 0.4);
-        x.lineWidth = 0.5;
-        x.beginPath();
-        const e = 3 + (dk - 1) * 4;
-        for (let xx = 2; xx < r.w - 2; xx += 2) {
-          x.moveTo(xx, 0);
-          x.lineTo(xx, e + 1);
-          x.moveTo(xx, r.h - e - 1);
-          x.lineTo(xx, r.h);
-        }
-        for (let yy = 1; yy < r.h; yy += 2) {
-          x.moveTo(0, yy);
-          x.lineTo(e * side + 3, yy);
-          x.moveTo(r.w - e * side - 3, yy);
-          x.lineTo(r.w, yy);
-        }
-        x.stroke();
-        x.restore();
-      }
-      x.strokeStyle = P.beni;
-      x.lineWidth = 0.7;
-      x.stroke(path);
-    }
-    const ink2 = v.kind === "voice" ? P.beni : P.sumi, w0 = textW(v.kind, v.lines.slice(0, 2));
-    const x0 = textX0(v.kind, r, w0);
-    if (v.kind === "guard") {
-      const t = text2.x;
-      t.font = fontM(size);
-      t.textAlign = "left";
-      t.textBaseline = "alphabetic";
-      t.lineJoin = "round";
-      t.strokeStyle = P.sumi;
-      t.lineWidth = 1.4;
-      t.strokeText(v.lines[0], x0, lineY(0));
-      t.fillStyle = P.kindei;
-      t.fillText(v.lines[0], x0, lineY(0));
-    } else for (let i = 0; i < n; i++) textM(text2.x, v.lines[i], x0, lineY(i), ink2, "left", size);
-    b = { band: band2, text: text2 };
-    if (v.kind === "say" && v.speaker) {
-      const x = P0();
-      x.font = fontM(8);
-      const nw = Math.ceil(x.measureText(v.speaker).width + 8);
-      const tag2 = bake(nw, 11, s);
-      tag2.x.globalAlpha = 0.96;
-      tag2.x.fillStyle = P.kinu;
-      tag2.x.fillRect(0.5, 0.5, nw - 1, 10);
-      tag2.x.globalAlpha = 1;
-      tag2.x.strokeStyle = P.sumi;
-      tag2.x.lineWidth = 0.6;
-      tag2.x.strokeRect(0.5, 0.5, nw - 1, 10);
-      textM(tag2.x, v.speaker, nw / 2, 8.3, P.sumi, "center", 8);
-      b.halo = tag2;
-    }
-    if (v.kind === "guard") {
-      const whole = bake(r.w, r.h + 7, s);
-      put(whole.x, band2, 0, 0);
-      put(whole.x, text2, 0, 0);
-      b.whole = whole;
-    }
-    if (v.kind === "voice") {
-      const halo = bake(r.w, r.h, s);
-      for (const [ox, oy] of [[0.5, 0], [-0.5, 0], [0, 0.5], [0, -0.5]]) {
-        halo.x.globalAlpha = 0.3;
-        halo.x.drawImage(text2.c, 0, 0, text2.c.width, text2.c.height, ox, oy, r.w, r.h);
-      }
-      halo.x.globalAlpha = 1;
-      const whole = bake(r.w, r.h, s);
-      put(whole.x, band2, 0, 0);
-      put(whole.x, halo, 0, 0);
-      put(whole.x, text2, 0, 0);
-      b.halo = halo;
-      b.whole = whole;
-    }
-    bakeCache.set(key, b);
-    if (bakeCache.size > 40) bakeCache.delete(bakeCache.keys().next().value);
-    return b;
-  }
-  function prebakeCaption(v, s) {
-    if (v.scene) {
-      bakeSato4(s);
-      if (v.lines.length) {
-        const n = Math.min(2, v.lines.length), bh = n === 2 ? 34 : 22, pv = { kind: "narr", lines: v.lines.slice(0, 2), chars: Infinity, inT: 1, outK: 0 };
-        const bw = Math.max(110, Math.min(200, Math.ceil(textW("narr", pv.lines) + 26)));
-        for (const w of /* @__PURE__ */ new Set([bw, Math.max(MEM_W, bw)])) baked(pv, { x: 0, y: 0, w, h: bh }, s);
-      }
-      return;
-    }
-    if (v.kind === "memory") {
-      bakeMemory(v.memory ?? 1, s);
-      if (v.lines.length) {
-        const n = Math.min(2, v.lines.length), pv = { kind: "narr", lines: v.lines.slice(0, 2), chars: Infinity, inT: 1, outK: 0 }, r = captionRect(v, []);
-        baked(pv, { x: 0, y: 0, w: r.w, h: n === 2 ? 34 : 22 }, s);
-      }
-      return;
-    }
-    if (v.lines.length) baked(v, captionRect(v, []), s);
-  }
-  function drawCaption(ctx3, v, time2, avoid) {
-    if (v.kind === "memory" || v.scene) {
-      drawMemoryCaption(ctx3, v, time2, avoid);
-      return;
-    }
-    if (!v.lines.length) return;
-    const s = scaleOf(ctx3), r = captionRect(v, avoid), b = baked(v, r, s);
-    if (v.kind === "guard") {
-      drawGuard(ctx3, v, r, b, m0(v));
-      return;
-    }
-    const m = metrics(v.kind, v.lines.slice(0, 2)), size = SIZE[v.kind];
-    ctx3.save();
-    ctx3.lineJoin = "round";
-    ctx3.lineCap = "round";
-    let a = 1, dy = 0;
-    if (v.kind === "narr") {
-      const k = Math.min(1, v.inT / 0.25);
-      a = k * (1 - Math.min(1, v.outK));
-      dy = -2 * (1 - k);
-    } else if (v.kind === "say") {
-      const k = Math.min(1, v.inT / 0.2);
-      a = k * (1 - Math.min(1, v.outK));
-      dy = -4 * (1 - k);
-    }
-    const X = r.x, Y = r.y + dy;
-    const vs = v.kind === "voice" ? v.voiceStage ?? 1 : 1;
-    if (vs >= 3) {
-      const qy = vs >= 4 ? Math.sin(time2 * Math.PI * 2 * 8) * 0.5 : 0;
-      ctx3.translate(X + r.w / 2, Y + r.h / 2 + qy);
-      ctx3.rotate(1.5 * Math.PI / 180);
-      ctx3.translate(-(X + r.w / 2), -(Y + r.h / 2));
-    }
-    if (v.kind === "voice" && v.outK > 0) {
-      const k = Math.min(1, v.outK), R = rng(hashStr(v.lines.join("")));
-      ctx3.globalAlpha = 1 - k;
-      for (let yy = 0; yy < r.h; yy++) {
-        const off = (R() - 0.5) * 2 * 24 * k * (0.4 + R() * 0.6);
-        putPart(ctx3, b.whole, 0, yy, r.w, 1, X + off, Y + yy);
-      }
-      ctx3.restore();
-      return;
-    }
-    if (v.kind === "voice") {
-      const k = Math.min(1, v.inT / 0.3);
-      ctx3.globalAlpha = k;
-      put(ctx3, b.band, X, Y);
-      ctx3.globalAlpha = Math.min(1, k * 2);
-      revealed(ctx3, b.halo, m, v.chars, X, Y, r, v.kind);
-      ctx3.globalAlpha = Math.max(0, k * 2 - 1);
-      revealed(ctx3, b.text, m, v.chars, X, Y, r, v.kind);
-      if (vs >= 3) {
-        ctx3.globalAlpha = k;
-        ctx3.strokeStyle = P.beni;
-        ctx3.lineWidth = 0.6;
-        ctx3.lineCap = "butt";
-        const st = Math.sin(time2 * Math.PI * 2 / 1.5) * 0.5 + 0.5, R = rng(hashStr(v.lines.join("") + "pull"));
-        ctx3.beginPath();
-        for (let i = 0; i < (vs >= 4 ? 3 : 2); i++) {
-          const y0 = Y + r.h * (0.3 + i * 0.22) + (R() - 0.5) * 2, L = 8 + R() * 6 + st, a2 = (R() - 0.5) * 0.25;
-          ctx3.moveTo(X + r.w - 2, y0);
-          ctx3.lineTo(X + r.w - 2 + Math.cos(a2) * L, y0 + Math.sin(a2) * L);
-        }
-        ctx3.stroke();
-      }
-      ctx3.restore();
-      return;
-    }
-    ctx3.globalAlpha = a;
-    if (v.kind === "say") {
-      const ax = v.anchor?.x ?? X + r.w / 2, ay = v.anchor?.y ?? Y + r.h + 6;
-      const sx = Math.max(X + 6, Math.min(X + r.w - 6, ax)), sy = Y + r.h;
-      const off = ax < 0 || ax > VIEW_W || ay < 0 || ay > VIEW_H;
-      const ex = off ? sx + Math.sign(ax - sx) * Math.min(14, Math.abs(ax - sx)) : ax, ey = off ? Math.min(VIEW_H - 4, sy + 10) : Math.max(sy + 2, ay - 1);
-      ctx3.strokeStyle = P.sumi;
-      ctx3.lineWidth = 0.6;
-      ctx3.beginPath();
-      ctx3.moveTo(sx, sy);
-      ctx3.quadraticCurveTo((sx + ex) / 2 + 1, (sy + ey) / 2, ex, ey);
-      ctx3.stroke();
-      ctx3.fillStyle = P.sumi;
-      ctx3.beginPath();
-      ctx3.arc(ex, ey, 1, 0, Math.PI * 2);
-      ctx3.fill();
-    }
-    put(ctx3, b.band, X, Y);
-    if (v.kind === "say" && b.halo) put(ctx3, b.halo, X - 3, Y - 7);
-    revealed(ctx3, b.text, m, v.chars, X, Y, r, v.kind);
-    if (v.wait && v.chars >= m.reduce((n, l) => n + l.length, 0)) drawWaitMark(ctx3, X + r.w - 6, Y + r.h - 5, time2);
-    ctx3.restore();
-    void size;
-  }
-  function textX0(kind, r, w0) {
-    return kind === "guard" ? 26 : Math.round((r.w - w0) / 2);
-  }
-  var m0 = (v) => metrics(v.kind, v.lines.slice(0, 2));
-  function guardBand(x, w, h, seed, who) {
-    const R = rng(seed), path = new Path2D();
-    path.moveTo(4, 0.8);
-    for (let xx = 4; xx <= w - 4; xx += 6) path.lineTo(xx, 0.6 + R() * 0.5);
-    for (let yy = 0.8; yy <= h - 0.8; yy += 1.8) path.lineTo(w - 0.6 - R() * 3, yy);
-    for (let xx = w - 4; xx >= 4; xx -= 6) path.lineTo(xx, h - 0.6 - R() * 0.5);
-    for (let yy = h - 0.8; yy >= 0.8; yy -= 1.8) path.lineTo(0.6 + R() * 3, yy);
-    path.closePath();
-    x.save();
-    x.clip(path);
-    x.globalAlpha = 0.93;
-    x.fillStyle = P.torinoko;
-    x.fillRect(0, 0, w, h);
-    x.globalAlpha = 1;
-    for (let i = 0; i < 3; i++) {
-      x.fillStyle = rgba("#ffffff", 0.08 + R() * 0.06);
-      x.fillRect(0, R() * h, w, 1 + R() * 3);
-    }
-    x.restore();
-    x.strokeStyle = rgba(P.sumi, 0.5);
-    x.lineWidth = 0.4;
-    x.stroke(path);
-    x.strokeStyle = P.kindei;
-    x.lineWidth = 0.5;
-    x.beginPath();
-    for (const side of [0, 1]) {
-      const n = 3 + Math.floor(R() * 2);
-      for (let i = 0; i < n; i++) {
-        const px = side ? w - 3 - i * 1.6 - R() * 0.6 : 3 + i * 1.6 + R() * 0.6, L = 4 + R() * 2;
-        x.moveTo(px, h - 3);
-        x.quadraticCurveTo(px + (R() - 0.5) * 1.5, h + L * 0.5, px + (R() - 0.5) * 2, h - 1 + L);
-      }
-    }
-    x.stroke();
-    if (who) drawGuardEmblem(x, who, 8, (h - 12) / 2);
-  }
-  function drawGuard(ctx3, v, r, b, m) {
-    ctx3.save();
-    if (v.outK > 0) {
-      const k2 = Math.min(1, v.outK), R = rng(hashStr(v.lines.join("") + "rise"));
-      ctx3.globalAlpha = 1 - k2;
-      for (let xx = 0; xx < r.w; xx++) {
-        const up = (6 + R() * 4) * k2;
-        putPart(ctx3, b.whole, xx, 0, 1, r.h + 7, r.x + xx, r.y - up);
-      }
-      ctx3.restore();
-      return;
-    }
-    const k = Math.min(1, v.inT / 0.25);
-    ctx3.globalAlpha = k;
-    const Y = r.y - 2 * (1 - k);
-    put(ctx3, b.band, r.x, Y);
-    revealed(ctx3, b.text, m, v.chars, r.x, Y, r, "guard");
-    ctx3.restore();
-  }
-  function drawMemoryCaption(ctx3, v, time2, avoid) {
-    const r = captionRect(v, avoid), k = v.memory ?? 1, open2 = Math.min(1, v.inT / 0.4), s = scaleOf(ctx3);
-    ctx3.save();
-    ctx3.globalAlpha = 1 - Math.min(1, v.outK);
-    const hz = r.lay === "h", wx = hz ? r.x : Math.round(r.x + (r.w - MEM_W) / 2);
-    if (v.scene) drawScene(ctx3, v.scene, wx, r.y, open2);
-    else drawMemory(ctx3, k, wx, r.y, open2);
-    if (v.lines.length && open2 >= 1) {
-      const n = Math.min(2, v.lines.length), bh = n === 2 ? 34 : 22, bw = hz ? r.w - MEM_W - 6 : r.w;
-      const pv = { kind: "narr", lines: v.lines.slice(0, 2), chars: v.chars, inT: 1, outK: 0 }, pr = { x: hz ? r.x + MEM_W + 6 : r.x, y: hz ? r.y + Math.round((MEM_H - bh) / 2) : r.y + MEM_H + 4, w: bw, h: bh };
-      const b = baked(pv, pr, s);
-      put(ctx3, b.band, pr.x, pr.y);
-      revealed(ctx3, b.text, m0(pv), v.chars, pr.x, pr.y, pr, "narr");
-      if (v.wait && v.chars >= m0(pv).reduce((q, l) => q + l.length, 0)) drawWaitMark(ctx3, pr.x + pr.w - 6, pr.y + pr.h - 5, time2);
-    }
-    ctx3.restore();
-  }
-  function revealed(ctx3, t, m, chars, X, Y, r, kind) {
-    const n = m.length, w0 = Math.max(0, ...m.map((l) => l[l.length - 1] ?? 0)), x0 = textX0(kind, r, w0), size = SIZE[kind];
-    let left = chars;
-    for (let i = 0; i < n; i++) {
-      if (left <= 0) break;
-      const row = m[i], c = Math.min(row.length, Math.floor(left));
-      left -= row.length;
-      const wv = c >= row.length ? r.w : x0 + (c > 0 ? row[c - 1] : 0) + 0.5;
-      const yTop = n === 2 ? i === 0 ? 0 : Math.round(r.h / 2) - 1 : 0, hh = n === 2 ? i === 0 ? Math.round(r.h / 2) - 1 : r.h - yTop : r.h;
-      putPart(ctx3, t, 0, yTop, wv, hh, X, Y + yTop);
-    }
-    void size;
-  }
-  function drawWaitMark(ctx3, x, y, time2) {
-    const yy = y + Math.sin(time2 * Math.PI * 2 / 1.2) * 0.5;
-    ctx3.fillStyle = P.sumi;
-    ctx3.beginPath();
-    ctx3.arc(x, yy, 1.5, 0, Math.PI * 2);
-    ctx3.fill();
-    ctx3.strokeStyle = P.sumi;
-    ctx3.lineWidth = 0.5;
-    ctx3.beginPath();
-    ctx3.moveTo(x - 0.6, yy + 1.2);
-    ctx3.lineTo(x - 1.4, yy + 2.6);
-    ctx3.moveTo(x + 0.6, yy + 1.2);
-    ctx3.lineTo(x + 1.4, yy + 2.6);
-    ctx3.stroke();
-  }
-  function drawTalkMark(ctx3, x, y, label, time2) {
-    const yy = y - 4 + Math.sin(time2 * Math.PI * 2 / 1.2) * 0.5;
-    ctx3.save();
-    ctx3.font = fontM(8);
-    const n = [...label].length, w = n >= 2 ? Math.ceil(ctx3.measureText(label).width + 6) : 10, h = 10;
-    ctx3.beginPath();
-    if (n >= 2) {
-      const x0 = x - w / 2, y0 = yy - h, rr = 4;
-      ctx3.moveTo(x0 + rr, y0);
-      ctx3.arcTo(x0 + w, y0, x0 + w, y0 + h, rr);
-      ctx3.arcTo(x0 + w, y0 + h, x0, y0 + h, rr);
-      ctx3.arcTo(x0, y0 + h, x0, y0, rr);
-      ctx3.arcTo(x0, y0, x0 + w, y0, rr);
-      ctx3.closePath();
-    } else ctx3.arc(x, yy - 5, 5, 0, Math.PI * 2);
-    ctx3.fillStyle = P.torinoko;
-    ctx3.fill();
-    ctx3.strokeStyle = P.sumi;
-    ctx3.lineWidth = 0.6;
-    ctx3.stroke();
-    textM(ctx3, label, x, yy - 2.2, P.sumi, "center", 8);
-    ctx3.restore();
-  }
-  function skipTagRect(x, y) {
-    const p = P0();
-    p.font = fontM(9);
-    return { x, y, w: Math.ceil(p.measureText("\u98DB\u3070\u3059").width + 26), h: 16 };
-  }
-  function drawSkipTag(ctx3, x, y) {
-    const r = skipTagRect(x, y), s = scaleOf(ctx3);
-    const key = "skip:" + r.w + "@" + s;
-    let b = bakeCache.get(key);
-    if (!b) {
-      const band2 = bake(r.w, r.h, s);
-      paperBand(band2.x, r.w, r.h, 0.85, 77, true);
-      textM(band2.x, "\u98DB\u3070\u3059", 6, 11.5, P.sumi, "left", 9);
-      const tx = r.w - 14;
-      band2.x.fillStyle = P.sumi;
-      for (const o of [0, 4.5]) {
-        band2.x.beginPath();
-        band2.x.moveTo(tx + o, 5);
-        band2.x.lineTo(tx + o + 3.6, 8);
-        band2.x.lineTo(tx + o, 11);
-        band2.x.closePath();
-        band2.x.fill();
-      }
-      b = { band: band2, text: band2 };
-      bakeCache.set(key, b);
-    }
-    put(ctx3, b.band, r.x, r.y);
-  }
-  function drawSkipHint(ctx3, k, label = "\u3082\u3046\u4E00\u5EA6\u3067\u98DB\u3070\u3059") {
-    if (k >= 1) return;
-    ctx3.save();
-    ctx3.globalAlpha = 1 - Math.max(0, k);
-    const t = label, x = VIEW_W - 10, y = VIEW_H - 10;
-    for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) textM(ctx3, t, x + ox, y + oy, P.torinoko, "right", 8);
-    textM(ctx3, t, x, y, P.sumi, "right", 8);
-    ctx3.restore();
-  }
-  var CAPTION_INK = { voiceBg: KURO3, voiceInk: P.beni, alpha: rgba(KURO3, 0.9) };
-  function skipTagAt(roomShift) {
-    const r = skipTagRect(0, 0);
-    return { x: VIEW_W - r.w - 6 - roomShift, y: 5 + 17 + 4, w: r.w, h: r.h };
-  }
-
   // src/art/hud.ts
   var cache2 = /* @__PURE__ */ new Map();
   function cached(key, w, h, s, draw2) {
@@ -28927,7 +29567,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       ctx3.restore();
     }
     if (g2.bossBannerT > 0 && g2.boss) {
-      const a = Math.min(1, g2.bossBannerT / 0.3, (1.6 - g2.bossBannerT) / 0.2 + 0.2);
+      const bt = g2.bossBannerT, a = Math.min(1, bt / 0.3, 1 - (bt - g2.bossBannerHold) / 0.3);
       ctx3.globalAlpha = Math.max(0, Math.min(1, a));
       const t = `\u7D50\u3073\u76EE \u2015 ${g2.boss.name}`;
       put(ctx3, cached("kotoba:" + t, 300, 40, s, (x) => {
@@ -28936,10 +29576,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       }), VIEW_W / 2 - 150, 100);
       ctx3.globalAlpha = 1;
     }
+    const lr = g2.lesson && g2.mode !== "map" ? lessonRect(g2, op?.objective?.text) : null;
     if (g2.banner) {
-      const b = g2.banner, bY = b.low ? 150 : 70;
-      if ((b.t > 0 || g2.freezeT > 0) && b.t < 3.2) {
-        const k = g2.freezeT > 0 ? Math.min(1, (0.8 - g2.freezeT) / 0.2 + 0.2) : Math.min(1, (3.2 - b.t) / 0.3);
+      const b = g2.banner, bY = b.low ? 150 : lr ? Math.max(70, lr.y + lr.h + 4) : 70;
+      {
+        const k = g2.freezeT > 0 ? Math.min(1, (0.8 - g2.freezeT) / 0.2 + 0.2) : Math.max(0, Math.min(1, 1 - (b.t - b.hold) / 0.3));
         ctx3.globalAlpha = k;
         put(ctx3, cached("get:" + b.title + b.desc, 270, 54, s, (x) => {
           kotobaBand(x, 270, 54, hashStr(b.title), 0.95);
@@ -28956,15 +29597,17 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         if (id) drawItemArt(ctx3, id, VIEW_W / 2 - 110, bY + 27, time2, 1.25);
         ctx3.globalAlpha = 1;
       }
-      if (b.tutorial && b.t > 0.8 && b.t < 4) {
-        const tb = kotobaToast(s, "tut", b.tutorial, 10, 244);
-        put(ctx3, tb, Math.round(VIEW_W / 2 - tb.w / 2), b.low ? VIEW_H - 26 - tb.h : 44);
-      }
     }
     if (g2.toast) {
       const tb = kotobaToast(s, "toast", g2.toast.text, 9, 200);
-      put(ctx3, tb, Math.round(VIEW_W / 2 - tb.w / 2), 40);
+      let tx = Math.round(VIEW_W / 2 - tb.w / 2);
+      if (lr && lr.y < 40 + tb.h && tx < lr.x + lr.w + 4) tx = Math.min(VIEW_W - 4 - tb.w, lr.x + lr.w + 4);
+      ctx3.save();
+      ctx3.globalAlpha = Math.max(0, Math.min(1, 1 - (g2.toast.t - g2.toast.hold) / 0.3));
+      put(ctx3, tb, tx, 40);
+      ctx3.restore();
     }
+    if (lr && g2.lesson) drawLesson(ctx3, g2, lr, s);
     if (g2.mode === "lore" && g2.loreText) {
       if (open.lore !== g2.loreText || open.loreAt < 0 || time2 < open.loreAt) {
         open.lore = g2.loreText;
@@ -29060,6 +29703,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     if (op && (op.captions?.length || op.skipTag || op.skipHint)) {
       const avoid = [...hudAvoid(pw, ph, lx, lw, lh, ly, op.objective?.text), ...touchRects(g2)];
+      if (lr) avoid.push(lr);
       if (op.skipTag) {
         const r = skipTagRect(0, 0);
         const sx = VIEW_W - r.w - 6 - hudTouch.roomShift, sy = ly + lh + 4;
@@ -29093,6 +29737,9 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       return r;
     });
   }
+  function talkRect(g2, v) {
+    return captionRect(v, [...hudRects(g2), ...touchRects(g2)]);
+  }
   function touchRects(g2) {
     if (!hudTouch.on) return [];
     const o = [];
@@ -29124,7 +29771,46 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     x.font = fontM(10);
     const lw = Math.ceil(x.measureText(label).width) + 16, lx = VIEW_W - lw - 5 - hudTouch.roomShift;
     const op = getOpView();
-    return hudAvoid(pw, 32, lx, lw, 17, 5, op?.objective?.text);
+    const r = hudAvoid(pw, 32, lx, lw, 17, 5, op?.objective?.text);
+    if (g2.lesson) r.push(lessonRect(g2, op?.objective?.text));
+    return r;
+  }
+  var LESSON_W = 180;
+  var lessonLineCache = /* @__PURE__ */ new Map();
+  function lessonLines(t) {
+    let l = lessonLineCache.get(t);
+    if (!l) {
+      l = wrapM(probe3 ?? (probe3 = bake(1, 1, 1).x), t, LESSON_W - 14, 9).slice(0, 2);
+      lessonLineCache.set(t, l);
+      if (lessonLineCache.size > 40) lessonLineCache.delete(lessonLineCache.keys().next().value);
+    }
+    return l;
+  }
+  function lessonRect(g2, obj) {
+    const t = g2.lesson?.text ?? "", lines = lessonLines(t), x = probe3 ?? (probe3 = bake(1, 1, 1).x);
+    x.font = fontM(9);
+    const w = Math.min(LESSON_W, Math.ceil(Math.max(...lines.map((l) => x.measureText(l).width), 0)) + 14);
+    const y = obj ? objectiveRect(obj, hudTouch.on).y + 14 + 3 : 39;
+    return { x: 4, y, w, h: 5 + lines.length * 12 };
+  }
+  function drawLesson(ctx3, g2, r, s) {
+    const l = g2.lesson, lines = lessonLines(l.text);
+    const b = cached("lesson:" + l.text, r.w, r.h, s, (x) => {
+      paperBand(x, r.w, r.h, 0.88, hashStr(l.text), true);
+      x.fillStyle = P.shu;
+      x.fillRect(3, 3, 1.4, r.h - 6);
+      lines.forEach((ln, i) => textM(x, ln, 8, 11.5 + i * 12, P.sumi, "left", 9));
+    });
+    ctx3.save();
+    const k = Math.min(1, l.t / 0.25);
+    ctx3.globalAlpha = l.done > 0 ? 1 - Math.max(0, (l.done - 0.25) / 0.15) : k;
+    put(ctx3, b, r.x, r.y);
+    if (l.done > 0) {
+      ctx3.strokeStyle = P.kindei;
+      ctx3.lineWidth = 1.3;
+      ctx3.strokeRect(r.x + 0.65, r.y + 0.65, r.w - 1.3, r.h - 1.3);
+    }
+    ctx3.restore();
   }
   function objectiveRect(text2, touch2) {
     const x = probe3 ?? (probe3 = bake(1, 1, 1).x);
@@ -31573,7 +32259,21 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       ctx3.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
       if (c.speaker) text(ctx3, c.speaker, x + 4, y - 2, "#f0d090", "left", 8);
       shown2.forEach((l, i) => text(ctx3, l, x + w / 2, y + 15 + i * 13, c.kind === "voice" ? "#ff7ab0" : "#f0e8d0", "center", 10));
-      if (c.wait && left >= 0) text(ctx3, "\u25BE", x + w - 8, y + h - 2 + Math.sin(time2 * 5), "#f0d090", "center", 8);
+      if (c.wait) {
+        const yy = y + h - 3 - Math.sin((c.waitT ?? time2) * Math.PI * 2);
+        ctx3.fillStyle = "#f0d090";
+        ctx3.beginPath();
+        ctx3.moveTo(x + w - 12, yy - 7);
+        ctx3.lineTo(x + w - 5, yy - 7);
+        ctx3.lineTo(x + w - 8.5, yy);
+        ctx3.closePath();
+        ctx3.fill();
+        if (c.next) {
+          ctx3.globalAlpha = a * 0.7;
+          text(ctx3, c.next, x + w - 15, y + h - 3, "#f0e8d0", "right", 8);
+          ctx3.globalAlpha = a;
+        }
+      }
       ctx3.globalAlpha = 1;
     }
     if (op.skipTag) {
@@ -31767,8 +32467,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     if (g2.banner) {
       const b = g2.banner;
-      const bY = b.low ? 150 : 70;
-      if ((b.t > 0 || g2.freezeT > 0) && b.t < 3.2) {
+      const bY = b.low ? 150 : g2.lesson ? 100 : 70;
+      if (b.t <= b.hold + 0.3) {
         ctx3.fillStyle = "rgba(10,8,6,0.75)";
         ctx3.fillRect(VIEW_W / 2 - 130, bY, 260, 52);
         ctx3.strokeStyle = "#f0d090";
@@ -31776,18 +32476,23 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         text(ctx3, b.title, VIEW_W / 2, bY + 21, "#ffe8a0", "center", 14);
         text(ctx3, b.desc, VIEW_W / 2, bY + 41, "#e8e0d0", "center", 9);
       }
-      if (b.tutorial && b.t > 0.8 && b.t < 4) {
-        const by = b.low ? VIEW_H - 46 : 44;
-        ctx3.fillStyle = "rgba(0,0,0,0.6)";
-        ctx3.fillRect(VIEW_W / 2 - 120, by, 240, 20);
-        text(ctx3, b.tutorial, VIEW_W / 2, by + 14, "#ffffff", "center", 10);
+    }
+    if (g2.lesson) {
+      const y = op?.objective ? 56 : 39, t = g2.lesson.text, lw = Math.min(200, t.length * 9 + 12);
+      ctx3.fillStyle = "rgba(0,0,0,0.6)";
+      ctx3.fillRect(4, y, lw, 30);
+      if (g2.lesson.done > 0) {
+        ctx3.strokeStyle = "#f0d090";
+        ctx3.strokeRect(4.5, y + 0.5, lw - 1, 29);
       }
+      wrap(ctx3, t, 10, y + 12, lw - 12, 12, "#f0e8d0", 9);
     }
     if (g2.toast) {
-      const tw = Math.min(VIEW_W - 8, Math.max(280, g2.toast.text.length * 9 + 12));
+      const tw = Math.min(VIEW_W - 8, Math.max(160, g2.toast.text.length * 9 + 12));
+      const tx = g2.lesson ? Math.min(VIEW_W - 4 - tw / 2, Math.max(VIEW_W / 2, 210 + tw / 2)) : VIEW_W / 2;
       ctx3.fillStyle = "rgba(0,0,0,0.6)";
-      ctx3.fillRect(VIEW_W / 2 - tw / 2, 40, tw, 18);
-      text(ctx3, g2.toast.text, VIEW_W / 2, 53, "#f0e8d0", "center", 9);
+      ctx3.fillRect(tx - tw / 2, 40, tw, 18);
+      text(ctx3, g2.toast.text, tx, 53, "#f0e8d0", "center", 9);
     }
     if (g2.mode === "lore" && g2.loreText) {
       ctx3.fillStyle = "rgba(20,14,10,0.88)";
@@ -32658,6 +33363,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         }
         return true;
       }
+      if (g2.mode === "pause" && ui2.log) {
+        if (lx >= VIEW_W - 34 && ly <= 30) this.tap("pause");
+        else this.tap(ly < VIEW_H / 2 ? "up" : "down");
+        return true;
+      }
       if (g2.mode === "pause") {
         const it = this.pauseItems(), i = this.pick(it, lx, ly);
         if (i >= 0) {
@@ -33022,14 +33732,21 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       return g2.mode === "play" || g2.mode === "dying" ? "play" : "menu";
     };
     controls.playIntercept = (f) => menus.hintDown(f);
-    controls.opTap = (x, y) => {
-      if (!g2.story.locked) return "pass";
+    controls.opTap = (x, y, stick, btn) => {
+      if (g2.mode !== "play") return "pass";
       for (const c of CORNERS) {
         const p = cornerPos(c, g2);
         if (Math.hypot(x - p.x, y - p.y) <= p.hit) return "pass";
       }
+      if (btn) return "pass";
       const [lx, ly] = toLogical(x, y);
-      return g2.story.touchTap(lx, ly, skipTagAt(hudTouch.roomShift));
+      if (!g2.story.locked) {
+        const v = g2.story.talkCapView();
+        return v ? g2.story.touchTap(lx, ly, null, talkRect(g2, v)) : "pass";
+      }
+      const tag2 = skipTagAt(hudTouch.roomShift);
+      if (stick && !(lx >= tag2.x - 6 && lx <= tag2.x + tag2.w + 6 && ly >= tag2.y - 6 && ly <= tag2.y + tag2.h + 6)) return "pass";
+      return g2.story.touchTap(lx, ly, tag2);
     };
     controls.menu = menus;
     overlay.showControls = () => !view.portrait && !menus.gate && !api.ui.edit && (g2.mode === "play" || g2.mode === "dying");
@@ -33296,7 +34013,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     const h = stickHome(), [x, y] = toLogical(h.x, h.y);
     return { x, y, R: h.R / view.css };
   };
-  var ui = { titleSel: 0, confirm: false, confirmSel: 1, pauseSel: 0, settings: false, edit: false };
+  var ui = { titleSel: 0, confirm: false, confirmSel: 1, pauseSel: 0, settings: false, edit: false, log: false, logTop: 0 };
   var resetClock = false;
   function titleOptions() {
     return hasSave() ? ["\u3064\u3065\u304D\u304B\u3089", "\u306F\u3058\u3081\u304B\u3089"] : ["\u306F\u3058\u3081\u304B\u3089"];
@@ -33349,6 +34066,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     const o = ["\u518D\u958B", `\u97F3: ${soundOn ? "ON" : "OFF"}`, `\u7D75: ${artCfg.enabled ? "\u7D75\u5DFB" : "\u65E7\u63CF\u753B"}`];
     if (touchDevice) o.push("\u64CD\u4F5C\u306E\u8A2D\u5B9A");
     if (input.source !== "touch") o.push("\u64CD\u4F5C\u4E00\u89A7");
+    o.push("\u8A5E\u66F8\u306E\u5E33");
     o.push("\u30BF\u30A4\u30C8\u30EB\u3078\u623B\u308B");
     return o;
   }
@@ -33356,6 +34074,23 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   function pauseStep() {
     if (ui.settings || ui.edit) {
       mobile.menus.settings.step();
+      return;
+    }
+    if (ui.log) {
+      const n2 = g.st.log.length;
+      if (input.pressed("pause") || input.pressed("jump") || input.pressed("attack") || input.pressed("ok")) {
+        ui.log = false;
+        input.clearAll();
+        return;
+      }
+      if (input.pressed("up") && ui.logTop > 0) {
+        ui.logTop = Math.max(0, ui.logTop - LOG_PAGE);
+        sfx("select");
+      }
+      if (input.pressed("down") && ui.logTop + LOG_PAGE < n2) {
+        ui.logTop += LOG_PAGE;
+        sfx("select");
+      }
       return;
     }
     if (keysOpen) {
@@ -33389,7 +34124,11 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         ui.settings = true;
         mobile.menus.settings.sel = 0;
       } else if (o === "\u64CD\u4F5C\u4E00\u89A7") keysOpen = true;
-      else {
+      else if (o === "\u8A5E\u66F8\u306E\u5E33") {
+        ui.log = true;
+        ui.logTop = 0;
+        g.tele.emit("logOpen", { n: g.st.log.length });
+      } else {
         g.mode = "title";
         ui.titleSel = 0;
       }
@@ -33443,6 +34182,22 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     text(ctx2, keysHelp(), VIEW_W / 2, VIEW_H - 14, "#807060", "center", 8);
     text(ctx2, artNote(), VIEW_W / 2, VIEW_H - 28, "#807060", "center", 8);
   }
+  function endMarkClassic(el, y) {
+    if (el.wait < 0) return;
+    const yy = y - Math.sin(el.wait * Math.PI * 2);
+    ctx2.fillStyle = "#d4ad4a";
+    ctx2.beginPath();
+    ctx2.moveTo(VIEW_W / 2 - 3.5, yy - 7);
+    ctx2.lineTo(VIEW_W / 2 + 3.5, yy - 7);
+    ctx2.lineTo(VIEW_W / 2, yy);
+    ctx2.closePath();
+    ctx2.fill();
+    if (el.next) {
+      ctx2.globalAlpha = 0.7;
+      text(ctx2, el.next, VIEW_W / 2 - 8, y, "#d4ad4a", "right", 8);
+      ctx2.globalAlpha = 1;
+    }
+  }
   function drawEnding() {
     const t = g.endingT, W = VIEW_W, H = VIEW_H;
     const pre = g.story.endingPre;
@@ -33450,17 +34205,23 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       const el = g.story.endingLines(), sd = pre.sheets[pre.sheet];
       if (pre.sheet < 2) {
         if (artCfg.enabled) {
-          drawEndingSheet(ctx2, pre.sheet, pre.st, sd, el.lines, el.voice, time);
+          drawEndingSheet(ctx2, pre.sheet, pre.st, sd, el.lines, el.voice, time, el);
           return;
         }
         ctx2.fillStyle = "#1e1a17";
         ctx2.fillRect(0, 0, W, H);
-        el.lines.forEach((ln, i) => text(ctx2, ln, W / 2, 100 + i * 20, "#f0e0c0", "center", 12));
-        if (el.voice && pre.st > sd * 0.5) text(ctx2, el.voice[0], W / 2, 160, "#d4ad4a", "center", 10);
+        let left = el.chars;
+        el.lines.forEach((ln, i) => {
+          const n = Math.max(0, Math.min(ln.length, left));
+          left -= ln.length;
+          text(ctx2, ln.slice(0, n), W / 2, 100 + i * 20, "#f0e0c0", "center", 12);
+        });
+        if (el.voice) text(ctx2, el.voice[0].slice(0, Math.max(0, Math.min(el.voice[0].length, el.vchars))), W / 2, 160, "#d4ad4a", "center", 10);
+        endMarkClassic(el, el.voice ? 172 : 140);
         return;
       }
       if (artCfg.enabled) {
-        drawEndingVillage(ctx2, pre.st, sd, time);
+        drawEndingVillage(ctx2, pre.st, sd, time, el, el.lines);
         return;
       }
       ctx2.fillStyle = "#e8e0c8";
@@ -33484,7 +34245,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         ctx2.fillStyle = i === 2 ? "#6b3f2a" : "#d9c89e";
         ctx2.fillRect(170 + i * 18, 200 - (i === 2 ? 30 : 17), 10, i === 2 ? 30 : 17);
       }
-      text(ctx2, "\u5E03\u306F\u9589\u3058\u3001\u91CC\u306B\u671D\u304C\u6765\u305F\u3002", W / 2, 24, "#2a2018", "center", 12);
+      text(ctx2, el.lines.join("").slice(0, Math.max(0, Math.min(99, el.chars))), W / 2, 24, "#2a2018", "center", 12);
+      endMarkClassic(el, 36);
       return;
     }
     if (artCfg.enabled) {
@@ -33577,6 +34339,41 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     text(ctx2, hintText("keysClose", input), VIEW_W / 2, VIEW_H - 8, "#a09080", "center", 8);
   }
+  var LOG_PAGE = 6;
+  var LOG_KIND = { narr: "\u8A9E\u308A", voice: "\u307B\u3069\u304F\u8005\u306E\u58F0", guard: "\u5B88\u308A\u624B", memory: "\u7D50\u3073\u76EE\u306E\u8A18\u61B6", say: "\u53F0\u8A5E", item: "\u53D6\u5F97", lesson: "\u624B\u307B\u3069\u304D", kill: "\u7E2B\u3044\u7559\u3081" };
+  function drawLog() {
+    const W = VIEW_W, H = VIEW_H, log = g.st.log, art = artCfg.enabled;
+    ctx2.fillStyle = art ? "rgba(30,24,18,0.94)" : "rgba(0,0,0,0.85)";
+    ctx2.fillRect(0, 0, W, H);
+    if (art) {
+      ctx2.fillStyle = "rgba(244,236,214,0.96)";
+      ctx2.fillRect(16, 8, W - 32, H - 16);
+    }
+    const ink2 = art ? "#2a2018" : "#f0e8d0", sub = art ? "#7a6a58" : "#a09080";
+    text(ctx2, "\u2015 \u8A5E\u66F8\u306E\u5E33 \u2015", W / 2, 24, ink2, "center", 12);
+    text(ctx2, "\xD7", W - 22, 24, ink2, "center", 14);
+    if (!log.length) text(ctx2, "\u307E\u3060\u4F55\u3082\u8A18\u3055\u308C\u3066\u3044\u306A\u3044", W / 2, H / 2, sub, "center", 10);
+    const top = Math.min(ui.logTop, Math.max(0, log.length - 1));
+    log.slice(top, top + LOG_PAGE).forEach((e, i) => {
+      const y = 40 + i * 36, lines = g.story.logText(e).slice(0, 2);
+      let x = 28;
+      if (art && e.pic !== void 0) {
+        ctx2.save();
+        ctx2.translate(x, y - 2);
+        ctx2.scale(0.5, 0.5);
+        if (e.pic === "sato4") drawScene(ctx2, "sato4", 0, 0, 1);
+        else drawMemory(ctx2, e.pic, 0, 0, 1);
+        ctx2.restore();
+        x += 66;
+      }
+      const mark = e.mark === "skip" ? "\uFF08\u98DB\u3070\u3057\u305F\uFF09" : e.mark === "seen" ? "\uFF08\u524D\u306B\u898B\u305F\uFF09" : "";
+      text(ctx2, `${e.who ?? LOG_KIND[e.kind] ?? ""}\u3000\u7D50\u3073\u76EE ${e.k}${mark}`, x, y + 6, sub, "left", 8);
+      lines.forEach((ln, j) => text(ctx2, ln, x, y + 18 + j * 11, ink2, "left", 9.5));
+    });
+    const pages = Math.max(1, Math.ceil(log.length / LOG_PAGE)), pg = Math.floor(top / LOG_PAGE) + 1;
+    const help = input.source === "touch" ? "\u4E0A\u4E0B\u306E\u30BF\u30C3\u30D7\u3067\u3081\u304F\u308B\u30FB\xD7 \u3067\u9589\u3058\u308B" : `${input.source === "gamepad" ? "\u5341\u5B57\u4E0A\u4E0B" : "\u2191\u2193"} \u3067\u3081\u304F\u308B\u30FB${hintText("keysClose", input)}`;
+    text(ctx2, `${pg} / ${pages}\u3000${help}`, W / 2, H - 12, sub, "center", 8);
+  }
   function drawPause() {
     if (ui.settings) {
       if (!ui.edit) mobile.menus.settings.draw(ctx2);
@@ -33584,6 +34381,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     }
     if (keysOpen) {
       drawKeys();
+      return;
+    }
+    if (ui.log) {
+      drawLog();
       return;
     }
     const opts = pauseOptions(), sp = opts.length > 5 ? 13 : opts.length > 4 ? 15 : 18, pauseSel = ui.pauseSel;
@@ -33603,7 +34404,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   function stepOnce() {
     mobile.beforeStep();
     input.beginStep();
-    if (g.mode !== "pause") keysOpen = false;
+    if (g.mode !== "pause") {
+      keysOpen = false;
+      ui.log = false;
+    }
     switch (g.mode) {
       case "title":
         titleStep();
@@ -33775,6 +34579,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         return true;
       },
       view: () => g.story.view(),
+      /** 詞書の帳（TEXT §7）: 新しい順の記録 */
+      log: () => g.st.log.map((e) => ({ ...e, text: g.story.logText(e) })),
+      /** テスト用: 送り待ちの文を、送れるようになってから s 秒後に自動で送る（エンディングも）。false で人間と同じ */
+      autoAdvance: (s) => {
+        if (s !== void 0) g.story.autoAdv = s === false ? null : s;
+        return g.story.autoAdv;
+      },
       /** 「飛ばす ▸▸」札の位置（ロジカル座標） */
       tagRect: () => skipTagAt(hudTouch.roomShift),
       // ---- STORY ST-1（テスト用）: k（縫い留めた結び目の数）と物語の拍を操作する
