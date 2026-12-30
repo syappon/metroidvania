@@ -26,9 +26,10 @@ async function page(b, opts = {}, hash = '') {
   await p.goto(URL + hash); await sleep(400);
   return { ctx, p, errs };
 }
-/** A1_02 の S2 の起点の手前（x15）に立たせて、人間と同じ導入（opening: true）で始める */
-async function toS2(p, { seen = false } = {}) {
-  await p.evaluate((seen) => { if (!seen) __mv.resetSeen(); __mv.game.newGame({ opening: true }); __mv.game.debugWarp('A1_02', 14, 14); }, seen);
+/** A1_02 の S2 の起点の手前（x15）に立たせて、人間と同じ導入（opening: true）で始める。
+ *  TX-1: 送り待ちの文は押すまで進まない。adv（秒）を渡すと「送れるようになって adv 秒で送る人」（__mv.op.autoAdvance）、false で何も押さない */
+async function toS2(p, { seen = false, adv = 0.3 } = {}) {
+  await p.evaluate(({ seen, adv }) => { __mv.op.autoAdvance(adv); if (!seen) __mv.resetSeen(); __mv.game.newGame({ opening: true }); __mv.game.debugWarp('A1_02', 14, 14); }, { seen, adv });
   await sleep(500);
   await p.evaluate(() => { const pl = __mv.game.player; pl.b.x = 16.5 * 16 - pl.b.w / 2; });
   return until(p, () => __mv.op.state().scene === 's2', 3000);
@@ -42,6 +43,28 @@ const endState = (p) => p.evaluate(() => new Promise((res) => {
   };
   take();
 }));
+/** 送れるようになる（印 ▼）たびに key を押して、id の文が出るまで進める */
+async function sendTo(p, id, key = 'Space', ms = 15000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const s = await p.evaluate(() => ({ ids: __mv.op.state().captions.map((c) => c.id), wait: ((__mv.op.view() || {}).captions || []).some((c) => c.wait) }));
+    if (s.ids.includes(id)) return true;
+    if (s.wait) await p.keyboard.press(key);
+    await sleep(120);
+  }
+  return false;
+}
+/** 送れるようになるたびに押して、ロックが解けるまで */
+async function sendAll(p, press, ms = 20000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const s = await p.evaluate(() => ({ locked: __mv.op.state().locked, wait: ((__mv.op.view() || {}).captions || []).some((c) => c.wait) }));
+    if (!s.locked) return true;
+    if (s.wait) await press();
+    await sleep(120);
+  }
+  return false;
+}
 // 敵は同じ出現位置から。ロック解除の最初の描画までに数フレーム進むことがあるので 1 タイルまでのずれは許す
 // （E2 は空中で上下に揺れる飛行敵なので縦は 2 タイルまで）
 const sameEnd = (a, b) => { const strip = (x) => JSON.stringify({ ...x, enemies: x.enemies.map((e) => e[0]) }); return strip(a) === strip(b) && a.enemies.every((e, i) => Math.abs(e[1] - b.enemies[i][1]) <= 16 && Math.abs(e[2] - b.enemies[i][2]) <= (e[0] === 'E2' ? 32 : 16)); };
@@ -54,6 +77,12 @@ async function pcKeyboard(b) {
   const s0 = await until(p, () => { const s = __mv.op.state(); return s.scene === 's0' && s.captions.some((c) => c.id === 's0') && s; }, 3000);
   ok('S0 の語りが出る', !!s0, s0 && s0.captions[0].lines.join(' / '));
   await sleep(1200); await shot(p, '01-s0-narr');
+  // TEXT §9: S0 は送り待ち（ロック）。押さなければ残り、送ると解除
+  await sleep(3000);
+  const s0w = await p.evaluate(() => ({ s: __mv.op.state(), v: ((__mv.op.view() || {}).captions || [])[0] }));
+  ok('S0 は送り待ち（4 秒押さなくても出たまま・ロック・印 ▼）', s0w.s.locked && s0w.s.captions.some((c) => c.id === 's0') && s0w.v && s0w.v.wait, { locked: s0w.s.locked, wait: s0w.v && s0w.v.wait });
+  await p.keyboard.press('Space'); await sleep(300);
+  ok('Space で S0 を送ると解除', !(await op(p)).locked);
   await p.keyboard.down('KeyD');
   const s2 = await until(p, () => __mv.op.state().scene === 's2', 15000);
   await p.keyboard.up('KeyD');
@@ -76,15 +105,15 @@ async function pcKeyboard(b) {
   const m = await p.evaluate(() => ({ mode: __mv.game.mode, arm: __mv.op.state().skipArmed, txt: (__mv.op.view() || {}).skipText }));
   ok('ロック中の Esc は中断を開かず「もう一度で飛ばす」', m.mode === 'play' && m.arm && m.txt === 'もう一度 Esc で飛ばす', m);
   await shot(p, '04-s2-skiphint');
-  // 台詞をキーボード（Space）で送る
-  await until(p, () => __mv.op.state().captions.some((c) => c.id === 's2b'), 4000);
+  // 台詞をキーボード（Space）で送る（語り s2a は送るまで残る）
+  await sendTo(p, 's2b');
   await sleep(300); await shot(p, '05-s2-yori-say');
   const s2b = (await op(p)).captions.find((c) => c.id === 's2b');
   ok('s2b は 2 行「要の結び目を、大鼠が！」「盗まれると、里がほどける」', s2b && s2b.lines.join('/') === '要の結び目を、大鼠が！/盗まれると、里がほどける', s2b && s2b.lines);
   await sleep(1900); // 札は 1 回目の Esc の「もう一度」が消えた後も出ている
   const card2 = await p.evaluate(() => { const s = __mv.op.state(), v = __mv.op.view() || {}; return { locked: s.locked, arm: s.skipArmed, txt: v.skipText, k: v.skipHint }; });
   ok('PC: 「もう一度」が消えた後も札が出ている', card2.locked && !card2.arm && card2.txt === 'Esc 2回で飛ばす' && Math.abs(card2.k - 0.4) < 1e-6, card2);
-  for (let i = 0; i < 16; i++) { await p.keyboard.press('Space'); await sleep(250); if (!(await op(p)).locked) break; }
+  await sendAll(p, () => p.keyboard.press('Space'));
   const done = await until(p, () => { const s = __mv.op.state(); return !s.locked && s.objective && s; }, 4000);
   const noCard = await p.evaluate(() => (__mv.op.view() || {}).skipText);
   ok('ロック解除で札が消える', !noCard, String(noCard));
@@ -106,7 +135,11 @@ async function pcKeyboard(b) {
   ok('NPC の頭上に「↑」の印（キーボード A: ↑ / B: W）', mark === '↑' || mark === 'W', String(mark));
   await p.keyboard.press('KeyW'); await sleep(300);
   const talk = await op(p);
-  ok('↑ でヨリが「東じゃ。林の先の巣へ」', talk.captions.some((c) => c.id === 's2d'), talk.captions.map((c) => c.id).join(','));
+  ok('↑ でヨリが「東じゃ。林の先の巣へ」（話しかけた吹き出し: TEXT §5.1）', talk.captions.some((c) => c.id === 's2d') && talk.talk === 's2d', talk.captions.map((c) => c.id).join(','));
+  await sleep(5000);
+  ok('話しかけた台詞は時間では消えない（5 秒）', (await op(p)).talk === 's2d');
+  await p.keyboard.press('KeyW'); await sleep(200);
+  ok('↑ で送ると閉じる（1 行の台詞）', !(await op(p)).talk);
   await sleep(200); await shot(p, '07-yori-talk');
   // 広場（S4）
   await p.evaluate(() => __mv.game.debugWarp('A1_04', 25, 14)); await sleep(800);
@@ -122,7 +155,7 @@ async function equalEndStates(b) {
   const { ctx, p } = await page(b, { seed: {} });
   await p.keyboard.press('Space'); await sleep(300);
   await toS2(p);
-  const full = await endState(p); // 入力なしで最後まで（台詞は自動で進む）
+  const full = await endState(p); // 送れるようになって 0.3 秒で送る人（TX-1: 自動では進まない）
   await toS2(p);
   await sleep(100);
   await p.keyboard.press('Escape'); await sleep(60); await p.keyboard.press('Escape');
@@ -141,16 +174,20 @@ async function equalEndStates(b) {
 }
 
 async function mouseAndPad(b) {
-  console.log('--- マウス（左クリックで送り）とゲームパッド（A で送り / Start 2 回で飛ばす）');
+  console.log('--- マウス（左クリック＝攻撃は送らない。TEXT §2.2: Space・W・Enter で送る）とゲームパッド（A で送り / Start 2 回で飛ばす）');
   const { ctx, p } = await page(b, { seed: {} });
   await p.keyboard.press('Space'); await sleep(300);
-  await toS2(p);
-  await until(p, () => __mv.op.state().captions.some((c) => c.id === 's2b'), 8000);
-  for (let i = 0; i < 16; i++) { await p.mouse.click(480, 300); await sleep(250); if (!(await op(p)).locked) break; }
+  await toS2(p, { adv: false });
+  await until(p, () => __mv.op.state().captions.some((c) => c.id === 's2a'), 8000);
+  const n0 = (await evs(p, 'captionAdvance')).length;
+  for (let i = 0; i < 16; i++) { await p.mouse.click(480, 300); await sleep(250); }
+  const m0 = await op(p);
+  ok('マウスの左クリックの連打 4 秒では送らない', m0.locked && m0.captions.some((c) => c.id === 's2a') && (await evs(p, 'captionAdvance')).length === n0, m0.captions.map((c) => c.id));
+  await sendAll(p, () => p.keyboard.press('Space'));
   const m = await op(p);
-  ok('マウスの左クリックで台詞を送って最後まで', !m.locked && m.objective, m.objective);
+  ok('マウスの人は左手の Space で送って最後まで', !m.locked && m.objective, m.objective);
   const sw = await p.evaluate(() => __mv.game.player.attackT);
-  ok('送りのクリックが攻撃にならない', !(sw > 0), String(sw));
+  ok('ロック中のクリックが攻撃にならない', !(sw > 0), String(sw));
   // ゲームパッド
   await p.evaluate(() => {
     const pad = { index: 0, id: 'test pad', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
@@ -159,14 +196,14 @@ async function mouseAndPad(b) {
   });
   const press = async (i) => { await p.evaluate((i) => __btn(i, true), i); await sleep(70); await p.evaluate((i) => __btn(i, false), i); await sleep(70); };
   await press(1); await sleep(200);
-  await toS2(p);
-  await until(p, () => __mv.op.state().captions.some((c) => c.id === 's2b'), 8000);
+  await toS2(p, { adv: false });
+  await until(p, () => __mv.op.state().captions.some((c) => c.id === 's2a'), 8000);
   const padCard = await p.evaluate(() => (__mv.op.view() || {}).skipText);
   ok('パッド: ロック中ずっと「Start 2回で飛ばす」の札', padCard === 'Start 2回で飛ばす', String(padCard));
-  for (let i = 0; i < 16; i++) { await press(0); await sleep(250); if (!(await op(p)).locked) break; }
+  await sendAll(p, () => press(0));
   const g1 = await op(p);
   ok('ゲームパッド A で台詞を送って最後まで', !g1.locked && g1.objective, g1.objective);
-  await toS2(p); await sleep(300);
+  await toS2(p, { adv: false }); await sleep(300);
   await press(9); await sleep(100);
   const arm = await p.evaluate(() => ({ s: __mv.op.state(), txt: (__mv.op.view() || {}).skipText, mode: __mv.game.mode }));
   ok('Start 1 回: 中断を開かず「もう一度 Start で飛ばす」', arm.mode === 'play' && arm.s.skipArmed && arm.txt === 'もう一度 Start で飛ばす', arm.txt);
@@ -177,24 +214,27 @@ async function mouseAndPad(b) {
 }
 
 async function touch(b) {
-  console.log('--- タッチ: どこでもタップで送り / 「飛ばす ▸▸」札 1 タップ');
+  console.log('--- タッチ: 画面のタップで送り（スティック・ボタンの範囲は除く: TEXT §2.2）/ 「飛ばす ▸▸」札 1 タップ');
   const { ctx, p, errs } = await page(b, { ...devices['iPhone 13 landscape'], seed: {} });
   const cdp = await ctx.newCDPSession(p);
   const tap = async (x, y) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }); await sleep(60); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
   const v = await p.evaluate(() => ({ ...__mv.view }));
   await tap(v.W / 2, v.H / 2); await sleep(1900); // 画面に触れて開く
   await p.evaluate(() => { __mv.resetSeen(); });
-  await toS2(p, { seen: false });
-  await until(p, () => __mv.op.state().captions.some((c) => c.id === 's2b'), 8000);
-  await sleep(200);
+  await toS2(p, { seen: false, adv: false });
+  await until(p, () => __mv.op.state().captions.some((c) => c.id === 's2a'), 8000);
+  await sleep(1500);
   const tagShown = await p.evaluate(() => !!(__mv.op.view() || {}).skipTag);
   const tCard = await p.evaluate(() => (__mv.op.view() || {}).skipText);
   ok('タッチのロック中は「飛ばす ▸▸」札（PC の札は出さない）', tagShown && !tCard, String(tCard));
   await shot(p, '09-touch-skiptag');
-  for (let i = 0; i < 16; i++) { await tap(v.W * 0.4, v.H * 0.55); await sleep(250); if (!(await op(p)).locked) break; }
+  const nA = (await evs(p, 'captionAdvance')).length;
+  for (let i = 0; i < 6; i++) { await tap(v.W * 0.2, v.H * 0.75); await sleep(250); }
+  ok('スティックの範囲のタップでは送らない', (await evs(p, 'captionAdvance')).length === nA && (await op(p)).captions.some((c) => c.id === 's2a'));
+  await sendAll(p, () => tap(v.W * 0.6, v.H * 0.3));
   const a = await op(p);
   ok('画面のタップで台詞を送って最後まで', !a.locked && a.objective, a.objective);
-  await toS2(p, { seen: false }); await sleep(500);
+  await toS2(p, { seen: false, adv: false }); await sleep(500);
   const tag = await p.evaluate(() => { const v = __mv.view, r = __mv.op.tagRect(); return { x: v.x + (r.x + r.w / 2) * v.css, y: v.y + (r.y + r.h / 2) * v.css }; });
   await tap(tag.x, tag.y); await sleep(150);
   const s = await op(p);
@@ -238,7 +278,7 @@ async function bossAndAfter(b) {
   console.log('--- S9 巣の主 → B1 撃破 → S10 縫い留め → S11 ヨリ / ほどく者の声 / 空の裂け目の段階 / エンディングの一段');
   const { ctx, p, errs } = await page(b, { seed: {} });
   await p.keyboard.press('Space'); await sleep(300);
-  await p.evaluate(() => { __mv.resetSeen(); __mv.game.newGame({ opening: true }); __mv.op.setFlag('op.tear'); __mv.game.st.items.add('A02'); __mv.game.debugWarp('A1_17', 14, 14); });
+  await p.evaluate(() => { __mv.op.autoAdvance(1.0); __mv.resetSeen(); __mv.game.newGame({ opening: true }); __mv.op.setFlag('op.tear'); __mv.game.st.items.add('A02'); __mv.game.debugWarp('A1_17', 14, 14); });
   const s9 = await until(p, () => __mv.op.state().scene === 's9', 3000);
   ok('A1_17 で S9（ロック）', !!s9 && (await op(p)).locked);
   await sleep(1300); await shot(p, '11-s9-gnaw');
@@ -269,7 +309,6 @@ async function bossAndAfter(b) {
   const yori = await p.evaluate(() => __mv.op.state().npcs);
   ok('B1 の後、ヨリは広場（A1_04）に', yori.some((n) => n.who === 'yori'), yori);
   await p.keyboard.press('ArrowUp'); await sleep(200);
-  await p.keyboard.press('ArrowUp'); await sleep(200);
   const s11 = await until(p, () => __mv.op.state().captions.some((c) => c.id === 's11a' || c.id === 's11b'), 2000);
   await sleep(300); await shot(p, '15-s11-yori');
   ok('S11 ヨリの 2 行（↑）', !!s11);
@@ -298,8 +337,9 @@ async function bossAndAfter(b) {
   await sleep(1200);
   const e1 = await p.evaluate(() => ({ mode: __mv.game.mode, pre: __mv.op.state().endingPre }));
   // STORY ST-1 §8: 一段は 3 枚（3.0 / 2.5 / 2.5 秒）に置き換わった。跳で 1 枚ずつ送る（tools/story.js で詳しく見る）
-  ok('エンディングの前の 3 枚（STORY §8）', e1.mode === 'ending' && e1.pre && e1.pre.dur === 8, e1);
-  for (let i = 0; i < 3; i++) { await p.keyboard.press('Space'); await sleep(350); }
+  ok('エンディングの前の 3 枚（STORY §8。TEXT §2.6: 絵の尺 3.0/2.5/2.5）', e1.mode === 'ending' && e1.pre && e1.pre.dur === 8, e1);
+  await p.evaluate(() => __mv.op.autoAdvance(false));
+  for (let i = 0; i < 60 && (await op(p)).endingPre; i++) { if (await p.evaluate(() => { const e = __mv.game.story.endingLines(); return e && e.wait >= 0; })) await p.keyboard.press('Space'); await sleep(120); }
   const e2 = await p.evaluate(() => ({ mode: __mv.game.mode, pre: __mv.op.state().endingPre, t: __mv.game.endingT }));
   ok('跳で 3 枚を送って既存のエンディングへ', e2.mode === 'ending' && !e2.pre, e2);
   ok('ページエラーなし', errs.length === 0, errs.join(' | '));
@@ -329,112 +369,126 @@ async function bot(b) {
   await ctx.close();
 }
 
-/** S2 を入力なしで最後まで見て、1 フレームごとに台詞の帯・うなずき・終わりを記録する（シーン時刻） */
+/** S2 を見て、1 フレームごとに文の帯・うなずき・終わりを記録する（シーン時刻） */
 const recordS2 = (p) => p.evaluate(() => new Promise((res) => {
   const out = { caps: {}, nod: null, nodCap: null, dur: null };
   const f = () => {
     const S = __mv.game.story, sc = S.scene;
-    if (!sc || sc.id !== 's2') { const e = __mv.events.filter((e) => e.type === 'cutsceneEnd' && e.id === 's2').pop(); out.dur = e && e.dur; res(out); return; }
+    if (!sc || sc.id !== 's2') { const e = __mv.events.filter((e) => e.type === 'cutsceneEnd' && e.id === 's2').pop(); out.dur = e && e.dur; out.end = e; res(out); return; }
     for (const c of S.caps) {
-      const r = out.caps[c.id] || (out.caps[c.id] = { first: +(sc.t - c.t).toFixed(3), full: null, last: 0, n: c.lines.join('').length, lines: c.lines, dur: c.dur });
+      if (c.gone >= 0) continue;
+      const r = out.caps[c.id] || (out.caps[c.id] = { first: +(sc.t - c.t).toFixed(3), full: null, last: 0, n: c.lines.join('').length, lines: c.lines });
       if (c.full && r.full === null) r.full = sc.t; r.last = sc.t;
     }
     const nod = S.sv.tsumugi && S.sv.tsumugi.nod;
-    if (nod > 0 && out.nod === null) { out.nod = sc.t; out.nodCap = S.caps.filter((c) => c.kind === 'say').map((c) => c.id); }
+    if (nod > 0 && out.nod === null) { out.nod = sc.t; out.nodCap = S.caps.filter((c) => c.kind === 'say' && c.gone < 0).map((c) => c.id); }
     requestAnimationFrame(f);
   };
   f();
 }));
 
 async function sayTiming(b) {
-  console.log('--- OP-2 §4.1: 台詞の尺（T=max(1.5, 字数/8)）・保持・時刻表・ロック合計');
+  console.log('--- TEXT §2.1: S2 の時刻表（絵は文と並んで進み、次の文のステップで送りを待つ）・演出の尺（lock − wait）');
   const { ctx, p, errs } = await page(b, { seed: {} });
   await p.keyboard.press('Space'); await sleep(300);
-  await toS2(p);
+  await toS2(p, { adv: 1.0 }); // 送れるようになって 1 秒で送る人
   const r = await recordS2(p);
-  const b2 = r.caps.s2b, c2 = r.caps.s2c;
-  const T = (n) => Math.max(1.5, Math.ceil(n * 10 / 8 - 1e-9) / 10);
-  ok('s2b・s2c の T = 2.9 秒（23 字）', b2 && c2 && b2.n === 23 && c2.n === 23 && b2.dur === T(23) && c2.dur === T(23) && T(23) === 2.9, { b: b2 && [b2.n, b2.dur], c: c2 && [c2.n, c2.dur] });
-  ok('絵の部分 3.6 秒: s2b の 1 字目が 3.6 秒', b2 && Math.abs(b2.first - 3.6) < 0.08, b2 && b2.first);
-  ok('s2b は 2.9 秒出て、消えたフレームで s2c の 1 字目（6.5 秒）', b2 && c2 && Math.abs(b2.last - b2.first - 2.9) < 0.08 && Math.abs(c2.first - 6.5) < 0.1 && c2.first - b2.last < 0.04, b2 && c2 && { b: [b2.first, b2.last], c: c2.first });
-  const holdB = b2 && b2.last - b2.full, holdC = c2 && c2.last - c2.full;
-  ok('全文表示後の保持 ≥ 1.0 秒（s2b・s2c。仕様値 1.98）', holdB >= 1.0 && holdC >= 1.0 && holdC > 1.85, { holdB: holdB && +holdB.toFixed(2), holdC: holdC && +holdC.toFixed(2) });
-  ok('うなずきは s2c が消える 0.4 秒前（9.0）に s2c が出ている間に始まる', r.nod !== null && Math.abs(r.nod - 9.0) < 0.1 && (r.nodCap || []).includes('s2c'), { nod: r.nod, caps: r.nodCap });
-  ok('S2 は入力なしで 9.4 秒（上限 9.5）', r.dur && Math.abs(r.dur - 9.4) < 0.1 && r.dur <= 9.5, r.dur);
-  // S9（入力なし）と合わせたロック合計 ≤ 12 秒
+  const a2 = r.caps.s2a, b2 = r.caps.s2b, c2 = r.caps.s2c;
+  ok('s2a は送るまで出ている（全文＋0.5＋1.0 秒以上）', a2 && a2.last - a2.full >= 1.45, a2 && { full: a2.full, last: a2.last });
+  ok('s2b は s2a を送った後、絵の 3.6 秒のステップで出る（送りが早ければ 3.6 秒、遅ければ送ったフレーム）', a2 && b2 && Math.abs(b2.first - Math.max(3.6, a2.last)) < 0.08, b2 && { a2last: a2.last, b2first: b2.first });
+  ok('s2b・s2c は全文＋1.5 秒まで出ている（23 字）', b2 && c2 && b2.n === 23 && c2.n === 23 && b2.last - b2.full >= 1.45 && c2.last - c2.full >= 1.45, { b: b2 && +(b2.last - b2.full).toFixed(2), c: c2 && +(c2.last - c2.full).toFixed(2) });
+  ok('うなずきは s2c を送った後', r.nod !== null && c2 && r.nod >= c2.last - 0.02, { nod: r.nod, c2last: c2 && c2.last });
+  const show = r.end && +(r.end.lock - r.end.wait).toFixed(2);
+  ok('S2 の演出の尺（lock − wait）≤ 4.5 秒（TEXT §11 T12）', show !== undefined && show <= 4.5, r.end);
+  // S9 と合わせた演出の尺 ≤ 12 秒
   await p.evaluate(() => { const g = __mv.game; g.newGame({ opening: true }); __mv.op.setFlag('op.tear'); g.st.items.add('A02'); g.debugWarp('A1_17', 14, 14); });
   await until(p, () => __mv.op.state().scene === 's9', 3000);
   await until(p, () => !__mv.op.state().locked, 5000);
   const s9 = (await evs(p, 'cutsceneEnd')).filter((e) => e.id === 's9').pop();
-  ok('初回のロック合計 S2＋S9 ≤ 12 秒', s9 && r.dur + s9.dur <= 12.0, s9 && `${r.dur} + ${s9.dur} = ${(r.dur + s9.dur).toFixed(2)}`);
+  ok('初回の演出の尺 S2＋S9 ≤ 12 秒', s9 && show + (s9.lock - s9.wait) <= 12.0, s9 && `${show} + ${s9.lock - s9.wait}`);
   ok('ページエラーなし', errs.length === 0, errs.join(' | '));
   await ctx.close();
 }
 
 async function advanceRules(b) {
-  console.log('--- OP-2 §4.1: 送りの規則（① 全部出す ② 0.6 秒たってから次へ / 押しっぱなしは数えない）');
+  console.log('--- TEXT §2.3: 送りの規則（① 1 字目から 0.2 秒後で全部出す ② 全文から 0.5 秒後に次へ / 押しっぱなし・ロック開始時に押していた入力は数えない / 自動で進まない）');
   const { ctx, p } = await page(b, { seed: {} });
   await p.keyboard.press('Space'); await sleep(300);
-  const cap = () => p.evaluate(() => { const c = __mv.game.story.scene && __mv.game.story.scene.runner.cap; return c && { id: c.id, t: c.t, full: c.full }; });
-  const capT = (id, t) => until(p, ({ id, t }) => { const c = __mv.game.story.scene && __mv.game.story.scene.runner.cap; return c && c.id === id && c.t >= t && { id: c.id, t: c.t }; }, 6000, { id, t });
-  await toS2(p);
-  // 絵の部分（0〜3.6 秒）の送りは効かない
+  const cap = () => p.evaluate(() => { const c = __mv.game.story.waitCap; return c && { id: c.id, t: c.t, full: c.full, fullT: c.fullT }; });
+  const capT = (id, t) => until(p, ({ id, t }) => { const c = __mv.game.story.waitCap; return c && c.id === id && c.t >= t && { id: c.id, t: c.t }; }, 8000, { id, t });
+  await toS2(p, { adv: false });
+  // 絵の部分の送りは効かない
   await sleep(1000); await p.keyboard.press('Space'); await sleep(100);
   const pic = await op(p);
   ok('絵の部分の送りは効かない（ロックのまま、台詞なし）', pic.locked && !pic.captions.some((c) => c.kind === 'say'), pic.captions.map((c) => c.id));
-  await capT('s2b', 0.05);
+  // 30 秒何も押さない: s2a が出たまま（自動で進まない）
+  await capT('s2a', 0.05);
+  await sleep(8000);
+  const idle = await op(p);
+  ok('何も押さなければ s2a が出たまま（8 秒、waiting）', idle.locked && idle.captions.some((c) => c.id === 's2a') && idle.waiting, { caps: idle.captions.map((c) => c.id), waiting: idle.waiting, waitT: idle.waitT });
+  await p.keyboard.press('Space'); await sleep(60);
+  ok('s2a を送ると s2b', (await cap()).id === 's2b');
+  await capT('s2b', 0.25);
   await p.keyboard.press('Space'); await sleep(40);
   const a1 = await cap();
-  ok('① 1 字ずつ出ている間の送り → 全部出す（同じ台詞のまま）', a1 && a1.id === 's2b' && a1.full && a1.t < 0.6, a1);
+  ok('① 1 字ずつ出ている間（0.2 秒より後）の送り → 全部出す（同じ台詞のまま）', a1 && a1.id === 's2b' && a1.full, a1);
   await p.keyboard.press('Space'); await sleep(40);
   const a2 = await cap();
-  ok('② は 1 字目から 0.6 秒たつまで受け付けない', a2 && a2.id === 's2b' && a2.t < 0.6, a2);
-  await capT('s2b', 0.62);
+  ok('② は全文から 0.5 秒たつまで受け付けない', a2 && a2.id === 's2b', a2);
+  await until(p, () => { const c = __mv.game.story.waitCap; return c && c.full && c.t - c.fullT >= 0.52; }, 3000);
+  await p.keyboard.press('KeyX'); await sleep(60);
+  ok('攻撃（X）は送らない', (await cap()).id === 's2b');
   await p.keyboard.press('Space');
-  const a3 = await until(p, () => { const c = __mv.game.story.scene && __mv.game.story.scene.runner.cap; return c && c.id === 's2c' && { id: c.id, t: c.t, full: c.full }; }, 1000);
-  ok('② 全部出た後・0.6 秒以降の送り → 次の台詞', a3 && a3.t < 0.2, a3);
-  await p.keyboard.press('Space'); await sleep(40);
-  await capT('s2c', 0.62);
-  await p.keyboard.press('Space'); await sleep(60);
-  const nod = await p.evaluate(() => { const S = __mv.game.story; return { locked: S.locked, nod: S.sv.tsumugi && S.sv.tsumugi.nod, say: S.caps.filter((c) => c.kind === 'say').map((c) => c.id) }; });
-  ok('最後の台詞の ② → うなずき（s2c は残る）→ 0.4 秒で解除', nod.locked && nod.nod > 0 && nod.say.includes('s2c'), nod);
+  const a3 = await until(p, () => { const c = __mv.game.story.waitCap; return c && c.id === 's2c' && { id: c.id, t: c.t, full: c.full }; }, 1000);
+  ok('② 全文から 0.5 秒以降の送り → 次の台詞', a3 && a3.t < 0.2, a3);
+  const ev = (await evs(p, 'captionAdvance')).filter((e) => e.id === 's2b').pop();
+  ok('計測: captionAdvance { id, input, tFull, tPress }（tPress − tFull ≥ 0.5）', ev && ev.input === 'jump' && ev.tPress - ev.tFull >= 0.5, ev);
+  await capT('s2c', 0.25); await p.keyboard.press('Enter'); await sleep(40);
+  await until(p, () => { const c = __mv.game.story.waitCap; return c && c.full && c.t - c.fullT >= 0.52; }, 3000);
+  await p.keyboard.press('Enter'); await sleep(60);
+  const nod = await p.evaluate(() => { const S = __mv.game.story; return { locked: S.locked, nod: S.sv.tsumugi && S.sv.tsumugi.nod }; });
+  ok('Enter で送れる・最後の台詞の ② → うなずき → 0.4 秒で解除', nod.locked && nod.nod > 0, nod);
   await until(p, () => !__mv.op.state().locked, 2000);
-  const e = (await evs(p, 'cutsceneEnd')).filter((e) => e.id === 's2').pop();
-  ok('最短の送りで S2 ≈ 5.2 秒（3.6＋0.6＋0.6＋0.4）', e && !e.skipped && e.dur >= 5.2 && e.dur < 5.8, e && e.dur);
-  // 押しっぱなし: 跳を押したまま S2 に入っても流れない
-  await p.evaluate(() => { __mv.resetSeen(); __mv.game.newGame({ opening: true }); __mv.game.debugWarp('A1_02', 14, 14); });
+  ok('解除', !(await op(p)).locked);
+  // 押しっぱなし: 跳を押したまま S2 に入ると、離すまで送らない
+  await p.evaluate(() => { __mv.op.autoAdvance(false); __mv.resetSeen(); __mv.game.newGame({ opening: true }); __mv.game.debugWarp('A1_02', 14, 14); });
   await sleep(500);
   await p.keyboard.down('Space');
   await p.evaluate(() => { const pl = __mv.game.player; pl.b.x = 16.5 * 16 - pl.b.w / 2; });
   await until(p, () => __mv.op.state().scene === 's2', 3000);
-  await until(p, () => !__mv.op.state().locked, 12000);
-  await p.keyboard.up('Space');
-  const h = (await evs(p, 'cutsceneEnd')).filter((e) => e.id === 's2').pop();
-  ok('押しっぱなしは数えない（9.4 秒のまま）', h && Math.abs(h.dur - 9.4) < 0.15, h && h.dur);
+  const n0 = (await evs(p, 'captionAdvance')).length;
+  await sleep(6000);
+  const h = await op(p);
+  ok('押しっぱなしは数えない（6 秒たっても s2a のまま）', h.locked && h.captions.some((c) => c.id === 's2a') && (await evs(p, 'captionAdvance')).length === n0, h.captions.map((c) => c.id));
+  await p.keyboard.up('Space'); await sleep(100);
+  await p.keyboard.press('Space'); await sleep(100);
+  ok('離してから押せば送る', (await cap()).id === 's2b');
   await ctx.close();
 }
 
 async function voiceAcross(b) {
-  console.log('--- OP-2 §14-1: S10 と撃破時の声は部屋を出ても次の部屋で出る');
+  console.log('--- TEXT §3.3・§9.2: 取得帯は部屋をまたいで残りの H のまま出て、消えたら次の部屋で S10。撃破直後に部屋を出ても次の部屋で三段');
   const { ctx, p, errs } = await page(b, { seed: {} });
   await p.keyboard.press('Space'); await sleep(300);
-  await p.evaluate(() => { __mv.resetSeen(); __mv.game.newGame({ opening: true }); __mv.op.setFlag('op.tear'); __mv.game.st.items.add('A02'); __mv.game.debugWarp('A1_17', 14, 14); });
+  await p.evaluate(() => { __mv.op.autoAdvance(0.3); __mv.resetSeen(); __mv.game.newGame({ opening: true }); __mv.op.setFlag('op.tear'); __mv.game.st.items.add('A02'); __mv.game.debugWarp('A1_17', 14, 14); });
   await until(p, () => __mv.op.state().scene === 's9', 3000);
-  await until(p, () => !__mv.op.state().locked, 4000);
+  await until(p, () => !__mv.op.state().locked, 6000);
   await p.evaluate(() => { const g = __mv.game; g.boss.die(g); }); await sleep(600);
   await p.evaluate(() => { const g = __mv.game; const it = g.ents.find((e) => e.kind === 'item'); if (it) { g.player.b.x = it.x; g.player.b.y = it.y; } });
   await until(p, () => !!__mv.game.banner, 4000);
-  await until(p, () => !__mv.game.banner, 8000);
-  await sleep(600); // 取得帯が消えた 0.6 秒後に部屋を出る（opening-1 で声が消えた操作）
+  await sleep(1500); // 取得帯が出ている間に部屋を出る
   await p.evaluate(() => __mv.game.debugWarp('A1_16', 26, 14));
-  const st = await op(p);
-  ok('部屋を出た時点で終わりの状態（op.knot1・目的 1/7・導きの糸は巻き戻し済み）', st.flags.includes('op.knot1') && st.objective === '芯へ ― 結び目 1/7' && !st.scene, { f: st.flags, o: st.objective, sc: st.scene });
-  const v = await until(p, () => { const s = __mv.op.state(); return s.captions.find((c) => c.id === 'voiceB1') && s; }, 6000);
-  ok('次の部屋で S10 の声「……ひとつ、締まったか」が出る', !!v, v && v.captions.map((c) => c.id));
+  const st = await p.evaluate(() => ({ s: __mv.op.state(), banner: !!__mv.game.banner }));
+  ok('取得帯は次の部屋でも出たまま（持ち越し）', st.banner && !st.s.scene, st);
+  const v = await until(p, () => { const s = __mv.op.state(); return s.captions.find((c) => c.id === 'voiceB1') && s; }, 15000);
+  ok('帯が消えた後、次の部屋で S10 の声「……ひとつ、締まったか」が出る', !!v, v && v.captions.map((c) => c.id));
   const room = await p.evaluate(() => __mv.game.room.def.id);
   ok('声は次の部屋（A1_16）で出た', room === 'A1_16', room);
   await sleep(200); await shot(p, '22-s10-voice-next-room');
-  // 他のボス（B2）: 撃破直後に部屋を出ても声は出る
+  await until(p, () => !__mv.op.state().locked, 6000);
+  const st2 = await op(p);
+  ok('S10 の後 op.knot1・目的 1/7', st2.flags.includes('op.knot1') && st2.objective === '芯へ ― 結び目 1/7', { f: st2.flags, o: st2.objective });
+  // 他のボス（B2）: 撃破直後に部屋を出ても三段は次の部屋で
   await p.evaluate(() => { __mv.game.debugWarp('A2_01'); }); await sleep(400);
   await p.evaluate(() => { const g = __mv.game; g.st.bosses.add('B2'); g.story.onBossKilled('B2'); g.debugWarp('A1_04', 25, 14); });
   const v2 = await until(p, () => __mv.op.state().captions.find((c) => c.id === 'voice2'), 12000); // STORY §5.2: k2 の声（三段の 3 段目）
@@ -460,6 +514,8 @@ async function s11NoE1(b) {
   ok('ヨリの x は E1 の実測の巡回範囲の左端から 4 タイル以上', yx !== undefined && range.mn - yx >= 4, { yori: yx, e1: range });
   const hp0 = await p.evaluate(() => __mv.game.st.hp);
   await p.keyboard.press('ArrowUp');
+  // 話しかけた台詞は ↑ で送る（TEXT §5.1）: 1.5 秒ごとに ↑
+  const pressing = (async () => { for (let i = 0; i < 4; i++) { await sleep(1500); await p.keyboard.press('ArrowUp'); } })();
   const r = await p.evaluate(() => new Promise((res) => {
     const g = __mv.game, pl = g.player.b; let touch = 0, was = false, said = new Set(); const t0 = performance.now();
     const f = () => { const s = __mv.op.state(); s.captions.forEach((c) => said.add(c.id));
@@ -469,6 +525,7 @@ async function s11NoE1(b) {
       if (performance.now() - t0 > 1000 && !talking || performance.now() - t0 > 12000) res({ touch, said: [...said], hp: g.st.hp }); else requestAnimationFrame(f); };
     f();
   }));
+  await pressing;
   ok('S11 の会話（2 行）中に E1 に触れた回数 0', r.said.includes('s11a') && r.said.includes('s11b') && r.touch === 0 && r.hp === hp0, r);
   await ctx.close();
 }

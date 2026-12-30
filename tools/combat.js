@@ -256,21 +256,25 @@ async function apex(p, items, d, kind = 'E1') {
     });
     ok(`[${label}] contact damage grace after pogo`, r.pogo === 1 && r.hurtSoon === 0 && r.hurtCtl === 1, JSON.stringify(r));
 
-    // --- 初めて敵を倒したときに一度だけ手ほどき（キーボードは表記差し込み）
+    // --- 初めて敵を倒したときに一度だけ手ほどきの短冊（TEXT §4: 上切り → できたら下突き。できるまで残る。表記差し込み）
     r = await p.evaluate(() => {
-      const g = T.g(); T.arena(); g.st.flags.delete('strikeTaught'); g.toast = null; g.input.setNotation('BM');
+      const g = T.g(); T.arena(); g.st.flags.delete('strikeTaught'); g.lesson = null; g.lessonQ = []; g.input.setNotation('BM');
       const pl = g.player; const e = T.foe('E1', pl.b.x + 14, pl.b.y + 14, 1);
       T.press('attack'); T.step(1); T.release('attack'); T.step(2);
-      const t1 = g.toast && g.toast.text, dur = g.toast && g.toast.t; g.toast = null;
+      const t1 = g.lesson && g.lesson.text, k1 = g.lesson && g.lesson.key;
       T.step(20); pl.attackCd = 0; const e2 = T.foe('E1', pl.b.x + 14, pl.b.y + 14, 1);
       T.press('attack'); T.step(1); T.release('attack'); T.step(2);
-      return { dead: e.dead && e2.dead, t1, dur, t2: g.toast && g.toast.text, flag: g.st.flags.has('strikeTaught') };
+      const k2 = g.lesson && g.lesson.key, q2 = g.lessonQ.length;
+      T.step(600); const still = g.lesson && g.lesson.key, lt = g.lesson && g.lesson.t; // 10 秒たっても残る
+      pl.attackCd = 0; T.press('up'); T.press('attack'); T.step(1); T.release('attack'); T.release('up'); T.step(40);
+      const t3 = g.lesson && g.lesson.text, k3 = g.lesson && g.lesson.key;
+      return { dead: e.dead && e2.dead, t1, k1, k2, q2, still, lt, t3, k3, flag: g.st.flags.has('strikeTaught') };
     });
-    ok(`[${label}] first kill shows strike tutorial once (B-mouse notation)`, r.dead && r.t1 === 'W+クリック で上を斬る／空中で S+クリック で下突き（着地の直前に押すと敵で跳ねる）' && !r.t2 && r.flag, JSON.stringify(r));
-
-    ok(`[${label}] strike tutorial shows for 5 s (STORY §15.4-5)`, r.dur > 4.9 && r.dur <= 5, JSON.stringify(r.dur));
-    const pad = await p.evaluate(() => { const g = T.g(), was = g.input.source; g.st.flags.delete('strikeTaught'); g.toast = null; g.input.source = 'gamepad'; g.onEnemyKilled(); const r = g.toast && g.toast.text; g.input.source = was; g.toast = null; return r; });
-    ok(`[${label}] strike tutorial pad wording`, pad === '↑+X で上を斬る／空中で ↓+X で下突き（着地の直前に押すと敵で跳ねる）', pad);
+    ok(`[${label}] first kill shows the strikeUp lesson card once (B-mouse notation)`, r.dead && r.k1 === 'strikeUp' && r.t1 === 'W+クリック で上を斬る' && r.k2 === 'strikeUp' && r.q2 === 0 && r.flag, JSON.stringify(r));
+    ok(`[${label}] lesson card stays until done (10 s, TEXT §4)`, r.still === 'strikeUp' && r.lt > 9.5, JSON.stringify(r));
+    ok(`[${label}] up-strike completes it, then the strikeDown card`, r.k3 === 'strikeDown' && r.t3 === '空中で S+クリック で下突き（着地の直前に押すと敵で跳ねる）', JSON.stringify(r));
+    const pad = await p.evaluate(() => { const g = T.g(), was = g.input.source; g.st.flags.delete('strikeTaught'); g.lesson = null; g.lessonQ = []; g.input.source = 'gamepad'; g.onEnemyKilled(); const r = g.lesson && g.lesson.text; g.input.source = was; g.lesson = null; return r; });
+    ok(`[${label}] strike lesson pad wording`, pad === '↑+X で上を斬る', pad);
     // --- A7_15 の E2 の初期位置（STORY §15.4-6: (30,6) → (16,6)。他の敵は不変）
     const a7 = await p.evaluate(() => { const g = T.g(); g.debugWarp('A7_15'); return g.room.def.entities.filter((e) => /^E\d+$/.test(e.kind)).map((e) => e.kind + '@' + e.x + ',' + e.y).sort(); });
     ok(`[${label}] A7_15 enemies: E2 at (16,6), E10 at (50,10)`, JSON.stringify(a7) === JSON.stringify(['E10@50,10', 'E2@16,6']), JSON.stringify(a7));
@@ -330,8 +334,8 @@ async function apex(p, items, d, kind = 'E1') {
     const dn = await trial(0, 70, true);
     ok('[touch] stick down + 針 in air = down-thrust', dn.held.down && dn.peak.down > 0, JSON.stringify(dn));
     // タッチの手ほどきの文
-    const tt = await p.evaluate(() => { const g = __mv.game; g.st.flags.delete('strikeTaught'); g.toast = null; g.onEnemyKilled(); return g.toast && g.toast.text; });
-    ok('[touch] strike tutorial uses touch wording', tt === 'スティック上+針 で上を斬る／空中でスティック下+針 で下突き（着地の直前に押すと敵で跳ねる）', tt);
+    const tt = await p.evaluate(() => { const g = __mv.game; g.st.flags.delete('strikeTaught'); g.lesson = null; g.lessonQ = []; g.onEnemyKilled(); return g.lesson && g.lesson.text; });
+    ok('[touch] strike lesson uses touch wording', tt === 'スティック上+針 で上を斬る', tt);
     ok('[touch] no errors', errs.length === 0, errs.join('|'));
     await ctx.close();
   }

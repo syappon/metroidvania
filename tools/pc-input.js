@@ -27,15 +27,15 @@ const held = (p, a) => p.evaluate((a) => __mv.game.input.held(a), a);
 const st = (p) => p.evaluate(() => ({ ...__mv.getState(), notation: __mv.game.input.notation }));
 /** 安全な部屋の床に立たせる（敵なし） */
 const stand = async (p) => { await p.evaluate(() => { __mv.warp('A1_04'); __mv.game.enemies = []; __mv.game.player.inv = 1e9; }); await sleep(500); };
-/** A02 の取得の帯を出して、描かれた案内文を集める */
+/** A02 の取得の帯を出し、帯が消えた直後の手ほどきの短冊（TEXT §3.4・§4）に描かれた案内文を集める */
 async function tutDash(p) {
-  await p.evaluate(() => { const g = __mv.game; g.st.items.delete('A02'); g.collectItem('A02', false); });
-  await clearTexts(p); await sleep(2000); // 取得の停止 0.8 秒 + 案内文は帯の 0.8 秒後から
+  await p.evaluate(() => { const g = __mv.game; g.lesson = null; g.lessonQ = []; g.st.items.delete('A02'); g.collectItem('A02', false); g.freezeT = 0; if (g.textQ.cur) g.textQ.cur.t = 99; });
+  await clearTexts(p); await sleep(700);
   const drawn = await texts(p, 'でダッシュ');
-  const field = await p.evaluate(() => __mv.game.banner && __mv.game.banner.tutorial);
+  const field = await p.evaluate(() => __mv.game.lesson && __mv.game.lesson.key === 'tut:A02' && __mv.game.lesson.text);
   return { drawn, field };
 }
-const endBanner = (p) => p.evaluate(() => { const g = __mv.game; g.banner = null; g.freezeT = 0; });
+const endBanner = (p) => p.evaluate(() => { const g = __mv.game; g.textQ.clear(); g.banner = null; g.freezeT = 0; g.lesson = null; g.lessonQ = []; });
 
 (async () => {
   const b = await chromium.launch();
@@ -117,7 +117,7 @@ const endBanner = (p) => p.evaluate(() => { const g = __mv.game; g.banner = null
     const live = await texts(p, 'でダッシュ');
     await endBanner(p); await sleep(300);
     r = await tutDash(p); await endBanner(p);
-    ok(`[${label}] arrows+Z -> hint A (also redraws a shown banner)`, (await st(p)).notation === 'A' && live.some((x) => x.startsWith('C でダッシュ')) && r.field === 'C でダッシュ（空中でも1回）', JSON.stringify({ live, r }));
+    ok(`[${label}] arrows+Z -> hint A (also redraws a shown lesson card)`, (await st(p)).notation === 'A' && live.some((x) => x.startsWith('C でダッシュ')) && r.field === 'C でダッシュ（空中でも1回）', JSON.stringify({ live, r }));
     // WASD だけなら A → B-マウス。共有キー F は変えない
     await p.keyboard.press('KeyF'); const nF = (await st(p)).notation;
     await p.keyboard.press('KeyA'); await sleep(50); const nW = (await st(p)).notation;

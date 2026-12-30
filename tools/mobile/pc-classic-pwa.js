@@ -25,6 +25,9 @@ async function pcMapOverlay(p, label) {
     const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
     await p.goto('file://' + DIST + '/index.html#classic'); await sleep(300);
     await p.keyboard.press('z'); await sleep(300);
+    // TX-1: 冒頭の語り S0 は送り待ち（ロック）。印が出たら跳で送ってから跳ぶ
+    for (let i = 0; i < 40; i++) { const w = await p.evaluate(() => ((__mv.op.view() || {}).captions || []).some((c) => c.wait)); if (w) { await p.keyboard.press('z'); break; } await sleep(100); }
+    await sleep(300);
     const s0 = await p.evaluate(() => __mv.getState());
     await p.keyboard.down('z'); await sleep(150); const s1 = await p.evaluate(() => __mv.getState()); await p.keyboard.up('z');
     ok('PC keyboard start + jump', s0.mode === 'play' && s1.y < s0.y && s1.inputSource === 'keyboard' && s1.coyote === 0.1, `${s0.y}->${s1.y}`);

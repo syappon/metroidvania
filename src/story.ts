@@ -655,7 +655,7 @@ export class Story {
       const to = item ? { x: item.x + 8, y: item.y + 8 } : { x: NEST.x, y: NEST.y + 40 };
       this.actors.set('nest', { id: 'nest', who: 'knot', pose: 'run', x: NEST.x, y: NEST.y, facing: 1, layer: 'fg', u: 0, size: 18, state: 'unravel', to, uw: { a: 0, b: 1, t: 0, dur: 0.8 } });
     }
-    if (!item) this.postNow();
+    if (!item) { this.postGo = this.pendingPost; this.pendingPost = null; } // 次のフレームで（同じフレームで部屋を出たら次の部屋で）
   }
   /** 取得の帯が消えた（OPENING S10・TEXT §3.4: 帯が薄れ終えた次のフレーム） */
   onBannerGone(itemId: string | undefined) {

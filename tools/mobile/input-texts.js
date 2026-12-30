@@ -1,4 +1,5 @@
-// 入力源ごとの案内文（地図の「閉じる」・渡し機の操作・染め台/風切りの塔のトースト・能力取得の案内）を実際の画面から集める。
+// 入力源ごとの案内文（地図の「閉じる」・渡し機の操作・染め台/風切りの塔の手ほどきの短冊・能力取得の手ほどきの短冊）を実際の画面から集める。
+// TX-1（TEXT §4）: 染め台・風の塔の案内はトーストから「部屋に入った時の手ほどきの短冊」に、能力の案内は「取得帯が消えた直後の短冊」になった
 // touch-play.js / pc-classic-pwa.js から使う。ページには TEXT_HOOK を addInitScript で入れておく（fillText の文字列を記録）
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TEXT_HOOK = () => {
@@ -16,10 +17,12 @@ async function inputTexts(p) {
   const map = await collect(p, () => { const g = __mv.game; g.mapWarp = false; g.mode = 'map'; }, '閉じる');
   const warp = await collect(p, () => { const g = __mv.game; for (const a of ['A1', 'A2']) g.st.warps.add(a); g.mapWarp = true; g.mapSel = 0; g.mode = 'map'; }, '移動');
   await p.evaluate(() => { const g = __mv.game; g.mapWarp = false; g.mode = 'play'; });
-  const toast = async (id) => { await p.evaluate((id) => { __mv.warp(id); const r = __mv.game.room; __mv.warp(id, Math.floor(r.tw / 2), r.th - 4); __mv.game.player.inv = 1e9; }, id); await sleep(1500); return p.evaluate(() => __mv.game.toast && __mv.game.toast.text); };
-  const dye = await toast('A5_15'), wind = await toast('A6_19');
+  const lesson = async (id, key) => { await p.evaluate((id) => { const g = __mv.game; g.lesson = null; g.lessonQ = []; __mv.warp(id); const r = g.room; __mv.warp(id, Math.floor(r.tw / 2), r.th - 4); g.player.inv = 1e9; }, id); await sleep(1500); return p.evaluate((key) => { const l = __mv.game.lesson; return l && l.key === key ? l.text : null; }, key); };
+  const dye = await lesson('A5_15', 'dyeField'), wind = await lesson('A6_19', 'windField');
   await p.evaluate(() => __mv.warp('A1_04')); await sleep(200);
-  const tut = await p.evaluate(() => { const g = __mv.game; g.st.items.delete('A01'); g.collectItem('A01', false); const t = g.banner && g.banner.tutorial; g.banner = null; g.freezeT = 0; return t; });
+  await p.evaluate(() => { const g = __mv.game; g.lesson = null; g.lessonQ = []; g.st.items.delete('A01'); g.collectItem('A01', false); g.freezeT = 0; if (g.textQ.cur) g.textQ.cur.t = 99; });
+  await sleep(300);
+  const tut = await p.evaluate(() => { const g = __mv.game, l = g.lesson, t = l && l.key === 'tut:A01' ? l.text : null; g.lesson = null; g.lessonQ = []; return t; });
   const srcAfter = await p.evaluate(() => __mv.game.input.source);
   return { src, srcAfter, map, warp, dye, wind, tut };
 }

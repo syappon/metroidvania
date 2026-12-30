@@ -25,17 +25,19 @@ async function page(b, opts = {}, hash = '') {
   await p.goto(URL + hash); await sleep(400);
   return { ctx, p, errs };
 }
-/** 人間と同じ（opening: true・演出を止めない）で始め、k を n にして部屋へ */
-async function human(p, { k = 0, order, room, x, y, seen = false, items = [] } = {}) {
-  await p.evaluate(({ k, order, room, x, y, seen, items }) => {
+/** 人間と同じ（opening: true・演出を止めない）で始め、k を n にして部屋へ。
+ *  TX-1: 送り待ちの文は人間が送るまで進まないので、既定では「送れるようになって 0.3 秒で送る人」（__mv.op.autoAdvance）。adv: false で何も押さない */
+async function human(p, { k = 0, order, room, x, y, seen = false, items = [], adv = 0.3 } = {}) {
+  await p.evaluate(({ k, order, room, x, y, seen, items, adv }) => {
     if (!seen) __mv.resetSeen();
+    __mv.op.autoAdvance(adv);
     const g = __mv.game; g.newGame({ opening: true }); __mv.op.auto(false);
     __mv.op.setK(k, order); g.st.flags.add('op.tear'); items.forEach((i) => g.st.items.add(i));
     if (room) g.debugWarp(room, x, y);
-  }, { k, order, room, x, y, seen, items });
+  }, { k, order, room, x, y, seen, items, adv });
 }
-/** 演出の場面の秒・ロックの秒（cutsceneEnd） */
-const lastEnd = async (p, id) => (await evs(p, 'cutsceneEnd')).filter((e) => e.id === id).pop();
+/** 演出の場面の秒・ロックの秒（cutsceneEnd）。show = 演出の尺（lock − wait: TEXT §9.1） */
+const lastEnd = async (p, id) => { const e = (await evs(p, 'cutsceneEnd')).filter((e) => e.id === id).pop(); if (e) e.show = Math.round((e.lock - (e.wait || 0)) * 100) / 100; return e; };
 
 // STORY §5.2・§5.3 の文（テストの期待値）
 const GUARD = { B2: '「水は、また里へ流れる」', B3: '「機を……織り手様の機を」', B4: '「繭の子らを、頼みます」', B5: '「朱も藍も、もとは一本の糸」', B6: '「風よ、里へ吹け」', B7: '「門は開く。行け、針の子」' };
@@ -99,16 +101,19 @@ async function postBoss(b) {
   for (const [id, name] of [['guardB4', '02-post-guard'], ['memory3', '03-post-memory'], ['voice3', '04-post-voice']]) {
     await until(p, (id) => __mv.op.state().captions.some((c) => c.id === id), 9000, id); await sleep(500); await shot(p, name);
   }
-  // 部屋を出ても帯は次の部屋で最後まで（OPENING §14-1 と同じ規則）
-  await human(p, { k: 3, room: 'A4_25' }); await sleep(500);
+  // 部屋を出た（三段はロックの場面なので、出られるのはデバッグのワープ・復活だけ）: 終わりの状態へ進め、残りの文は帳へ（TEXT §2.5・§9.2）
+  await human(p, { k: 3, room: 'A4_25', adv: false }); await sleep(500);
   await p.evaluate(() => { __mv.op.kill('B5'); });
   await until(p, () => __mv.op.state().captions.some((c) => c.id === 'guardB5'), 3000);
   await p.evaluate(() => __mv.game.debugWarp('A4_24'));
   const left = await op(p);
   ok('部屋を出た時点で終わりの状態（目的 4/7・段は転）', left.objective === '芯へ ― 結び目 4/7' && left.stage === 'ten' && !left.scene, left);
-  const rl = await p.evaluate(() => new Promise((res) => { const seen = [], t0 = performance.now(); const f = () => { for (const c of __mv.op.state().captions) if (!seen.includes(c.id)) seen.push(c.id); if (seen.includes('turn4') || performance.now() - t0 > 15000) res(seen); else requestAnimationFrame(f); }; f(); }));
+  const rl = await p.evaluate(() => __mv.op.log().map((e) => e.id + (e.mark ? ':' + e.mark : '')));
   const room = await p.evaluate(() => __mv.game.room.def.id);
-  ok('部屋を出ても記憶・声・語りが次の部屋で続く', ['memory4', 'voice4', 'turn4'].every((id) => rl.includes(id)) && room === 'A4_24', { seen: rl, room });
+  ok('部屋を出た: 残りの記憶・声・語りは帳に（飛ばした）で入る', ['memory4:skip', 'voice4:skip', 'turn4:skip'].every((id) => rl.includes(id)) && room === 'A4_24', { log: rl, room });
+  await p.evaluate(() => __mv.op.autoAdvance(0.3));
+  await human(p, { k: 3, room: 'A4_25' }); await sleep(300); await p.evaluate(() => __mv.op.kill('B5'));
+  await watchPost(p, '芯へ ― 結び目 4/7');
   // 計測（SW6）
   const beats = await evs(p, 'storyBeat|worldStage');
   const sb = beats.filter((e) => e.type === 'storyBeat' && e.id === 'memory4').pop();
@@ -122,13 +127,17 @@ async function postBoss(b) {
   await p.evaluate(() => __mv.setSpeed(3)); await p.evaluate(() => __mv.op.kill('B2'));
   const r3 = await watchPost(p, '芯へ ― 結び目 2/7'); await p.evaluate(() => __mv.setSpeed(1));
   ok('2 回目の周回: 記憶の文なし（守り手・声だけ）', JSON.stringify(r3.seen.map((x) => x.id)) === JSON.stringify(['guardB2', 'voice2']), r3.seen.map((x) => x.id));
+  const lg = await p.evaluate(() => __mv.op.log().find((e) => e.id === 'memory2'));
+  ok('2 回目の周回: 記憶の文は帳に（前に見た）で絵つき（TEXT §7・§8）', lg && lg.mark === 'seen' && lg.pic === 2, lg);
+  const pm = await p.evaluate(() => 1);
+  void pm;
   ok('ページエラーなし', errs.length === 0, errs.join(' | '));
   await ctx.close();
 }
 
-/** k4 の帯（turn4）が出る瞬間と消えるまでを実時間で見る（ST-2 §15.2） */
-async function watchTurn4(p, id) {
-  return p.evaluate((id) => new Promise((res) => {
+/** k4 の帯（turn4）が出る瞬間を見て、hold 秒たっても出たまま（送り待ち）かを返す（ST-2 §15.2・TEXT §9.2） */
+async function watchTurn4(p, id, hold = 5000) {
+  return p.evaluate(({ id, hold }) => new Promise((res) => {
     const t0 = performance.now(); let prev = __mv.sfxCount.rumble || 0, on = null, r = null;
     const f = () => {
       const s = __mv.op.state(), c = s.captions.find((x) => x.id === id), now = __mv.sfxCount.rumble || 0;
@@ -138,47 +147,55 @@ async function watchTurn4(p, id) {
         r = { lines: c.lines, kind: c.kind, rumble: now - prev, shake: __mv.game.shakeT, scene: (v.find((x) => x.kind === 'narr') || {}).scene, locked: s.locked, obj: s.objective, others: s.captions.filter((x) => x.kind !== 'say').map((x) => x.id) };
       }
       prev = now;
-      if (on && !c) { r.ms = Math.round(performance.now() - on); r.lockedAfter = __mv.op.state().locked; res(r); return; }
+      if (on && performance.now() - on >= hold) { r.still = !!c; r.waiting = s.waiting; r.lockedAfter = s.locked; r.wait = !!(((__mv.op.view() || {}).captions || []).find((x) => x.kind === 'narr') || {}).wait; res(r); return; }
       if (performance.now() - t0 > 25000) { res(r || { timeout: true, seen: s.captions.map((x) => x.id) }); return; }
       requestAnimationFrame(f);
     };
     f();
-  }), id);
+  }), { id, hold });
 }
 async function turn4(b) {
-  console.log('--- ST-2 k4 の転: 里の小窓付きの語り 2 行（初回 3.0 秒・2 回目 1.5 秒、ロックなし、rumble と揺れ 0.2、目的は不変）');
+  console.log('--- ST-2 k4 の転: 里の小窓付きの語り 2 行（TEXT §9.2: 送り待ち・ロック）、rumble と揺れ 0.2、目的は送った後に 4/7');
   const { ctx, p, errs } = await page(b, { seed: {} });
   await p.keyboard.press('Space'); await sleep(300);
-  await human(p, { k: 3, room: 'A4_25' }); await sleep(500);
+  await human(p, { k: 3, room: 'A4_25', adv: false }); await sleep(500);
   await p.evaluate(() => __mv.op.kill('B5'));
-  const r = await watchTurn4(p, 'turn4');
+  // 守り手・記憶・声は Space で送る（送れるようになるまで待って押す）
+  const sendUntil = async (id) => { for (let i = 0; i < 40; i++) { const s = await op(p); if (s.captions.some((c) => c.id === id)) return true; const v = await p.evaluate(() => ((__mv.op.view() || {}).captions || []).some((c) => c.wait)); if (v) await p.keyboard.press('Space'); await sleep(150); } return false; };
+  await sendUntil('voice4');
+  const wr = watchTurn4(p, 'turn4'); await sendUntil('turn4');
+  const r = await wr;
   ok('k4: 帯 turn4 は語り（narr）2 行', r && r.kind === 'narr' && JSON.stringify(r.lines) === JSON.stringify(['里の要が、また鳴る。', '長老の姿が、ない。']), r);
   ok('k4: 帯の小窓 CaptionView.scene = sato4', r && r.scene === 'sato4', r && r.scene);
   ok('k4: 帯が出る瞬間に sfx(rumble) 1 回・揺れ 0.2', r && r.rumble === 1 && r.shake > 0.15 && r.shake <= 0.2 + 1e-9, r && { rumble: r.rumble, shake: r.shake });
-  ok('k4: ロックなし（出ている間もその後も）', r && !r.locked && !r.lockedAfter, r);
-  ok('k4: 初回の尺 3.0 秒（＋消え 0.3）', r && r.ms >= 3100 && r.ms <= 3700, r && r.ms);
-  await until(p, () => __mv.op.state().objective === '芯へ ― 結び目 4/7', 4000);
-  ok('k4: 目的の短冊は「芯へ ― 結び目 4/7」のまま', (await op(p)).objective === '芯へ ― 結び目 4/7', (await op(p)).objective);
+  ok('k4: 送り待ち（ロック中、5 秒押さなくても出たまま・印あり）', r && r.locked && r.still && r.waiting && r.wait, r);
+  await p.keyboard.press('Space');
+  await until(p, () => __mv.op.state().objective === '芯へ ― 結び目 4/7' && !__mv.op.state().locked, 4000);
+  ok('k4: 送ると目的の短冊は「芯へ ― 結び目 4/7」・解除', (await op(p)).objective === '芯へ ― 結び目 4/7' && !(await op(p)).locked, (await op(p)).objective);
   const sb = (await evs(p, 'storyBeat')).filter((e) => e.id === 'turn4').pop();
   ok('計測: storyBeat { id: turn4, kind: turn, k: 4, scene: sato4 }', sb && sb.kind === 'turn' && sb.k === 4 && sb.scene === 'sato4', sb);
   // 撮影（小窓の位置の確認用）
-  await human(p, { k: 3, room: 'A4_25' }); await sleep(500);
+  await human(p, { k: 3, room: 'A4_25', adv: false }); await sleep(500);
   await p.evaluate(() => __mv.op.kill('B5'));
-  await until(p, () => __mv.op.state().captions.some((c) => c.id === 'turn4'), 15000); await sleep(1200); await shot(p, '20-post-k4-sato4');
-  // 2 回目以降の周回（tsumugi_seen_v1 に turn4）: 2 行目だけ 1.5 秒
-  await until(p, () => !__mv.op.state().captions.length, 6000);
-  await human(p, { k: 3, room: 'A4_25', seen: true }); await sleep(500);
+  await sendUntil('turn4'); await sleep(1500); await shot(p, '20-post-k4-sato4');
+  // 2 回目以降の周回（tsumugi_seen_v1 に turn4）: 2 行目だけ、送り待ち
+  await p.evaluate(() => __mv.op.skip());
+  await human(p, { k: 3, room: 'A4_25', seen: true, adv: false }); await sleep(500);
   ok('2 回目: 一度見た記録に turn4', (await op(p)).seen.includes('turn4'), (await op(p)).seen);
   await p.evaluate(() => __mv.op.kill('B5'));
-  const r2 = await watchTurn4(p, 'turn4s');
+  await sendUntil('voice4');
+  const wr2 = watchTurn4(p, 'turn4s', 3000); await sendUntil('turn4s');
+  const r2 = await wr2;
   ok('2 回目: 帯 turn4s は「長老の姿が、ない。」1 行・小窓あり', r2 && JSON.stringify(r2.lines) === JSON.stringify(['長老の姿が、ない。']) && r2.scene === 'sato4', r2);
-  ok('2 回目: 尺 1.5 秒（＋消え 0.3）・rumble・ロックなし', r2 && r2.ms >= 1600 && r2.ms <= 2200 && r2.rumble === 1 && !r2.locked, r2 && { ms: r2.ms, rumble: r2.rumble });
+  ok('2 回目: 送り待ち・rumble・ロック', r2 && r2.still && r2.rumble === 1 && r2.locked, r2 && { still: r2.still, rumble: r2.rumble });
+  await p.keyboard.press('Space'); await sleep(300);
   const sb2 = (await evs(p, 'storyBeat')).filter((e) => e.id === 'turn4').pop();
   ok('2 回目: 計測の id は turn4 のまま', sb2 && sb2.scene === 'sato4' && sb2.k === 4, sb2);
   // 4 体目が B2 でも同じ（順 B）
-  await human(p, { k: 3, order: ['B3', 'B4', 'B5'], room: 'A2_19' }); await sleep(500);
+  await human(p, { k: 3, order: ['B3', 'B4', 'B5'], room: 'A2_19', adv: false }); await sleep(500);
   await p.evaluate(() => __mv.op.kill('B2'));
-  const r3 = await watchTurn4(p, 'turn4');
+  await sendUntil('turn4');
+  const r3 = await watchTurn4(p, 'turn4', 500);
   ok('順 B（B2 が 4 体目）でも k4 の帯と小窓', r3 && r3.scene === 'sato4' && r3.lines.length === 2, r3);
   ok('ページエラーなし', errs.length === 0, errs.join(' | '));
   await ctx.close();
@@ -197,11 +214,11 @@ async function a2more(b) {
   // 粒が出る瞬間は描画の重さで前後するので、出るまで待って取る
   const ps = (await until(p, () => { const a = __mv.game.particles.filter((q) => q.color === '#3a4a78').map((q) => ({ vx: q.vx, vy: q.vy })); return a.length ? a : null; }, 3000)) || [];
   ok('a2: ほどけた糸は真上〜右上へ昇る（vx 0〜30・vy < 0）', ps.length > 0 && ps.every((q) => q.vx >= 0 && q.vx <= 30 && q.vy < 0), ps.slice(0, 3));
+  const a2a = await until(p, () => { const s = __mv.op.state(); const c = s.captions.find((c) => c.id === 'a2a'); return c ? { ...c, locked: s.locked } : null; }, 4000);
+  ok('a2: 続けて語り a2a（解除の前に送り待ち: TEXT §12）', !!a2a && a2a.locked, a2a);
   await until(p, () => !__mv.op.state().scene, 4000);
   const e = await lastEnd(p, 'a2');
-  ok('a2: ロックは延ばさない（≤ 2.0 秒）', e && e.lock <= 2.05, e);
-  const a2a = await until(p, () => __mv.op.state().captions.find((c) => c.id === 'a2a'), 3000);
-  ok('a2: 続けて語り a2a', !!a2a, a2a);
+  ok('a2: 演出の尺（lock − wait）は延ばさない（≤ 2.0 秒）', e && e.show <= 2.05, e);
   // 抜け殻と献花（B2 の後）
   await human(p, { k: 2, order: ['B2'], room: 'A2_02', x: 40, y: 14, seen: true }); await sleep(500);
   const v = await p.evaluate(() => { const v = __mv.op.view() || {}; return { deco: (v.deco || []).filter((d) => d.k === 'offering').map((d) => d.x), husk: (v.tale || []).filter((t) => t.who === 'husk').map((t) => t.x) }; });
@@ -231,7 +248,7 @@ async function village(b) {
   await p.keyboard.press('ArrowUp'); await sleep(300);
   const y3 = await until(p, () => __mv.op.state().captions.find((c) => c.id === 'yk3a'), 2000);
   ok('k3: ヨリ「守り手どもも、もとは善い者」', y3 && y3.lines[0] === '守り手どもも、もとは善い者', y3);
-  await until(p, () => __mv.op.state().captions.some((c) => c.id === 'yk3b'), 4000);
+  for (let i = 0; i < 20 && !(await op(p)).captions.some((c) => c.id === 'yk3b'); i++) { await p.keyboard.press('ArrowUp'); await sleep(250); } // 話しかけた台詞は ↑ で送る（TEXT §5.1）
   await sleep(300); await shot(p, '05-village-k3-yori');
   // k3 → k4: 撃破で転ずる
   await p.evaluate(() => __mv.setSpeed(3)); await p.evaluate(() => __mv.op.kill('B5'));
@@ -299,8 +316,8 @@ async function events(b) {
     if (shots[id]) { await sleep(shots[id][0]); await shot(p, shots[id][1]); }
     const full = await endState(p);
     const e1 = await lastEnd(p, id);
-    locks.first[id] = e1 ? e1.lock : 99;
-    ok(`${id}: 初回のロック ${e1 && e1.lock} 秒 ≤ ${LOCK[id][0]}`, e1 && !e1.skipped && e1.lock <= LOCK[id][0] + 0.05 && e1.lock >= LOCK[id][0] - 0.8, e1);
+    locks.first[id] = e1 ? e1.show : 99;
+    ok(`${id}: 初回の演出の尺（lock − wait）${e1 && e1.show} 秒 ≤ ${LOCK[id][0]}`, e1 && !e1.skipped && e1.show <= LOCK[id][0] + 0.05, e1);
     if (id === 'a3') { // お針は ↑ で a3b
       await p.evaluate(() => { const pl = __mv.game.player, n = __mv.game.story.npcs.find((q) => q.id === 'ohari'); pl.b.x = n.x - pl.b.w / 2 - 6; pl.b.y = n.feet - pl.b.h - 2; __mv.game.enemies = []; }); await sleep(300);
       await p.keyboard.press('ArrowUp');
@@ -314,8 +331,8 @@ async function events(b) {
       ok('y7: 以後ヨリは ↑ で「引かれても、縫い留めよ」', !!t, t);
     }
     if (id === 'a2') {
-      const a2a = await until(p, () => __mv.op.state().captions.find((c) => c.id === 'a2a'), 3000);
-      ok('a2: 解除後に語り「ほどけた糸は、芯へ流れた。」（ロックなし）', a2a && a2a.lines[0] === 'ほどけた糸は、芯へ流れた。' && !(await op(p)).locked, a2a);
+      const a2a = (await p.evaluate(() => __mv.op.log())).find((e) => e.id === 'a2a');
+      ok('a2: 語り「ほどけた糸は、芯へ流れた。」（解除の前に送り待ち）', a2a && a2a.text[0] === 'ほどけた糸は、芯へ流れた。' && !a2a.mark, a2a);
     }
     // 飛ばす（Esc 2 回）: 終わりの状態が同じ
     await human(p, { ...at });
@@ -337,8 +354,8 @@ async function events(b) {
       await until(p, (id) => __mv.op.state().scene === id, 6000, id);
       const short = await endState(p);
       const e3 = await lastEnd(p, id);
-      locks.second[id] = e3 ? e3.lock : 99;
-      ok(`${id}: 2 回目のロック ${e3 && e3.lock} 秒 ≤ ${LOCK[id][1]}（終わりの状態は同じ）`, e3 && e3.lock <= LOCK[id][1] + 0.05 && JSON.stringify(short) === JSON.stringify(full), { e3, short });
+      locks.second[id] = e3 ? e3.show : 99;
+      ok(`${id}: 2 回目の演出の尺 ${e3 && e3.show} 秒 ≤ ${LOCK[id][1]}（終わりの状態は同じ）`, e3 && e3.show <= LOCK[id][1] + 0.05 && JSON.stringify(short) === JSON.stringify(full), { e3, short });
     }
   }
   // B8: 開戦前は死んで再挑戦では出ない
@@ -353,14 +370,14 @@ async function events(b) {
   const opFirst = await measureOpening(p, false), opSecond = await measureOpening(p, true);
   const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0);
   const f = sum(locks.first) + opFirst, s = sum(locks.second) + opSecond;
-  ok(`ロック合計（初回）${f.toFixed(2)} 秒 ≤ 35（本書分 ${sum(locks.first).toFixed(2)} ≤ 21・OPENING ${opFirst.toFixed(2)}）`, f <= 35 && sum(locks.first) <= 21, locks.first);
-  ok(`ロック合計（2 回目以降）${s.toFixed(2)} 秒 ≤ 12（OPENING ${opSecond.toFixed(2)}）`, s <= 12, locks.second);
+  ok(`演出の尺の合計（初回）${f.toFixed(2)} 秒 ≤ 35（本書分 ${sum(locks.first).toFixed(2)} ≤ 21・OPENING ${opFirst.toFixed(2)}）`, f <= 35 && sum(locks.first) <= 21, locks.first);
+  ok(`演出の尺の合計（2 回目以降）${s.toFixed(2)} 秒 ≤ 12（OPENING ${opSecond.toFixed(2)}）`, s <= 12, locks.second);
   ok('ページエラーなし', errs.length === 0, errs.join(' | '));
   await ctx.close();
 }
-/** OPENING の S2・S9 のロック（入力なしで最後まで） */
+/** OPENING の S2・S9 の演出の尺（lock − wait。送り待ちは自動で送る） */
 async function measureOpening(p, seen) {
-  await p.evaluate((seen) => { if (!seen) __mv.resetSeen(); else ['s2', 's9'].forEach((x) => __mv.game.story.markSeen(x)); __mv.game.newGame({ opening: true }); __mv.game.debugWarp('A1_02', 14, 14); }, seen);
+  await p.evaluate((seen) => { __mv.op.autoAdvance(0.3); if (!seen) __mv.resetSeen(); else ['s2', 's9'].forEach((x) => __mv.game.story.markSeen(x)); __mv.game.newGame({ opening: true }); __mv.game.debugWarp('A1_02', 14, 14); }, seen);
   await sleep(500);
   await p.evaluate(() => { const pl = __mv.game.player; pl.b.x = 16.5 * 16 - pl.b.w / 2; });
   await until(p, () => __mv.op.state().scene === 's2', 3000);
@@ -370,24 +387,29 @@ async function measureOpening(p, seen) {
   await until(p, () => __mv.op.state().scene === 's9', 3000);
   await until(p, () => !__mv.op.state().scene, 6000);
   const s9 = await lastEnd(p, 's9');
-  return (s2 ? s2.lock : 99) + (s9 ? s9.lock : 99);
+  return (s2 ? s2.show : 99) + (s9 ? s9.show : 99);
 }
 
 async function inputs(b) {
-  console.log('--- 全入力で送り・飛ばし（キー A/B・マウス・パッド・タッチ）');
+  console.log('--- 全入力で送り・飛ばし（キー A/B・マウス・パッド・タッチ。TEXT §2.2: 攻撃は送りにしない）');
   const { ctx, p } = await page(b, { seed: {} });
   await p.keyboard.press('Space'); await sleep(300);
-  const toY7 = async () => { await human(p, { ...EVENT_AT.y7 }); await until(p, () => __mv.op.state().scene === 'y7', 6000); await until(p, () => __mv.op.state().captions.some((c) => c.id === 'y7a'), 3000); };
-  const sendAll = async (fn) => { const t0 = Date.now(); for (let i = 0; i < 20; i++) { await fn(); await sleep(200); if (!(await op(p)).locked) break; } return (Date.now() - t0) / 1000; };
-  for (const [name, key] of [['キー A（Z）', 'KeyZ'], ['キー A（X）', 'KeyX'], ['キー B（Space）', 'Space'], ['キー B（Enter）', 'Enter'], ['↑', 'ArrowUp']]) {
+  const toY7 = async () => { await human(p, { ...EVENT_AT.y7, adv: false }); await until(p, () => __mv.op.state().scene === 'y7', 6000); await until(p, () => __mv.op.state().captions.some((c) => c.id === 'y7a'), 3000); };
+  const sendAll = async (fn) => { const t0 = Date.now(); for (let i = 0; i < 40; i++) { await fn(); await sleep(250); if (!(await op(p)).locked) break; } return (Date.now() - t0) / 1000; };
+  for (const [name, key] of [['キー A（Z）', 'KeyZ'], ['キー B（Space）', 'Space'], ['キー B（Enter）', 'Enter'], ['↑', 'ArrowUp'], ['W', 'KeyW']]) {
     await toY7();
     const sec = await sendAll(() => p.keyboard.press(key));
     const e = await lastEnd(p, 'y7');
-    ok(`y7 の告白を ${name} で送って最後まで`, !(await op(p)).locked && e && e.lock < 5.3, `${sec.toFixed(1)}s lock=${e && e.lock}`);
+    ok(`y7 の告白を ${name} で送って最後まで`, !(await op(p)).locked && e && e.show <= 6.05, `${sec.toFixed(1)}s show=${e && e.show}`);
   }
-  await toY7();
-  await sendAll(() => p.mouse.click(480, 300));
-  ok('マウスの左クリックで送って最後まで', !(await op(p)).locked);
+  for (const [name, fn] of [['キー A（X）', () => p.keyboard.press('KeyX')], ['キー B（J）', () => p.keyboard.press('KeyJ')], ['マウスの左クリック', () => p.mouse.click(480, 300)]]) {
+    await toY7();
+    const n0 = (await evs(p, 'captionAdvance')).length;
+    for (let i = 0; i < 12; i++) { await fn(); await sleep(250); }
+    const s = await op(p), adv = (await evs(p, 'captionAdvance')).length - n0;
+    ok(`攻撃（${name}）の連打 3 秒では送らない（y7a が出たまま）`, s.locked && s.captions.some((c) => c.id === 'y7a') && adv === 0, { caps: s.captions.map((c) => c.id), adv });
+    await p.evaluate(() => __mv.op.skip());
+  }
   await toY7(); await p.keyboard.press('KeyP'); await sleep(60); await p.keyboard.press('KeyP'); await sleep(100);
   ok('P 2 回で飛ばす', !(await op(p)).locked && (await lastEnd(p, 'y7')).skipped);
   await p.evaluate(() => {
@@ -410,70 +432,83 @@ async function inputs(b) {
   const v = await t.p.evaluate(() => ({ ...__mv.view }));
   await tap(v.W / 2, v.H / 2); await sleep(1900);
   const P = t.p;
-  await human(P, { ...EVENT_AT.y7 }); await until(P, () => __mv.op.state().scene === 'y7', 6000); await sleep(800);
+  await human(P, { ...EVENT_AT.y7, adv: false }); await until(P, () => __mv.op.state().scene === 'y7', 6000); await sleep(800);
   await P.screenshot({ path: path.join(OUT, '15-touch-y7.png') });
-  for (let i = 0; i < 20; i++) { await tap(v.W * 0.45, v.H * 0.5); await sleep(200); if (!(await op(P)).locked) break; }
-  ok('タッチ: 画面のタップで送って最後まで', !(await op(P)).locked);
-  await human(P, { ...EVENT_AT.a3 }); await until(P, () => __mv.op.state().scene === 'a3', 6000); await sleep(300);
+  for (let i = 0; i < 40; i++) { await tap(v.W * 0.6, v.H * 0.3); await sleep(250); if (!(await op(P)).locked) break; }
+  ok('タッチ: 画面のタップ（スティック・ボタンの外）で送って最後まで', !(await op(P)).locked);
+  await human(P, { ...EVENT_AT.a3, adv: false }); await until(P, () => __mv.op.state().scene === 'a3', 6000); await sleep(300);
   const tag = await P.evaluate(() => { const v = __mv.view, r = __mv.op.tagRect(); return { x: v.x + (r.x + r.w / 2) * v.css, y: v.y + (r.y + r.h / 2) * v.css }; });
   await tap(tag.x, tag.y); await sleep(150);
   ok('タッチ: 「飛ばす ▸▸」札の 1 タップで飛ばす', !(await op(P)).locked && (await lastEnd(P, 'a3')).skipped);
   // 撃破後の三段をタッチの最小画面で撮る（帯が HUD・ボタンと重ならないかは AD 確認用）
-  await human(P, { k: 3, room: 'A4_25' }); await sleep(500); await P.evaluate(() => __mv.op.kill('B5'));
-  await until(P, () => __mv.op.state().captions.some((c) => c.id === 'memory4'), 9000); await sleep(400);
+  await human(P, { k: 3, room: 'A4_25', adv: 1.2 }); await sleep(500); await P.evaluate(() => __mv.op.kill('B5'));
+  await until(P, () => __mv.op.state().captions.some((c) => c.id === 'memory4'), 9000); await sleep(1200);
   await P.screenshot({ path: path.join(OUT, '16-touch-post-memory.png') });
   ok('タッチ: ページエラーなし', t.errs.length === 0, t.errs.join(' | '));
   await t.ctx.close();
 }
 
 async function ending(b) {
-  console.log('--- SW5 エンディングの 3 枚（初回 8.0 秒・2 回目 2.0 秒、送り・飛ばし）');
+  console.log('--- SW5 エンディングの 3 枚（TEXT §2.6: 送り待ち。絵の尺は初回 3.0/2.5/2.5・2 回目 0.7/0.6/0.7、end1v は一枚目の 2 つ目の送り）');
   const { ctx, p, errs } = await page(b, { seed: {} });
   await p.keyboard.press('Space'); await sleep(300);
-  const begin = async (seen) => { await human(p, { k: 7, room: 'A8_11', x: 58, y: 25, seen }); await p.evaluate(() => { const g = __mv.game; g.story.setFlag('st.b8pre'); g.st.bosses.add('B8'); g.beginEnding(); }); };
+  const begin = async (seen, adv = false) => { await human(p, { k: 7, room: 'A8_11', x: 58, y: 25, seen, adv }); await p.evaluate(() => { const g = __mv.game; g.story.setFlag('st.b8pre'); g.st.bosses.add('B8'); g.beginEnding(); }); };
+  /** 送れるようになる（印 ▼ が出る）まで待つ */
+  const ready = () => until(p, () => { const e = __mv.game.story.endingLines(); return e && e.wait >= 0; }, 6000);
   await begin(false);
   const e0 = await op(p);
-  ok('初回: 3 枚 3.0 / 2.5 / 2.5（計 8.0 秒）', e0.endingPre && JSON.stringify(e0.endingPre.sheets) === '[3,2.5,2.5]' && Math.abs(e0.endingPre.dur - 8) < 1e-6, e0.endingPre);
-  const marks = [];
-  for (const [i, name] of [[0, '17-ending-1'], [1, '18-ending-2'], [2, '19-ending-3']]) {
-    await until(p, (i) => { const e = __mv.op.state().endingPre; return e && e.sheet === i && e.sheetT > 1.6; }, 9000, i);
-    await shot(p, name); marks.push(i);
-  }
-  const done = await until(p, () => !__mv.op.state().endingPre, 4000);
+  ok('初回: 絵の尺 3.0 / 2.5 / 2.5', e0.endingPre && JSON.stringify(e0.endingPre.sheets) === '[3,2.5,2.5]', e0.endingPre);
+  await sleep(5000);
+  const w = await p.evaluate(() => ({ s: __mv.op.state().endingPre, l: __mv.game.story.endingLines() }));
+  ok('入力なしでは一枚目に留まる（5 秒・印と「次へ」の札）', w.s && w.s.sheet === 0 && w.l.wait >= 2.5 && /次へ/.test(w.l.next || ''), { sheet: w.s && w.s.sheet, wait: w.l.wait, next: w.l.next });
+  await shot(p, '17-ending-1');
+  await p.keyboard.press('Space'); await sleep(200);
+  const v1 = await p.evaluate(() => ({ s: __mv.op.state().endingPre, l: __mv.game.story.endingLines() }));
+  ok('一枚目: 送ると end1v を本文の下に足す（枚は一のまま）', v1.s && v1.s.sheet === 0 && v1.l.voice && v1.l.voice.length === 1, v1.l);
+  await ready(); await p.keyboard.press('Space'); await sleep(200);
+  ok('二枚目へ', (await op(p)).endingPre.sheet === 1);
+  await ready(); await shot(p, '18-ending-2'); await p.keyboard.press('Space'); await sleep(200);
+  await ready(); await shot(p, '19-ending-3'); await p.keyboard.press('Space'); await sleep(200);
   const ce = await lastEnd(p, 'end');
-  ok('入力なしで 3 枚が順に出て既存のエンディングへ（8.0 秒）', done && ce && !ce.skipped && Math.abs(ce.dur - 8) < 0.25 && marks.length === 3, ce);
+  ok('送って 3 枚から既存のエンディングへ', !(await op(p)).endingPre && ce && !ce.skipped && typeof ce.wait === 'number', ce);
   const beats = (await evs(p, 'storyBeat')).filter((e) => e.kind === 'ending').map((e) => e.id);
   ok('計測: storyBeat end1・end2・end3', JSON.stringify(beats.slice(-3)) === '["end1","end2","end3"]', beats);
+  const adv = (await evs(p, 'captionAdvance')).filter((e) => /^end/.test(e.id)).map((e) => e.id);
+  ok('計測: captionAdvance end1・end1v・end2・end3', JSON.stringify(adv.slice(-4)) === '["end1","end1v","end2","end3"]', adv);
   // 2 回目
   await begin(true);
   const e2 = await op(p);
-  ok('2 回目: 0.7 / 0.6 / 0.7（計 2.0 秒）', e2.endingPre && Math.abs(e2.endingPre.dur - 2) < 1e-6, e2.endingPre);
-  await until(p, () => !__mv.op.state().endingPre, 4000);
-  // 送り（跳）で 1 枚ずつ、中断で全部
-  await begin(false); await sleep(400);
-  await p.keyboard.press('Space'); await sleep(150);
-  const s1 = await op(p);
-  ok('跳（Space）で次の枚へ', s1.endingPre && s1.endingPre.sheet === 1, s1.endingPre);
-  await sleep(350); await p.mouse.click(480, 300); await sleep(150);
-  const s2 = await op(p);
-  ok('マウスの左クリックで次の枚へ', s2.endingPre && s2.endingPre.sheet === 2, s2.endingPre);
-  await sleep(350); await p.keyboard.press('Enter'); await sleep(150);
-  const s3 = await p.evaluate(() => ({ pre: __mv.op.state().endingPre, mode: __mv.game.mode }));
-  ok('Enter（攻）で最後の枚を閉じて既存のエンディングへ', !s3.pre && s3.mode === 'ending', s3);
-  await begin(false); await sleep(400);
+  ok('2 回目: 絵の尺 0.7 / 0.6 / 0.7', e2.endingPre && Math.abs(e2.endingPre.dur - 2) < 1e-6, e2.endingPre);
+  await sleep(2500);
+  ok('2 回目も送り待ち（2.5 秒たっても一枚目）', (await op(p)).endingPre && (await op(p)).endingPre.sheet === 0);
+  for (let i = 0; i < 3; i++) { await ready(); await p.keyboard.press('Space'); await sleep(100); }
+  ok('2 回目: 3 回の送りで終わる（end1v なし）', !(await op(p)).endingPre);
+  // 入力: 跳・↑・Enter で送る、攻撃（X・左クリック）では送らない、Esc で全部
+  await begin(false); await ready();
+  await p.keyboard.press('KeyX'); await sleep(100); await p.mouse.click(480, 300); await sleep(150);
+  ok('攻撃（X・左クリック）では送らない', !(await p.evaluate(() => __mv.game.story.endingLines().voice)));
+  await p.keyboard.press('Enter'); await sleep(150);
+  ok('Enter で送る（end1v）', !!(await p.evaluate(() => __mv.game.story.endingLines().voice)));
+  await ready(); await p.keyboard.press('ArrowUp'); await sleep(150);
+  ok('↑ で次の枚へ', (await op(p)).endingPre.sheet === 1);
   await p.keyboard.press('Escape'); await sleep(150);
   const s4 = await p.evaluate(() => ({ pre: __mv.op.state().endingPre, mode: __mv.game.mode }));
-  ok('Esc 1 回で 3 枚を全部飛ばす', !s4.pre && s4.mode === 'ending' && (await lastEnd(p, 'end')).skipped, s4);
+  ok('Esc 1 回で残りを全部飛ばす', !s4.pre && s4.mode === 'ending' && (await lastEnd(p, 'end')).skipped, s4);
+  // テスト用の自動送り
+  await begin(false, 0.2);
+  await until(p, () => !__mv.op.state().endingPre, 15000);
+  ok('__mv.op.autoAdvance でも 3 枚を通る', !(await op(p)).endingPre);
   ok('ページエラーなし', errs.length === 0, errs.join(' | '));
   await ctx.close();
-  // タッチ（タップで次の枚）
+  // タッチ（タップで送る）
   const t = await page(b, { ...devices['iPhone 13 landscape'], seed: {} });
   const cdp = await t.ctx.newCDPSession(t.p);
   const tap = async (x, y) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] }); await sleep(60); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); };
   const v = await t.p.evaluate(() => ({ ...__mv.view }));
   await tap(v.W / 2, v.H / 2); await sleep(1900);
-  await human(t.p, { k: 7, room: 'A8_11', x: 58, y: 25 }); await t.p.evaluate(() => { const g = __mv.game; g.story.setFlag('st.b8pre'); g.st.bosses.add('B8'); g.beginEnding(); });
-  await sleep(500); await tap(v.W / 2, v.H / 2); await sleep(200);
+  await human(t.p, { k: 7, room: 'A8_11', x: 58, y: 25, seen: true, adv: false }); await t.p.evaluate(() => { const g = __mv.game; g.story.markSeen('end'); g.story.setFlag('st.b8pre'); g.st.bosses.add('B8'); g.beginEnding(); });
+  const tready = () => until(t.p, () => { const e = __mv.game.story.endingLines(); return e && e.wait >= 0; }, 6000);
+  await tready(); await tap(v.W / 2, v.H / 2); await sleep(200);
   const ts = await op(t.p);
   ok('タッチ: タップで次の枚へ', ts.endingPre && ts.endingPre.sheet === 1, ts.endingPre);
   // パッド
@@ -481,7 +516,7 @@ async function ending(b) {
     const pad = { index: 0, id: 'test pad', connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
     navigator.getGamepads = () => [pad]; window.__btn = (i, on) => { pad.buttons[i] = { pressed: on, value: on ? 1 : 0 }; };
   });
-  await sleep(300); await t.p.evaluate(() => __btn(0, true)); await sleep(80); await t.p.evaluate(() => __btn(0, false)); await sleep(150);
+  await tready(); await t.p.evaluate(() => __btn(0, true)); await sleep(80); await t.p.evaluate(() => __btn(0, false)); await sleep(150);
   const tp = await op(t.p);
   ok('パッド A で次の枚へ', tp.endingPre && tp.endingPre.sheet === 2, tp.endingPre);
   await t.ctx.close();
