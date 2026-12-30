@@ -13510,7 +13510,8 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       if (!(c.wait || c.talk) || c.gone >= 0 || !c.full) return null;
       const gd = this.guardOf(c);
       if (c.t - c.fullT < gd) return null;
-      const waitT = c.t - c.fullT - gd;
+      if (c.first && c.markAt === void 0) return null;
+      const waitT = c.first ? c.t - c.markAt : c.t - c.fullT - gd;
       const now = c.talk ? this.talkB?.cap === c ? this.talkB.cardNow ?? null : null : this.scene && this.scene.id === c.scene ? this.scene.cardNow : null;
       const why = waitT >= NEXT_CARD ? c.cardShown && now ? now : "wait" : now;
       return { waitT, next: why ? hintText(c.talk ? "talkCard" : "nextCard", this.g.input) : null, why };
@@ -13531,6 +13532,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
           c.full = true;
           c.fullT = c.t;
         }
+        if (c.first && c.full && c.markAt === void 0 && c.t - c.fullT >= ADV_GUARD_FIRST && this.quietNow()) c.markAt = c.t;
       }
       for (const c of this.caps) {
         if (c.cardShown || c.gone >= 0 || !(c.wait || c.talk)) continue;
@@ -13567,6 +13569,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       c.gone = 0;
       this.waitCap = null;
       if (c.banner) this.bannerDone(c);
+    }
+    /** 直前 0.6 秒に送りの押下が無い（いま押せば 1 枚目も受け付ける: TEXT §TX-2.2） */
+    quietNow() {
+      return this.g.tele.rt - this.lastAdvPress >= ADV_QUIET - 1e-6;
     }
     /** 毎ステップの頭（Game.step）: 送りの入力の押下の時刻を記録する（ロックの前から。TEXT §TX-2.2） */
     notePress(inp) {
@@ -13724,6 +13730,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         full: false,
         fullT: 0,
         waitT: 0,
+        markAt: -1,
         held: new Set(["jump", "up", "ok"].filter((a) => inp.held(a))),
         cardNow: null,
         cardShown: false
@@ -13750,7 +13757,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
       const id = ENDING_SHEETS[e.sheet].id, n = Math.max(0, Math.floor(e.ct * CHAR_RATE));
       const voice = id === "end1" && e.sub >= 1 ? LINES.end1v.map((l) => fillKeys(l, this.g.input)) : null;
       const gd = this.endFirst() ? ADV_GUARD_FIRST : ADV_GUARD;
-      const wait = e.full && e.ct - e.fullT >= gd ? e.ct - e.fullT - gd : -1;
+      const wait = !e.full || e.ct - e.fullT < gd ? -1 : this.endFirst() ? e.markAt >= 0 ? e.ct - e.markAt : -1 : e.ct - e.fullT - gd;
       return {
         id,
         lines: LINES[id] ?? [],
@@ -13782,6 +13789,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         e.fullT = e.ct;
       }
       if (e.full) e.waitT += dt;
+      if (this.endFirst() && e.full && e.markAt < 0 && e.ct - e.fullT >= ADV_GUARD_FIRST && this.quietNow()) e.markAt = e.ct;
       if (inp.pressed("pause")) {
         if (this.skipArm > 0) return this.endEnding(inp, true);
         this.skipArm = 2;
@@ -13818,6 +13826,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         e.ct = 0;
         e.full = false;
         e.fullT = 0;
+        e.markAt = -1;
         this.logAdd({ id: "end1v", kind: "voice" });
         return false;
       }
@@ -13828,6 +13837,7 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
         e.ct = -(e.first ? 0.45 : 0.2);
         e.full = false;
         e.fullT = 0;
+        e.markAt = -1;
         this.beat(ENDING_SHEETS[e.sheet].id, "ending");
         this.logAdd({ id: ENDING_SHEETS[e.sheet].id, kind: "narr" });
         return false;
@@ -27762,13 +27772,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   function cardSize(label) {
     const x = P0();
     x.font = fontM(8);
-    return { w: Math.ceil(x.measureText(label).width) + 2, h: 10 };
+    return { w: Math.ceil(x.measureText(label).width) + 4, h: 12 };
   }
   function markRectAt(rx, by) {
     return { x: rx - 10, y: by - 11, w: 7, h: 9 };
   }
   function placeCard(label, band2, avoid, opt = {}) {
-    const { w, h } = cardSize(label), drop = opt.drop ?? 3, above = opt.above ?? 13;
+    const { w, h } = cardSize(label), drop = opt.drop ?? 3, above = (opt.above ?? 13) + h - 10;
     const cx = (x) => Math.max(2, Math.min(VIEW_W - 2 - w, Math.round(x)));
     const xR = band2.x + band2.w - 2 - w, xL = band2.x + 2, x0 = opt.side === "L" ? xL : xR;
     const bad = (c) => c.y + c.h > VIEW_H - 4 || c.y < 2 || avoid.some((a) => hit(c, a));
@@ -28149,15 +28159,19 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   }
   function drawNextCard(ctx3, r, label, ink2 = P.sumi) {
     ctx3.save();
-    ctx3.globalAlpha *= 0.7;
-    const bg = ink2 === P.beni ? KURO3 : P.torinoko, x = r.x + r.w - 1, y = r.y + 8;
-    for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) textM(ctx3, label, x + ox, y + oy, bg, "right", 8);
-    textM(ctx3, label, x, y, ink2, "right", 8);
+    const a0 = ctx3.globalAlpha;
+    ctx3.globalAlpha = a0 * 0.85;
+    ctx3.fillStyle = P.torinoko;
+    ctx3.beginPath();
+    ctx3.roundRect(r.x, r.y, r.w, r.h, 2);
+    ctx3.fill();
+    ctx3.globalAlpha = a0 * 0.9;
+    textM(ctx3, label, r.x + r.w - 2, r.y + 9, ink2, "right", 8);
     ctx3.restore();
   }
   function cardRectAt(label, xRight, yBase) {
     const { w, h } = cardSize(label);
-    return { x: Math.round(xRight + 1 - w), y: yBase - 8, w, h };
+    return { x: Math.round(xRight + 3 - w), y: yBase - 9, w, h };
   }
   function drawWaitMark(ctx3, x, y, t, ink2 = P.sumi, label) {
     const yy = y - 1 - Math.sin(t * Math.PI * 2);
@@ -32563,10 +32577,10 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
   function placeCardC(label, band2, avoid, side = "R", above = 13) {
     const x = cprobe ?? (cprobe = document.createElement("canvas").getContext("2d"));
     x.font = GOTHIC(8);
-    const w = Math.ceil(x.measureText(label).width) + 2, h = 10, cx = (v) => Math.max(2, Math.min(VIEW_W - 2 - w, Math.round(v)));
+    const w = Math.ceil(x.measureText(label).width) + 4, h = 12, cx = (v) => Math.max(2, Math.min(VIEW_W - 2 - w, Math.round(v)));
     const x0 = side === "L" ? band2.x + 2 : band2.x + band2.w - 2 - w;
     const bad = (c) => c.y + c.h > VIEW_H - 4 || c.y < 2 || avoid.some((a) => hitR(c, a));
-    const cands = [{ x: cx(x0), y: band2.y + band2.h + 3, w, h }, { x: cx(x0), y: band2.y - above, w, h }, { x: cx(band2.x + 2), y: band2.y + band2.h + 3, w, h }];
+    const cands = [{ x: cx(x0), y: band2.y + band2.h + 3, w, h }, { x: cx(x0), y: band2.y - above - (h - 10), w, h }, { x: cx(band2.x + 2), y: band2.y + band2.h + 3, w, h }];
     return cands.find((c) => !bad(c)) ?? cands[0];
   }
   function classicAvoid(g2, op) {
@@ -32617,8 +32631,13 @@ canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;touch
     ctx3.fill();
   }
   function drawCardC(ctx3, r, label, a) {
-    ctx3.globalAlpha = a * 0.7;
-    text(ctx3, label, r.x + r.w - 1, r.y + 8, "#f0e8d0", "right", 8);
+    ctx3.globalAlpha = a * 0.85;
+    ctx3.fillStyle = "#e6d6b0";
+    ctx3.beginPath();
+    ctx3.roundRect(r.x, r.y, r.w, r.h, 2);
+    ctx3.fill();
+    ctx3.globalAlpha = a * 0.9;
+    text(ctx3, label, r.x + r.w - 2, r.y + 9, "#1e1a17", "right", 8);
     ctx3.globalAlpha = a;
   }
   function drawOpHudClassic(ctx3, op, time2, g2) {
